@@ -1,0 +1,53 @@
+{
+  "parameters": {
+    "min_supported_version_code": {
+      "valueType": "NUMBER",
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "Minimum versionCode allowed to play. Increase above current app versionCode to trigger Force Update."
+    },
+    "latest_version_code": {
+      "valueType": "NUMBER",
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "Latest Play Store versionCode. Increase above current app versionCode (while keeping min_supported_version_code <= current) to trigger Optional Update."
+    },
+    "latest_version_name": {
+      "valueType": "STRING",
+      "defaultValue": {
+        "value": "1.0.0"
+      },
+      "description": "Human-readable version name shown in the update dialog."
+    },
+    "update_title": {
+      "valueType": "STRING",
+      "defaultValue": {
+        "value": "Update Available"
+      },
+      "description": "Title displayed on the Optional Update dialog."
+    },
+    "force_update_message": {
+      "valueType": "STRING",
+      "defaultValue": {
+        "value": "A required update is available to continue playing Trump online."
+      },
+      "description": "Message shown when a mandatory update is required."
+    },
+    "optional_update_message": {
+      "valueType": "STRING",
+      "defaultValue": {
+        "value": "A newer version of Trump is available with new improvements."
+      },
+      "description": "Message shown when an optional update is available."
+    },
+    "update_store_url": {
+      "valueType": "STRING",
+      "defaultValue": {
+        "value": "https://play.google.com/store/apps/details?id=com.rajtharangopal.trump"
+      },
+      "description": "Fallback Play Store URL if the Play Store market:// intent cannot be opened."
+    }
+  }
+}

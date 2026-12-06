@@ -1,0 +1,231 @@
+package com.rajtharangopal.trump.ui.screens.lobby
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.rajtharangopal.trump.domain.model.OnlineRoom
+import com.rajtharangopal.trump.domain.model.RoomStatus
+import com.rajtharangopal.trump.domain.model.UserProfile
+import com.rajtharangopal.trump.domain.repository.AuthRepository
+import com.rajtharangopal.trump.domain.repository.OnlineMatchRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+
+class OnlineLobbyViewModel(
+    private val authRepository: AuthRepository,
+    private val onlineMatchRepository: OnlineMatchRepository
+) : ViewModel() {
+
+    val isOnlineAvailable: Boolean
+        get() = onlineMatchRepository.isOnlineBackendAvailable
+
+    val hasRealtimeDatabaseConfigured: Boolean
+        get() = onlineMatchRepository.hasRealtimeDatabaseConfigured
+
+    private val _currentRoom = MutableStateFlow<OnlineRoom?>(null)
+    val currentRoom: StateFlow<OnlineRoom?> = _currentRoom.asStateFlow()
+
+    private val _currentUser = MutableStateFlow<UserProfile?>(null)
+    val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    private val _startedRoomCode = MutableStateFlow<String?>(null)
+    val startedRoomCode: StateFlow<String?> = _startedRoomCode.asStateFlow()
+
+    private val _matchmakingSecondsRemaining = MutableStateFlow<Int?>(null)
+    val matchmakingSecondsRemaining: StateFlow<Int?> = _matchmakingSecondsRemaining.asStateFlow()
+
+    private var roomListenerJob: Job? = null
+    private var countdownJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            authRepository.currentUser.collectLatest { user ->
+                _currentUser.value = user
+            }
+        }
+    }
+
+    fun startQuickMatch(totalRounds: Int = 3) {
+        if (_currentRoom.value != null || _isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            _errorMessage.value = null
+            val user = ensureUser() ?: run {
+                _isBusy.value = false
+                return@launch
+            }
+            onlineMatchRepository.findOrJoinQuickMatch(user, totalRounds)
+                .onSuccess { room ->
+                    observeRoom(room.roomCode)
+                    if (room.isPublicMatchmaking) {
+                        startPublicMatchmakingTimer(room)
+                    }
+                }
+                .onFailure {
+                    _errorMessage.value = it.message ?: "Unable to join online matchmaking."
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun createPrivateRoom(totalRounds: Int = 3) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            _errorMessage.value = null
+            val user = ensureUser() ?: run {
+                _isBusy.value = false
+                return@launch
+            }
+            onlineMatchRepository.createRoom(user, totalRounds = totalRounds)
+                .onSuccess { room ->
+                    observeRoom(room.roomCode)
+                }
+                .onFailure {
+                    _errorMessage.value = it.message ?: "Failed to create room."
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun joinRoom(roomCode: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            _errorMessage.value = null
+            val user = ensureUser() ?: run {
+                _isBusy.value = false
+                return@launch
+            }
+            onlineMatchRepository.joinRoom(roomCode, user)
+                .onSuccess { room ->
+                    observeRoom(room.roomCode)
+                }
+                .onFailure {
+                    _errorMessage.value = it.message ?: "Failed to join room."
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun toggleReady(ready: Boolean) {
+        val room = _currentRoom.value ?: return
+        val uid = _currentUser.value?.uid ?: return
+        viewModelScope.launch {
+            onlineMatchRepository.toggleReady(room.roomCode, uid, ready)
+                .onFailure { _errorMessage.value = it.message }
+        }
+    }
+
+    fun startMatchWithBotFill() {
+        val room = _currentRoom.value ?: return
+        countdownJob?.cancel()
+        _matchmakingSecondsRemaining.value = null
+        viewModelScope.launch {
+            _isBusy.value = true
+            _errorMessage.value = null
+            onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode)
+                .onFailure { _errorMessage.value = it.message }
+            _isBusy.value = false
+        }
+    }
+
+    fun leaveRoom() {
+        val room = _currentRoom.value ?: return
+        val uid = _currentUser.value?.uid ?: return
+        countdownJob?.cancel()
+        roomListenerJob?.cancel()
+        _matchmakingSecondsRemaining.value = null
+        _currentRoom.value = null
+        _startedRoomCode.value = null
+        viewModelScope.launch {
+            onlineMatchRepository.leaveRoom(room.roomCode, uid)
+        }
+    }
+
+    fun clearStartedNavigationFlag() {
+        _startedRoomCode.value = null
+    }
+
+    private fun startPublicMatchmakingTimer(initialRoom: OnlineRoom) {
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            for (sec in QUICK_MATCH_WAIT_SECONDS downTo 1) {
+                val latest = _currentRoom.value ?: initialRoom
+                if (latest.status != RoomStatus.WAITING) return@launch
+                if (latest.seats.size >= 4) {
+                    if (latest.hostId == _currentUser.value?.uid) {
+                        startMatchWithBotFill()
+                    }
+                    return@launch
+                }
+                _matchmakingSecondsRemaining.value = sec
+                delay(1000L)
+            }
+            _matchmakingSecondsRemaining.value = 0
+            val latest = _currentRoom.value
+            if (latest != null && latest.status == RoomStatus.WAITING && latest.hostId == _currentUser.value?.uid) {
+                startMatchWithBotFill()
+            }
+        }
+    }
+
+    private suspend fun ensureUser(): UserProfile? {
+        val existing = _currentUser.value ?: authRepository.currentUser.firstOrNull()
+        if (existing != null) return existing
+        return authRepository.signInAsGuest("Player").getOrElse {
+            _errorMessage.value = it.message ?: "Sign-in required for online play."
+            null
+        }
+    }
+
+    private fun observeRoom(roomCode: String) {
+        roomListenerJob?.cancel()
+        roomListenerJob = viewModelScope.launch {
+            onlineMatchRepository.observeRoom(roomCode).collectLatest { room ->
+                _currentRoom.value = room
+                if (room?.status == RoomStatus.IN_GAME) {
+                    countdownJob?.cancel()
+                    _matchmakingSecondsRemaining.value = null
+                    _startedRoomCode.value = room.roomCode
+                } else if (room != null &&
+                    room.isPublicMatchmaking &&
+                    room.seats.size >= 4 &&
+                    room.hostId == _currentUser.value?.uid
+                ) {
+                    startMatchWithBotFill()
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        countdownJob?.cancel()
+        roomListenerJob?.cancel()
+        super.onCleared()
+    }
+
+    class Factory(
+        private val authRepository: AuthRepository,
+        private val onlineMatchRepository: OnlineMatchRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return OnlineLobbyViewModel(authRepository, onlineMatchRepository) as T
+        }
+    }
+
+    private companion object {
+        const val QUICK_MATCH_WAIT_SECONDS = 10
+    }
+}
