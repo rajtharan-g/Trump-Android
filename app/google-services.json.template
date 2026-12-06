@@ -10,7 +10,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:REPLACE_WITH_PROJECT_NUMBER:android:REPLACE_WITH_APP_ID",
         "android_client_info": {
-          "package_name": "com.rajtharangopal.trump"
+          "package_name": "com.r2vstudios.trump"
         }
       },
       "oauth_client": [],

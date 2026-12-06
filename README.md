@@ -23,7 +23,7 @@ A 52-card trick-prediction Android game built with **Kotlin**, **Jetpack Compose
 
 ## Enabling Firebase (Online Multiplayer, Cloud Accounts & Global Leaderboard)
 `app/build.gradle.kts` checks for `app/google-services.json` automatically:
-1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/) and register Android package `com.rajtharangopal.trump`.
+1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/) and register Android package `com.r2vstudios.trump`.
 2. Enable:
    - **Authentication** → Email/Password, Anonymous, and **Google** sign-in
    - **Realtime Database** (used for live rooms under `rooms/{roomCode}`)

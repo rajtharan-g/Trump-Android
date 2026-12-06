@@ -128,7 +128,7 @@
     <a class="btn btn-primary" id="openAppBtn" href="#">Open in Trump App</a>
     <button class="btn btn-secondary" id="copyCodeBtn" type="button" hidden>Copy Table Code</button>
     <a class="btn btn-secondary" id="playStoreBtn"
-       href="https://play.google.com/store/apps/details?id=com.rajtharangopal.trump">
+       href="https://play.google.com/store/apps/details?id=com.r2vstudios.trump">
       Get Trump on Google Play
     </a>
     <div class="status" id="statusMsg"></div>
@@ -143,7 +143,7 @@
       var raw = queryCode || (lastSeg.toLowerCase() !== "join" ? lastSeg : "");
       var code = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 
-      var playStoreUrl = "https://play.google.com/store/apps/details?id=com.rajtharangopal.trump";
+      var playStoreUrl = "https://play.google.com/store/apps/details?id=com.r2vstudios.trump";
       var openBtn = document.getElementById("openAppBtn");
       var copyBtn = document.getElementById("copyCodeBtn");
       var codeBox = document.getElementById("codeBox");
@@ -157,7 +157,7 @@
         codeText.textContent = code;
         var fallback = encodeURIComponent(playStoreUrl);
         openBtn.href = isAndroid
-          ? "intent://join/" + code + "#Intent;scheme=trump52;package=com.rajtharangopal.trump;S.browser_fallback_url=" + fallback + ";end"
+          ? "intent://join/" + code + "#Intent;scheme=trump52;package=com.r2vstudios.trump;S.browser_fallback_url=" + fallback + ";end"
           : "trump52://join/" + code;
       } else {
         openBtn.href = playStoreUrl;

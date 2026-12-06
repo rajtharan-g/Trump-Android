@@ -45,7 +45,7 @@
     "update_store_url": {
       "valueType": "STRING",
       "defaultValue": {
-        "value": "https://play.google.com/store/apps/details?id=com.rajtharangopal.trump"
+        "value": "https://play.google.com/store/apps/details?id=com.r2vstudios.trump"
       },
       "description": "Fallback Play Store URL if the Play Store market:// intent cannot be opened."
     }

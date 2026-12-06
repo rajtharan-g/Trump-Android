@@ -11,11 +11,11 @@ if (file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.rajtharangopal.trump"
+    namespace = "com.r2vstudios.trump"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.rajtharangopal.trump"
+        applicationId = "com.r2vstudios.trump"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -26,7 +26,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

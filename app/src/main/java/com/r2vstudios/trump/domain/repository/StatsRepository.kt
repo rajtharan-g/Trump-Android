@@ -1,0 +1,21 @@
+package com.r2vstudios.trump.domain.repository
+
+import com.r2vstudios.trump.domain.model.LeaderboardEntry
+import com.r2vstudios.trump.domain.model.MatchHistoryEntry
+import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.PlayerStats
+import kotlinx.coroutines.flow.Flow
+
+interface StatsRepository {
+    fun observeLocalStats(uid: String): Flow<PlayerStats>
+    fun observeMatchHistory(): Flow<List<MatchHistoryEntry>>
+    suspend fun recordCompletedMatch(
+        uid: String,
+        displayName: String,
+        finalState: MatchState,
+        localPlayerId: String
+    )
+    suspend fun syncDisplayName(uid: String, displayName: String)
+    suspend fun deleteUserData(uid: String)
+    suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry>
+}

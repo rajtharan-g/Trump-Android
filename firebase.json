@@ -1,4 +1,11 @@
 {
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "database": {
+    "rules": "database.rules.json"
+  },
   "remoteconfig": {
     "template": "remoteconfig.template.json"
   },
@@ -32,6 +39,14 @@
       {
         "source": "/join/**",
         "destination": "/join/index.html"
+      },
+      {
+        "source": "/privacy",
+        "destination": "/privacy/index.html"
+      },
+      {
+        "source": "/privacy/**",
+        "destination": "/privacy/index.html"
       }
     ]
   }

@@ -1,5 +1,7 @@
 # Gradle & Build outputs
 .gradle/
+.kotlin/
+.firebase/
 build/
 */build/
 captures/
