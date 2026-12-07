@@ -77,6 +77,7 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.ExactGreen
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
 import kotlin.math.sin
@@ -405,7 +406,7 @@ fun RoyalGameDialog(
                 shape = RoundedCornerShape(24.dp),
                 color = tc.surface,
                 border = BorderStroke(1.6.dp, tc.gold),
-                shadowElevation = 18.dp,
+                shadowElevation = 10.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -424,7 +425,7 @@ fun RoyalGameDialog(
                             Text(
                                 text = title,
                                 color = EspressoBtnText,
-                                fontFamily = TrumpDisplayFontFamily,
+                                fontFamily = TrumpUiFontFamily,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )

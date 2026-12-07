@@ -53,17 +53,20 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,19 +89,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
@@ -119,10 +125,13 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 private enum class ModeTileVisual {
@@ -136,13 +145,14 @@ private enum class ModeTileVisual {
 fun HomeScreen(
     userProfile: UserProfile?,
     preferences: AppPreferences,
+    gamesPlayed: Int = 0,
+    playerStats: PlayerStats? = null,
     onlinePlayersCount: Int = 0,
     isNetworkOnline: Boolean = true,
     pendingLocalMatch: MatchState? = null,
     onResumeLocalMatch: () -> Unit = {},
     onDiscardLocalMatch: () -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
-    onSaveDisplayName: (String) -> Unit,
     onQuickMatch: (Int) -> Unit,
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit = {},
@@ -150,7 +160,9 @@ fun HomeScreen(
     onOpenLeaderboard: () -> Unit,
     onOpenFullProfile: () -> Unit,
     onOpenRules: () -> Unit,
+    onOpenTrickSchool: () -> Unit = onOpenRules,
     onPlayPracticeMatch: () -> Unit = {},
+    onPracticeOffline: (Int) -> Unit = {},
     onOpenAccount: () -> Unit = {},
     onRequestAccountDeletion: () -> Unit = {},
     onSignOut: () -> Unit = {}
@@ -169,6 +181,7 @@ fun HomeScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
+    val compactLayout = LocalConfiguration.current.screenHeightDp < 760
 
     BackHandler(enabled = drawerState.isOpen) {
         drawerScope.launch { drawerState.close() }
@@ -280,14 +293,14 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+                .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgBase, tc.bgWarm)))
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = if (compactLayout) 16.dp else 20.dp, vertical = if (compactLayout) 8.dp else 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Row: Menu, club name, and profile avatar
+            // Top Row: Menu, subtle live/club status pill, and profile avatar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -295,7 +308,7 @@ fun HomeScreen(
             ) {
                 IconButton(
                     onClick = { drawerScope.launch { drawerState.open() } },
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Menu,
@@ -305,16 +318,81 @@ fun HomeScreen(
                     )
                 }
 
-                Text(
-                    text = "TRUMP CLUB",
-                    color = tc.textPrimary,
-                    fontFamily = TrumpDisplayFontFamily,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center
-                )
+                // Centered single status/brand pill so the lower grid stays uncluttered
+                when {
+                    !isNetworkOnline -> {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = tc.surface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(tc.dangerCoral, CircleShape)
+                                )
+                                Text(
+                                    text = "Offline • Bots Ready",
+                                    color = tc.dangerCoral,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                    onlinePlayersCount > 1 -> {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = tc.surface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .scale(pulseScale)
+                                            .alpha(pulseAlpha)
+                                            .background(tc.exactGreen, CircleShape)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .background(tc.exactGreen, CircleShape)
+                                    )
+                                }
+                                Text(
+                                    text = "$onlinePlayersCount Online Now",
+                                    color = tc.exactGreen,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = "♠  TRUMP CLUB",
+                            color = tc.textSecondary.copy(alpha = 0.85f),
+                            fontFamily = TrumpDisplayFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp
+                        )
+                    }
+                }
 
                 Surface(
                     shape = CircleShape,
@@ -322,7 +400,7 @@ fun HomeScreen(
                     border = BorderStroke(1.4.dp, tc.gold),
                     shadowElevation = 4.dp,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable { showProfileDialog = true }
                 ) {
@@ -335,283 +413,207 @@ fun HomeScreen(
                 }
             }
 
-        // Center Showcase: Fanned Royal Cards + TRUMP Branding
-        AnimatedVisibility(
-            visible = heroVisible,
-            enter = scaleIn(
-                initialScale = 0.90f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(tween(300))
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-                modifier = Modifier.padding(vertical = 12.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy((-32).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.graphicsLayer { translationY = floatOffset }
-                ) {
-                    val showcase = listOf(
-                        Triple(Card(Suit.HEARTS, Rank.KING), -21f - fanBreath, 12f),
-                        Triple(Card(Suit.SPADES, Rank.ACE), -7f, 2f),
-                        Triple(Card(Suit.DIAMONDS, Rank.QUEEN), 7f, 2f),
-                        Triple(Card(Suit.CLUBS, Rank.JACK), 21f + fanBreath, 12f)
-                    )
-                    showcase.forEach { (card, angle, yShift) ->
-                        PlayingCardView(
-                            card = card,
-                            width = 76.dp,
-                            height = 112.dp,
-                            isWinnerGlow = card == Card.ACE_OF_SPADES,
-                            modifier = Modifier.graphicsLayer {
-                                rotationZ = angle
-                                translationY = yShift
-                            }
-                        )
-                    }
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "TRUMP",
-                        color = tc.textPrimary,
-                        fontFamily = TrumpDisplayFontFamily,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 6.sp
-                    )
-                    Text(
-                        text = "THE TRICK-TAKING CLUB",
-                        color = tc.gold,
-                        fontFamily = TrumpDisplayFontFamily,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        text = "Four players. One trump suit. Every trick counts.",
-                        color = tc.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = tc.surface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f))
-                    ) {
-                        Text(
-                            text = "♠ Spades Trump • 52 Cards",
-                            color = tc.textSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Bottom 2x2 Ludo King-Style Mode Grid + Live Online Pill
-        AnimatedVisibility(
-            visible = gridVisible,
-            enter = slideInVertically(
-                initialOffsetY = { it / 3 },
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(tween(260))
-        ) {
-            Column(
+            // Center Showcase: Vertically centered hero matching Splash polish
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                if (pendingLocalMatch != null) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = tc.surface,
-                        border = BorderStroke(1.3.dp, tc.gold),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.fillMaxWidth()
+                this@Column.AnimatedVisibility(
+                    visible = heroVisible,
+                    enter = scaleIn(
+                        initialScale = 0.90f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(300))
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (compactLayout) 5.dp else 12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Unfinished Match Saved",
-                                    color = tc.textPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Round ${pendingLocalMatch.currentRound}/${pendingLocalMatch.totalRounds} • Trick ${pendingLocalMatch.trickNumber}/${pendingLocalMatch.cardsPerHand}",
-                                    color = tc.textSecondary,
-                                    fontSize = 11.sp
-                                )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.graphicsLayer {
+                                translationY = floatOffset * if (compactLayout) 0.55f else 1f
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = tc.surfaceElevated,
-                                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onDiscardLocalMatch() }
-                                ) {
-                                    Text(
-                                        text = "Discard",
-                                        color = tc.textSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = tc.ctaTop,
-                                    border = BorderStroke(1.dp, tc.gold),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onResumeLocalMatch() }
-                                ) {
-                                    Text(
-                                        text = "Resume",
-                                        color = tc.ctaText,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = "CHOOSE A GAME MODE",
-                    color = tc.textSecondary,
-                    fontFamily = TrumpDisplayFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.6.sp
-                )
-
-                if (!isNetworkOnline) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = tc.surface,
-                        border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.55f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
-                                    .background(tc.dangerCoral, CircleShape)
+                                    .size(if (compactLayout) 114.dp else 156.dp)
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(tc.goldBright.copy(alpha = 0.24f), Color.Transparent)
+                                        ),
+                                        CircleShape
+                                    )
                             )
-                            Text(
-                                text = "Offline • Bots Mode Ready",
-                                color = tc.dangerCoral,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (compactLayout) (-25).dp else (-30).dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val outerShift = if (compactLayout) 8f else 12f
+                                val innerShift = if (compactLayout) 1.5f else 2f
+                                val showcase = listOf(
+                                    Triple(Card(Suit.HEARTS, Rank.KING), -20f - fanBreath, outerShift),
+                                    Triple(Card(Suit.SPADES, Rank.ACE), -6f, innerShift),
+                                    Triple(Card(Suit.DIAMONDS, Rank.QUEEN), 6f, innerShift),
+                                    Triple(Card(Suit.CLUBS, Rank.JACK), 20f + fanBreath, outerShift)
+                                )
+                                showcase.forEach { (card, angle, yShift) ->
+                                    PlayingCardView(
+                                        card = card,
+                                        width = if (compactLayout) 54.dp else 72.dp,
+                                        height = if (compactLayout) 78.dp else 104.dp,
+                                        isWinnerGlow = card == Card.ACE_OF_SPADES,
+                                        modifier = Modifier.graphicsLayer {
+                                            rotationZ = angle
+                                            translationY = yShift
+                                        }
+                                    )
+                                }
+                            }
                         }
-                    }
-                } else if (onlinePlayersCount > 1) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = tc.surface,
-                        border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
-                    ) {
+
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Box(
-                                modifier = Modifier.size(12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .scale(pulseScale)
-                                        .alpha(pulseAlpha)
-                                        .background(tc.exactGreen, CircleShape)
+                                Modifier.weight(1f).height(1.dp).background(
+                                    Brush.horizontalGradient(listOf(Color.Transparent, tc.gold.copy(alpha = 0.8f)))
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .background(tc.exactGreen, CircleShape)
-                                )
-                            }
+                            )
                             Text(
-                                text = "$onlinePlayersCount Online Now",
-                                color = tc.exactGreen,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                text = "TRICK-TAKING CLUB",
+                                color = tc.gold,
+                                fontFamily = TrumpUiFontFamily,
+                                fontSize = if (compactLayout) 9.sp else 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp
+                            )
+                            Box(
+                                Modifier.weight(1f).height(1.dp).background(
+                                    Brush.horizontalGradient(listOf(tc.gold.copy(alpha = 0.8f), Color.Transparent))
+                                )
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (compactLayout) 2.dp else 6.dp)
+                        ) {
+                            Text(
+                                text = "TRUMP",
+                                color = tc.textPrimary,
+                                fontFamily = TrumpDisplayFontFamily,
+                                fontSize = if (compactLayout) 28.sp else 36.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = if (compactLayout) 5.5.sp else 6.5.sp
+                            )
+                            Text(
+                                text = "Four players. One trump suit. Every trick counts.",
+                                color = tc.textSecondary,
+                                fontSize = if (compactLayout) 10.5.sp else 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CompactModeCard(
-                        title = "PLAY ONLINE",
-                        subtitle = "Quick Match",
-                        visual = ModeTileVisual.ONLINE,
-                        onClick = { showOnlineSetupDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactModeCard(
-                        title = "WITH FRIENDS",
-                        subtitle = "Create or Join",
-                        visual = ModeTileVisual.FRIENDS,
-                        onClick = { showFriendsSetupDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CompactModeCard(
-                        title = "VS COMPUTER",
-                        subtitle = "Offline Bots",
-                        visual = ModeTileVisual.COMPUTER,
-                        onClick = { showSoloSetupDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactModeCard(
-                        title = "HOW TO PLAY",
-                        subtitle = "Rules & Practice",
-                        visual = ModeTileVisual.RULES,
-                        onClick = onOpenRules,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
             }
+
+            // Bottom Anchored Action & 2x2 Mode Grid
+            AnimatedVisibility(
+                visible = gridVisible,
+                enter = slideInVertically(
+                    initialOffsetY = { it / 3 },
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                ) + fadeIn(tween(260))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = if (compactLayout) 2.dp else 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
+                ) {
+                    val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
+                    val lessonsComplete = completedLessonCount >= 3
+                    val questComplete = playerStats?.exactBidQuestCompleted == true
+
+                    // Single Primary Action above the Mode Grid
+                    when {
+                        pendingLocalMatch != null -> {
+                            HomeResumeMatchCard(
+                                pendingMatch = pendingLocalMatch,
+                                compactLayout = compactLayout,
+                                onResume = onResumeLocalMatch,
+                                onDiscard = onDiscardLocalMatch
+                            )
+                        }
+                        gamesPlayed == 0 || !lessonsComplete || !questComplete -> {
+                            HomePrimaryPracticeCard(
+                                isFirstRound = gamesPlayed == 0,
+                                completedLessons = completedLessonCount,
+                                compactLayout = compactLayout,
+                                onPlayPractice = onPlayPracticeMatch,
+                                onOpenLessons = onOpenTrickSchool
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
+                    ) {
+                        CompactModeCard(
+                            title = "PLAY ONLINE",
+                            subtitle = "Quick Match",
+                            visual = ModeTileVisual.ONLINE,
+                            onClick = { showOnlineSetupDialog = true },
+                            modifier = Modifier.weight(1f),
+                            compactLayout = compactLayout
+                        )
+                        CompactModeCard(
+                            title = "WITH FRIENDS",
+                            subtitle = "Create or Join",
+                            visual = ModeTileVisual.FRIENDS,
+                            onClick = { showFriendsSetupDialog = true },
+                            modifier = Modifier.weight(1f),
+                            compactLayout = compactLayout
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
+                    ) {
+                        CompactModeCard(
+                            title = "VS COMPUTER",
+                            subtitle = "Offline Bots",
+                            visual = ModeTileVisual.COMPUTER,
+                            onClick = { showSoloSetupDialog = true },
+                            modifier = Modifier.weight(1f),
+                            compactLayout = compactLayout
+                        )
+                        CompactModeCard(
+                            title = "HOW TO PLAY",
+                            subtitle = "Rules & Practice",
+                            visual = ModeTileVisual.RULES,
+                            onClick = onOpenRules,
+                            modifier = Modifier.weight(1f),
+                            compactLayout = compactLayout
+                        )
+                    }
+
+                    // Secondary Quest strip tucked cleanly below the Mode Grid
+                    HomeClubQuestStrip(
+                        questComplete = questComplete,
+                        compactLayout = compactLayout,
+                        onPlayQuest = onPlayPracticeMatch
+                    )
+                }
         }
     }
     }
@@ -620,10 +622,15 @@ fun HomeScreen(
         PlayOnlineSetupDialog(
             selectedRounds = selectedRounds,
             onlinePlayersCount = onlinePlayersCount,
+            isNetworkOnline = isNetworkOnline,
             onSelectRounds = { selectedRounds = it },
             onPlay = {
                 showOnlineSetupDialog = false
                 onQuickMatch(selectedRounds)
+            },
+            onPracticeOffline = {
+                showOnlineSetupDialog = false
+                onPracticeOffline(selectedRounds)
             },
             onDismiss = { showOnlineSetupDialog = false }
         )
@@ -667,19 +674,20 @@ fun HomeScreen(
             useCustomAvatar = preferences.useCustomAvatar,
             photoUrl = userProfile?.photoUrl,
             currentCountryCode = preferences.countryCode,
+            currentCountryVisibleInOnline = preferences.showCountryInOnline,
+            unlockedAvatars = playerStats?.unlockedAvatars ?: setOf("🦁"),
             isGuest = userProfile?.isGuest ?: true,
             email = userProfile?.email,
+            showNameEditor = false,
             onDismiss = { showProfileDialog = false },
-            onSave = { newName, newAvatar, customMode, newCountryCode ->
+            onSave = { _, newAvatar, customMode, newCountryCode, showCountryOnline ->
                 onUpdatePreferences {
                     it.copy(
                         avatarIcon = newAvatar,
                         useCustomAvatar = customMode,
-                        countryCode = newCountryCode
+                        countryCode = newCountryCode,
+                        showCountryInOnline = showCountryOnline
                     )
-                }
-                if (newName.isNotBlank() && newName != userProfile?.displayName) {
-                    onSaveDisplayName(newName)
                 }
                 showProfileDialog = false
             },
@@ -694,6 +702,8 @@ fun HomeScreen(
     if (showSettingsDialog) {
         SettingsModalDialog(
             preferences = preferences,
+            unlockedTableThemes = playerStats?.unlockedTableThemes ?: setOf("SATIN_OAK"),
+            unlockedCardBacks = playerStats?.unlockedCardBacks ?: setOf("CLASSIC"),
             isGuest = userProfile?.isGuest ?: true,
             onUpdatePreferences = onUpdatePreferences,
             onOpenTutorial = {
@@ -883,43 +893,102 @@ private fun RoundsPickerRow(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun PlayOnlineSetupDialog(
     selectedRounds: Int,
     onlinePlayersCount: Int,
+    isNetworkOnline: Boolean,
     onSelectRounds: (Int) -> Unit,
     onPlay: () -> Unit,
+    onPracticeOffline: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    RoyalGameDialog(
-        title = "Play Online",
-        subtitle = if (onlinePlayersCount > 1) {
-            "$onlinePlayersCount online now • Bots fill open seats"
-        } else {
-            "4-player match • Bots fill open seats"
-        },
-        onDismiss = onDismiss
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = tc.surface,
+        contentColor = tc.textPrimary,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     ) {
-        Text("Match Length", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        RoundsPickerRow(selectedRounds = selectedRounds, onSelect = onSelectRounds)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TactileGameButton(
-                text = "Cancel",
-                tone = TactileButtonTone.SECONDARY,
-                height = 46.dp,
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
+            Text("Play Online", color = tc.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                text = if (onlinePlayersCount > 1) {
+                    "$onlinePlayersCount online now · Bots fill open seats"
+                } else {
+                    "4-player table · Bots fill open seats"
+                },
+                color = tc.textSecondary,
+                fontSize = 13.sp
             )
+            Text("Match length", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            OnlineRoundsPicker(selectedRounds = selectedRounds, onSelect = onSelectRounds)
             TactileGameButton(
                 text = "Find Table",
                 tone = TactileButtonTone.PRIMARY,
-                height = 46.dp,
+                height = 50.dp,
+                enabled = isNetworkOnline,
                 onClick = onPlay,
-                modifier = Modifier.weight(1.4f)
+                modifier = Modifier.fillMaxWidth()
             )
+            if (!isNetworkOnline) {
+                TactileGameButton(
+                    text = "Practice offline",
+                    tone = TactileButtonTone.SECONDARY,
+                    height = 48.dp,
+                    onClick = onPracticeOffline,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineRoundsPicker(
+    selectedRounds: Int,
+    onSelect: (Int) -> Unit
+) {
+    val tc = TrumpTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(3 to "Quick", 5 to "Standard").forEach { (rounds, label) ->
+            val selected = selectedRounds == rounds
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (selected) tc.goldSoft else tc.surfaceElevated,
+                border = BorderStroke(1.4.dp, if (selected) tc.gold else tc.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(rounds) }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "$label · $rounds rounds",
+                        color = if (selected) tc.textPrimary else tc.textSecondary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (selected) {
+                        Text("✓", color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
         }
     }
 }
@@ -1097,9 +1166,16 @@ private fun CompactModeCard(
     subtitle: String,
     visual: ModeTileVisual,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactLayout: Boolean = false
 ) {
     val tc = TrumpTheme.colors
+    val accent = when (visual) {
+        ModeTileVisual.ONLINE -> Color(0xFF2398B8)
+        ModeTileVisual.FRIENDS -> Color(0xFFE66F84)
+        ModeTileVisual.COMPUTER -> Color(0xFF5AAB71)
+        ModeTileVisual.RULES -> Color(0xFF8C74D6)
+    }
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1114,7 +1190,7 @@ private fun CompactModeCard(
         label = "modeCardScale"
     )
     val borderColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (pressed) tc.goldBright else tc.gold,
+        targetValue = if (pressed) accent.copy(alpha = 0.72f) else accent,
         animationSpec = tween(120),
         label = "modeCardBorder"
     )
@@ -1123,7 +1199,7 @@ private fun CompactModeCard(
         modifier = modifier
             .scale(pressScale)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (tc.isDark) Color(0xFF0A0705) else Color(0xFF5D4019))
+            .background(accent.copy(alpha = if (tc.isDark) 0.42f else 0.55f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1150,9 +1226,13 @@ private fun CompactModeCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 6.dp, end = 6.dp, top = 6.dp)
-                        .height(56.dp)
+                        .height(if (compactLayout) 44.dp else 52.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(accent.copy(alpha = 0.27f), accent.copy(alpha = 0.11f))
+                            )
+                        )
                 ) {
                     ModeSceneGraphic(
                         visual = visual,
@@ -1165,18 +1245,16 @@ private fun CompactModeCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            Brush.verticalGradient(
-                                listOf(tc.surface, tc.goldSoft)
-                            )
+                            Brush.verticalGradient(listOf(tc.surface, accent.copy(alpha = 0.12f)))
                         )
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                        .padding(horizontal = 6.dp, vertical = if (compactLayout) 5.dp else 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     Text(
                         text = title,
                         color = tc.textPrimary,
-                        fontFamily = TrumpDisplayFontFamily,
+                        fontFamily = TrumpUiFontFamily,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.4.sp,
@@ -1209,6 +1287,15 @@ private fun ModeSceneGraphic(
             repeatMode = RepeatMode.Restart
         ),
         label = "loopPhase"
+    )
+    val globeSpin by anim.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "globeSpin"
     )
     val pulse by anim.animateFloat(
         initialValue = 0.90f,
@@ -1274,8 +1361,8 @@ private fun ModeSceneGraphic(
                         drawCircle(dotColor, r, Offset(x, centerY + archOffset + 2.dp.toPx()))
                     }
 
-                    // Rotating Earth Globe in center
-                    val globeRadius = 12.5.dp.toPx()
+                    // Slowly Rotating 3D Earth Globe in center (continents & meridians sweep across spherical dome)
+                    val globeRadius = 13.5.dp.toPx()
                     val globeCenter = Offset(w / 2f, centerY)
                     val globeClip = Path().apply {
                         addOval(
@@ -1287,38 +1374,35 @@ private fun ModeSceneGraphic(
                             )
                         )
                     }
-                    rotate(degrees = loopPhase * 360f, pivot = globeCenter) {
+
                     clipPath(globeClip) {
-                        // Ocean base
+                        // Stationary 3D ocean base with upper-left studio light
                         drawCircle(
                             brush = Brush.radialGradient(
-                                listOf(Color(0xFF2890B5), Color(0xFF13506E)),
-                                center = Offset(globeCenter.x - globeRadius * 0.3f, globeCenter.y - globeRadius * 0.3f)
+                                listOf(Color(0xFF33A3C9), Color(0xFF1A6B8C), Color(0xFF0E3E56)),
+                                center = Offset(globeCenter.x - globeRadius * 0.34f, globeCenter.y - globeRadius * 0.34f),
+                                radius = globeRadius * 1.45f
                             ),
                             radius = globeRadius,
                             center = globeCenter
                         )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.14f),
-                            radius = globeRadius * 0.22f,
-                            center = Offset(globeCenter.x - globeRadius * 0.28f, globeCenter.y - globeRadius * 0.34f)
-                        )
-                            // Recognizable land masses on a simple world map projection.
-                            val land = Color(0xFF63C879)
-                            val northAmerica = Path().apply {
+
+                        // Wrapped landmasses scrolling slowly across the spherical surface
+                        val land = Color(0xFF63C879)
+                        val northAmerica = Path().apply {
                             moveTo(globeCenter.x - globeRadius * 0.86f, globeCenter.y - globeRadius * 0.38f)
                             cubicTo(globeCenter.x - globeRadius * 0.55f, globeCenter.y - globeRadius * 0.78f, globeCenter.x - globeRadius * 0.18f, globeCenter.y - globeRadius * 0.62f, globeCenter.x - globeRadius * 0.20f, globeCenter.y - globeRadius * 0.30f)
                             cubicTo(globeCenter.x - globeRadius * 0.05f, globeCenter.y - globeRadius * 0.08f, globeCenter.x - globeRadius * 0.35f, globeCenter.y + globeRadius * 0.02f, globeCenter.x - globeRadius * 0.48f, globeCenter.y - globeRadius * 0.10f)
                             cubicTo(globeCenter.x - globeRadius * 0.63f, globeCenter.y - globeRadius * 0.13f, globeCenter.x - globeRadius * 0.60f, globeCenter.y - globeRadius * 0.32f, globeCenter.x - globeRadius * 0.86f, globeCenter.y - globeRadius * 0.38f)
                             close()
                         }
-                            val southAmerica = Path().apply {
+                        val southAmerica = Path().apply {
                             moveTo(globeCenter.x - globeRadius * 0.30f, globeCenter.y + globeRadius * 0.05f)
                             cubicTo(globeCenter.x - globeRadius * 0.05f, globeCenter.y + globeRadius * 0.10f, globeCenter.x - globeRadius * 0.10f, globeCenter.y + globeRadius * 0.43f, globeCenter.x - globeRadius * 0.32f, globeCenter.y + globeRadius * 0.88f)
                             cubicTo(globeCenter.x - globeRadius * 0.54f, globeCenter.y + globeRadius * 0.62f, globeCenter.x - globeRadius * 0.48f, globeCenter.y + globeRadius * 0.30f, globeCenter.x - globeRadius * 0.30f, globeCenter.y + globeRadius * 0.05f)
                             close()
                         }
-                            val eurasiaAfrica = Path().apply {
+                        val eurasiaAfrica = Path().apply {
                             moveTo(globeCenter.x + globeRadius * 0.05f, globeCenter.y - globeRadius * 0.58f)
                             cubicTo(globeCenter.x + globeRadius * 0.34f, globeCenter.y - globeRadius * 0.78f, globeCenter.x + globeRadius * 0.75f, globeCenter.y - globeRadius * 0.60f, globeCenter.x + globeRadius * 0.85f, globeCenter.y - globeRadius * 0.30f)
                             cubicTo(globeCenter.x + globeRadius * 0.64f, globeCenter.y - globeRadius * 0.15f, globeCenter.x + globeRadius * 0.50f, globeCenter.y - globeRadius * 0.28f, globeCenter.x + globeRadius * 0.37f, globeCenter.y - globeRadius * 0.08f)
@@ -1327,31 +1411,95 @@ private fun ModeSceneGraphic(
                             cubicTo(globeCenter.x + globeRadius * 0.14f, globeCenter.y - globeRadius * 0.19f, globeCenter.x - globeRadius * 0.05f, globeCenter.y - globeRadius * 0.37f, globeCenter.x + globeRadius * 0.05f, globeCenter.y - globeRadius * 0.58f)
                             close()
                         }
-                            drawPath(northAmerica, land)
-                            drawPath(southAmerica, land)
-                            drawPath(eurasiaAfrica, land)
-                            // Latitude and longitude lines make the icon read as a globe.
-                            val grid = Color.White.copy(alpha = 0.45f)
-                            drawOval(
-                                color = grid,
-                                topLeft = Offset(globeCenter.x - globeRadius, globeCenter.y - globeRadius * 0.48f),
-                                size = Size(globeRadius * 2f, globeRadius * 0.96f),
-                                style = Stroke(width = 0.8.dp.toPx())
-                            )
-                            drawOval(
-                                color = grid,
-                                topLeft = Offset(globeCenter.x - globeRadius * 0.42f, globeCenter.y - globeRadius),
-                                size = Size(globeRadius * 0.84f, globeRadius * 2f),
-                                style = Stroke(width = 0.8.dp.toPx())
-                            )
+                        val australia = Path().apply {
+                            moveTo(globeCenter.x + globeRadius * 0.62f, globeCenter.y + globeRadius * 0.22f)
+                            cubicTo(globeCenter.x + globeRadius * 0.88f, globeCenter.y + globeRadius * 0.14f, globeCenter.x + globeRadius * 0.96f, globeCenter.y + globeRadius * 0.42f, globeCenter.x + globeRadius * 0.74f, globeCenter.y + globeRadius * 0.54f)
+                            cubicTo(globeCenter.x + globeRadius * 0.54f, globeCenter.y + globeRadius * 0.48f, globeCenter.x + globeRadius * 0.52f, globeCenter.y + globeRadius * 0.30f, globeCenter.x + globeRadius * 0.62f, globeCenter.y + globeRadius * 0.22f)
+                            close()
+                        }
+
+                        val mapCycle = globeRadius * 2.25f
+                        val driftX = globeSpin * mapCycle
+                        for (shift in listOf(driftX - mapCycle, driftX)) {
+                            translate(left = shift) {
+                                drawPath(northAmerica, land)
+                                drawPath(southAmerica, land)
+                                drawPath(eurasiaAfrica, land)
+                                drawPath(australia, land)
+                            }
+                        }
+
+                        // Fixed latitude parallels
+                        val gridColor = Color.White.copy(alpha = 0.34f)
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(globeCenter.x - globeRadius, globeCenter.y),
+                            end = Offset(globeCenter.x + globeRadius, globeCenter.y),
+                            strokeWidth = 0.7.dp.toPx()
+                        )
+                        drawOval(
+                            color = gridColor,
+                            topLeft = Offset(globeCenter.x - globeRadius, globeCenter.y - globeRadius * 0.48f),
+                            size = Size(globeRadius * 2f, globeRadius * 0.96f),
+                            style = Stroke(width = 0.7.dp.toPx())
+                        )
+
+                        // Spherical longitude meridians sweeping across the front hemisphere
+                        for (m in 0 until 4) {
+                            val lonRad = ((globeSpin + m / 4f) % 1f) * 2f * PI.toFloat()
+                            if (cos(lonRad) > 0f) {
+                                val projSin = sin(lonRad)
+                                val rx = globeRadius * abs(projSin)
+                                if (rx < 0.8f) {
+                                    drawLine(
+                                        color = gridColor,
+                                        start = Offset(globeCenter.x, globeCenter.y - globeRadius),
+                                        end = Offset(globeCenter.x, globeCenter.y + globeRadius),
+                                        strokeWidth = 0.75.dp.toPx()
+                                    )
+                                } else {
+                                    drawArc(
+                                        color = gridColor,
+                                        startAngle = if (projSin >= 0f) -90f else 90f,
+                                        sweepAngle = 180f,
+                                        useCenter = false,
+                                        topLeft = Offset(globeCenter.x - rx, globeCenter.y - globeRadius),
+                                        size = Size(rx * 2f, globeRadius * 2f),
+                                        style = Stroke(width = 0.75.dp.toPx())
+                                    )
+                                }
+                            }
+                        }
+
+                        // Soft 3D spherical specular highlight & horizon vignette
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+                                center = Offset(globeCenter.x - globeRadius * 0.35f, globeCenter.y - globeRadius * 0.35f),
+                                radius = globeRadius * 0.72f
+                            ),
+                            radius = globeRadius,
+                            center = globeCenter
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.68f to Color.Transparent,
+                                    1.0f to Color(0xFF072333).copy(alpha = 0.45f)
+                                ),
+                                center = globeCenter,
+                                radius = globeRadius
+                            ),
+                            radius = globeRadius,
+                            center = globeCenter
+                        )
                     }
                     drawCircle(
-                        color = BrassGoldBright.copy(alpha = 0.75f),
+                        color = BrassGoldBright.copy(alpha = 0.8f),
                         radius = globeRadius,
                         center = globeCenter,
-                        style = Stroke(width = 1.2.dp.toPx())
+                        style = Stroke(width = 1.25.dp.toPx())
                     )
-                    }
                 }
             }
 
@@ -1407,12 +1555,12 @@ private fun ModeSceneGraphic(
                             close()
                         }
                         drawPath(heart, color = tint)
-                        drawPath(heart, color = BrassGoldBright.copy(alpha = 0.75f), style = Stroke(width = 0.9.dp.toPx()))
+                        drawPath(heart, color = BrassGoldBright.copy(alpha = 0.85f), style = Stroke(width = 1.2.dp.toPx()))
                     }
 
-                    val heartSize = 10.5.dp.toPx() * pulse
-                    drawMiniHeart(w / 2f - 7.dp.toPx(), centerY, heartSize, Color(0xFFE53935))
-                    drawMiniHeart(w / 2f + 7.dp.toPx(), centerY, heartSize * 0.96f, Color(0xFFD32F2F))
+                    val heartSize = 21.dp.toPx() * pulse
+                    drawMiniHeart(w / 2f - 9.5.dp.toPx(), centerY, heartSize, Color(0xFFE53935))
+                    drawMiniHeart(w / 2f + 9.5.dp.toPx(), centerY, heartSize * 0.96f, Color(0xFFD32F2F))
                 }
             }
 
@@ -1442,7 +1590,7 @@ private fun ModeSceneGraphic(
                     Text(
                         text = "VS",
                         color = BrassGoldBright,
-                        fontFamily = TrumpDisplayFontFamily,
+                        fontFamily = TrumpUiFontFamily,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -1674,5 +1822,285 @@ private fun HomeMenuDrawerContent(
             )
         }
         Spacer(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+    }
+}
+
+@Composable
+private fun HomePrimaryPracticeCard(
+    isFirstRound: Boolean,
+    completedLessons: Int,
+    compactLayout: Boolean,
+    onPlayPractice: () -> Unit,
+    onOpenLessons: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    val title = if (isFirstRound) "Play your first round" else "Continue practice"
+    val subtitle = if (isFirstRound) {
+        "Guided round · Learn as you play"
+    } else {
+        "Guided practice · Sharpen bidding & tricks"
+    }
+    val ctaLabel = if (isFirstRound) "Play" else "Continue"
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tc.surface,
+        border = BorderStroke(1.5.dp, tc.gold),
+        shadowElevation = 5.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onPlayPractice() }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = if (compactLayout) 8.dp else 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tc.goldSoft,
+                    border = BorderStroke(1.dp, tc.gold),
+                    modifier = Modifier.size(if (compactLayout) 34.dp else 38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "♠",
+                            color = tc.gold,
+                            fontSize = if (compactLayout) 17.sp else 19.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = tc.textPrimary,
+                        fontSize = if (compactLayout) 12.5.sp else 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        color = tc.textSecondary,
+                        fontSize = if (compactLayout) 10.sp else 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tc.ctaTop,
+                    border = BorderStroke(1.dp, tc.gold),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onPlayPractice() }
+                ) {
+                    Text(
+                        text = ctaLabel,
+                        color = tc.ctaText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(
+                color = tc.border.copy(alpha = 0.35f),
+                thickness = 0.8.dp
+            )
+
+            // Integrated Trick School lesson progress inside the primary card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(tc.surfaceElevated.copy(alpha = 0.72f))
+                    .clickable { onOpenLessons() }
+                    .padding(horizontal = 12.dp, vertical = if (compactLayout) 5.dp else 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (completedLessons >= 3) "🏅" else "🎓",
+                        fontSize = 13.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for (step in 1..3) {
+                            Box(
+                                modifier = Modifier
+                                    .width(14.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(
+                                        if (step <= completedLessons) tc.gold else tc.border.copy(alpha = 0.45f)
+                                    )
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Lessons $completedLessons/3",
+                        color = tc.textPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = if (completedLessons >= 3) "Review ›" else "Trick School ›",
+                    color = tc.gold,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeResumeMatchCard(
+    pendingMatch: MatchState,
+    compactLayout: Boolean,
+    onResume: () -> Unit,
+    onDiscard: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tc.surface,
+        border = BorderStroke(1.5.dp, tc.gold),
+        shadowElevation = 5.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onResume() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (compactLayout) 8.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Resume match",
+                    color = tc.textPrimary,
+                    fontSize = if (compactLayout) 12.5.sp else 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Round ${pendingMatch.currentRound}/${pendingMatch.totalRounds} • Trick ${pendingMatch.trickNumber}/${pendingMatch.cardsPerHand}",
+                    color = tc.textSecondary,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tc.surfaceElevated,
+                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onDiscard() }
+                ) {
+                    Text(
+                        text = "Discard",
+                        color = tc.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tc.ctaTop,
+                    border = BorderStroke(1.dp, tc.gold),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onResume() }
+                ) {
+                    Text(
+                        text = "Resume",
+                        color = tc.ctaText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeClubQuestStrip(
+    questComplete: Boolean,
+    compactLayout: Boolean,
+    onPlayQuest: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = tc.surface.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.72f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = !questComplete) { onPlayQuest() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (compactLayout) 6.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text(
+                text = if (questComplete) "✓" else "🎯",
+                color = if (questComplete) tc.exactGreen else tc.gold,
+                fontSize = if (compactLayout) 15.sp else 17.sp,
+                fontWeight = FontWeight.Black
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (questComplete) "Club quest complete · +10 XP earned" else "Club quest · Match your bid once",
+                    color = tc.textPrimary,
+                    fontSize = if (compactLayout) 11.sp else 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!compactLayout && !questComplete) {
+                    Text(
+                        text = "Call exact tricks in any guided round",
+                        color = tc.textSecondary,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!questComplete) {
+                Text(
+                    text = "Go ›",
+                    color = tc.gold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
     }
 }

@@ -39,7 +39,6 @@ import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.AppContainer
 import com.r2vstudios.trump.ui.components.AppUpdateDialog
 import com.r2vstudios.trump.ui.screens.auth.AuthScreen
-import com.r2vstudios.trump.ui.screens.animoji.AnimojiScreen
 import com.r2vstudios.trump.ui.screens.auth.AuthViewModel
 import com.r2vstudios.trump.ui.screens.game.GameTableScreen
 import com.r2vstudios.trump.ui.screens.game.GameViewModel
@@ -50,6 +49,7 @@ import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.rules.RulesScreen
+import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
 import com.r2vstudios.trump.ui.screens.splash.SplashScreen
 import kotlinx.coroutines.launch
 
@@ -62,9 +62,9 @@ private object Routes {
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
     const val PROFILE = "profile"
-    const val ANIMOJI = "animoji"
     const val AUTH = "auth"
     const val RULES = "rules"
+    const val TRICK_SCHOOL = "trick_school"
 
     fun onlineLobby(
         quick: Boolean,
@@ -190,8 +190,8 @@ fun TrumpNavGraph(
         ) {
             SplashScreen(
                 onFinished = {
-                    val nextRoute = if (hasCompletedWelcome) Routes.HOME else Routes.WELCOME_AUTH
-                    navController.navigate(nextRoute) {
+                    // Launch straight into Home so new players reach Guided Practice without a sign-in gate.
+                    navController.navigate(Routes.HOME) {
                         popUpTo(Routes.SPLASH) { inclusive = true }
                     }
                 }
@@ -232,10 +232,20 @@ fun TrumpNavGraph(
                 .observeOnlinePlayersCount(currentUser?.uid)
                 .collectAsStateWithLifecycle(initialValue = 0)
             val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsState()
+            val homeStats by container.statsRepository
+                .observeLocalStats(currentUser?.uid ?: "local_guest")
+                .collectAsStateWithLifecycle(
+                    initialValue = PlayerStats(
+                        uid = currentUser?.uid ?: "local_guest",
+                        displayName = currentUser?.displayName ?: "Player"
+                    )
+                )
 
             HomeScreen(
                 userProfile = currentUser,
                 preferences = preferences,
+                gamesPlayed = homeStats.gamesPlayed,
+                playerStats = homeStats,
                 onlinePlayersCount = onlinePlayersCount,
                 isNetworkOnline = isNetworkOnline,
                 pendingLocalMatch = pendingLocalMatch,
@@ -246,13 +256,6 @@ fun TrumpNavGraph(
                 },
                 onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
                 onUpdatePreferences = { container.updatePreferences(it) },
-                onSaveDisplayName = { newName ->
-                    scope.launch {
-                        container.authRepository.updateDisplayName(newName).onSuccess { updated ->
-                            container.statsRepository.syncDisplayName(updated.uid, updated.displayName)
-                        }
-                    }
-                },
                 onQuickMatch = { rounds -> navController.navigate(Routes.onlineLobby(quick = true, deals = rounds)) },
                 onPrivateRoom = { rounds -> navController.navigate(Routes.onlineLobby(quick = false, deals = rounds, create = true)) },
                 onJoinRoomCode = { code -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code)) },
@@ -263,8 +266,23 @@ fun TrumpNavGraph(
                 onOpenLeaderboard = { navController.navigate(Routes.LEADERBOARD) },
                 onOpenFullProfile = { navController.navigate(Routes.PROFILE) },
                 onOpenRules = { navController.navigate(Routes.RULES) },
+                onOpenTrickSchool = { navController.navigate(Routes.TRICK_SCHOOL) },
                 onPlayPracticeMatch = {
-                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", BotDifficulty.EASY)
+                    gameViewModel.startSoloMatch(
+                        3,
+                        currentUser?.displayName ?: "You",
+                        BotDifficulty.EASY,
+                        guidedPractice = true
+                    )
+                    navController.navigate(Routes.SOLO_GAME)
+                },
+                onPracticeOffline = { rounds ->
+                    gameViewModel.startSoloMatch(
+                        rounds,
+                        currentUser?.displayName ?: "You",
+                        BotDifficulty.EASY,
+                        guidedPractice = true
+                    )
                     navController.navigate(Routes.SOLO_GAME)
                 },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
@@ -335,6 +353,17 @@ fun TrumpNavGraph(
                 initialDeals = rounds,
                 isNetworkOnline = isNetworkOnline,
                 onBack = { navController.popBackStack() },
+                onPracticeOffline = { rounds ->
+                    gameViewModel.startSoloMatch(
+                        rounds,
+                        currentUser?.displayName ?: "You",
+                        BotDifficulty.EASY,
+                        guidedPractice = true
+                    )
+                    navController.navigate(Routes.SOLO_GAME) {
+                        popUpTo(Routes.HOME)
+                    }
+                },
                 onEnterOnlineMatch = { roomCode ->
                     navController.navigate(Routes.onlineGame(roomCode)) {
                         popUpTo(Routes.HOME)
@@ -422,12 +451,16 @@ fun TrumpNavGraph(
                 },
                 onBack = { navController.popBackStack() },
                 onEditAccount = { navController.navigate(Routes.AUTH) },
-                onOpenAnimoji = { navController.navigate(Routes.ANIMOJI) }
+                onPlayFirstMatch = {
+                    gameViewModel.startSoloMatch(
+                        3,
+                        currentUser?.displayName ?: "You",
+                        BotDifficulty.EASY,
+                        guidedPractice = true
+                    )
+                    navController.navigate(Routes.SOLO_GAME)
+                }
             )
-        }
-
-        composable(Routes.ANIMOJI) {
-            AnimojiScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.AUTH) {
@@ -453,11 +486,32 @@ fun TrumpNavGraph(
             RulesScreen(
                 onBack = { navController.popBackStack() },
                 onPlayPracticeMatch = {
-                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", BotDifficulty.EASY)
+                    gameViewModel.startSoloMatch(
+                        3,
+                        currentUser?.displayName ?: "You",
+                        BotDifficulty.EASY,
+                        guidedPractice = true
+                    )
                     navController.navigate(Routes.SOLO_GAME) {
                         popUpTo(Routes.HOME)
                     }
                 }
+            )
+        }
+        composable(Routes.TRICK_SCHOOL) {
+            val schoolStats by container.statsRepository.observeLocalStats(currentUser?.uid ?: "local_guest")
+                .collectAsStateWithLifecycle(initialValue = PlayerStats(uid = currentUser?.uid ?: "local_guest", displayName = currentUser?.displayName ?: "Player"))
+            TrickSchoolScreen(
+                completedLessons = schoolStats.completedLessons,
+                onCompleteLesson = { lesson ->
+                    scope.launch {
+                        container.statsRepository.completeTrickSchoolLesson(
+                            currentUser?.uid ?: "local_guest", currentUser?.displayName ?: "Player", lesson
+                        )
+                    }
+                    true
+                },
+                onBack = { navController.popBackStack() }
             )
         }
     }

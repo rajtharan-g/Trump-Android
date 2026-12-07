@@ -52,6 +52,7 @@ class OnlineLobbyViewModel(
 
     private var roomListenerJob: Job? = null
     private var countdownJob: Job? = null
+    private var quickMatchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -63,7 +64,8 @@ class OnlineLobbyViewModel(
 
     fun startQuickMatch(totalRounds: Int = 3) {
         if (_currentRoom.value != null || _isBusy.value) return
-        viewModelScope.launch {
+        quickMatchJob?.cancel()
+        quickMatchJob = viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
             val user = ensureUser() ?: run {
@@ -150,10 +152,24 @@ class OnlineLobbyViewModel(
         countdownJob?.cancel()
         roomListenerJob?.cancel()
         _isMatchingPlayers.value = false
+        _isBusy.value = false
         _currentRoom.value = null
         _startedRoomCode.value = null
         viewModelScope.launch {
             onlineMatchRepository.leaveRoom(room.roomCode, uid)
+        }
+    }
+
+    fun cancelQuickMatchOrLeave() {
+        quickMatchJob?.cancel()
+        quickMatchJob = null
+        countdownJob?.cancel()
+        _isMatchingPlayers.value = false
+        if (_currentRoom.value != null) {
+            leaveRoom()
+        } else {
+            roomListenerJob?.cancel()
+            _isBusy.value = false
         }
     }
 
@@ -201,7 +217,7 @@ class OnlineLobbyViewModel(
             }
         return base.copy(
             avatarIcon = prefs.avatarIcon,
-            countryCode = prefs.countryCode
+            countryCode = prefs.countryCode.takeIf { prefs.showCountryInOnline }.orEmpty()
         )
     }
 
@@ -226,6 +242,7 @@ class OnlineLobbyViewModel(
     }
 
     override fun onCleared() {
+        quickMatchJob?.cancel()
         countdownJob?.cancel()
         roomListenerJob?.cancel()
         super.onCleared()

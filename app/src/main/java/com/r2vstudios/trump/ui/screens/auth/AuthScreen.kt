@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -239,108 +240,153 @@ fun AuthScreen(
                     }
 
                     HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
-                } else if (SHOW_GOOGLE_SIGN_IN && viewModel.isFirebaseConfigured) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                GoogleSignInHelper.requestGoogleSignIn(context)
-                                    .onSuccess { result -> viewModel.signInWithGoogle(result) }
-                                    .onFailure { err ->
-                                        viewModel.showStatusMessage(err.message ?: "Google sign-in cancelled.")
-                                    }
-                            }
-                        },
-                        enabled = !isBusy,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color(0xFFDADCE0)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.White,
-                            contentColor = Color(0xFF1F1F1F)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        GoogleGLogo(modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Sign in with Google",
-                            color = Color(0xFF1F1F1F),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    Text(
+                        text = "Your matches, XP, badges, and collection are backed up to this account.",
+                        color = tc.textSecondary,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    if (!isWelcomeMode) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "SAVE YOUR PROGRESS",
+                                color = tc.gold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp
+                            )
+                            Text(
+                                text = "Sign in to sync your stats, XP, badges, and unlocks across devices.",
+                                color = tc.textSecondary,
+                                fontSize = 12.5.sp
+                            )
+                        }
                     }
 
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                PlayGamesSignInHelper.requestPlayGamesSignIn(context)
-                                    .onSuccess { result -> viewModel.signInWithPlayGames(result) }
-                                    .onFailure { err ->
-                                        viewModel.showStatusMessage(err.message ?: "Play Games sign-in cancelled.")
-                                    }
-                            }
-                        },
-                        enabled = !isBusy,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF01875F),
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SportsEsports,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Sign in with Play Games",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    if (SHOW_GOOGLE_SIGN_IN && viewModel.isFirebaseConfigured) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    GoogleSignInHelper.requestGoogleSignIn(context)
+                                        .onSuccess { result -> viewModel.signInWithGoogle(result) }
+                                        .onFailure { err ->
+                                            viewModel.showStatusMessage(err.message ?: "Google sign-in cancelled.")
+                                        }
+                                }
+                            },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDADCE0)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF1F1F1F)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            GoogleGLogo(modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Sign in with Google",
+                                color = Color(0xFF1F1F1F),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
-                        Text("OR", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    PlayGamesSignInHelper.requestPlayGamesSignIn(context)
+                                        .onSuccess { result -> viewModel.signInWithPlayGames(result) }
+                                        .onFailure { err ->
+                                            viewModel.showStatusMessage(err.message ?: "Play Games sign-in cancelled.")
+                                        }
+                                }
+                            },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF01875F),
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SportsEsports,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sign in with Play Games",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
+                            Text("OR", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
+                        }
                     }
                 }
 
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("Display Name") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = tc.gold,
-                        unfocusedBorderColor = tc.border,
-                        focusedLabelColor = tc.gold,
-                        unfocusedLabelColor = tc.textSecondary,
-                        unfocusedTextColor = tc.textPrimary,
-                        focusedTextColor = tc.textPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (isWelcomeMode) {
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        label = { Text("Display Name") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = tc.gold,
+                            unfocusedBorderColor = tc.border,
+                            focusedLabelColor = tc.gold,
+                            unfocusedLabelColor = tc.textSecondary,
+                            unfocusedTextColor = tc.textPrimary,
+                            focusedTextColor = tc.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                TactileGameButton(
-                    text = if (user == null) "Play as Guest" else "Save Name",
-                    enabled = !isBusy,
-                    tone = TactileButtonTone.PRIMARY,
-                    height = 50.dp,
-                    onClick = { viewModel.updateGuestOrDisplayName(displayName) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    TactileGameButton(
+                        text = "Play as Guest",
+                        enabled = !isBusy,
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 50.dp,
+                        onClick = { viewModel.updateGuestOrDisplayName(displayName) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (user?.isGuest == true) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tc.goldSoft.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (viewModel.isFirebaseConfigured) {
+                                "Guest progress is saved on this device. Link Google, Play Games, or email above to keep it backed up."
+                            } else {
+                                "Guest progress is saved locally on this device."
+                            },
+                            color = tc.textPrimary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
 
                 if (!isWelcomeMode && !isSignedInAccount && viewModel.isFirebaseConfigured) {
                     TextButton(
@@ -351,7 +397,8 @@ fun AuthScreen(
                             text = if (showEmailForm) "Hide Email Form" else "Link Email to Save Progress",
                             color = tc.gold,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -507,13 +554,18 @@ fun AuthScreen(
     }
 
     if (showDeleteConfirm) {
+        val isGuestAccount = user?.isGuest == true
         RoyalGameDialog(
-            title = "Delete Account?",
-            subtitle = "This action cannot be undone",
+            title = if (isGuestAccount) "Reset Guest Data?" else "Delete Account?",
+            subtitle = if (isGuestAccount) "Start fresh on this device" else "This action cannot be undone",
             onDismiss = { showDeleteConfirm = false }
         ) {
             Text(
-                text = "This permanently removes your profile, leaderboard entry, and saved stats from this app and Firebase.",
+                text = if (isGuestAccount) {
+                    "This clears your local matches, XP, badges, and unlocks and starts a new guest session."
+                } else {
+                    "This permanently removes your profile, leaderboard entry, and saved stats from this app and Firebase."
+                },
                 color = tc.textSecondary,
                 fontSize = 14.sp
             )
@@ -529,7 +581,7 @@ fun AuthScreen(
                     modifier = Modifier.weight(1f)
                 )
                 TactileGameButton(
-                    text = "Delete",
+                    text = if (isGuestAccount) "Reset Data" else "Delete",
                     tone = TactileButtonTone.DANGER,
                     height = 44.dp,
                     onClick = {

@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.R
 
 /**
- * Classic carved serif display font for "TRUMP" branding, card ranks, and modal titles.
+ * Classic carved serif display font for the "TRUMP" wordmark and playing-card faces.
  */
 val TrumpDisplayFontFamily = FontFamily(
     Font(
@@ -71,26 +71,44 @@ val TrumpUiFontFamily = FontFamily(
 
 val TrumpTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = TrumpDisplayFontFamily,
+        fontFamily = TrumpUiFontFamily,
         fontWeight = FontWeight.Black,
         fontSize = 40.sp,
         lineHeight = 46.sp
     ),
+    displayMedium = TextStyle(
+        fontFamily = TrumpUiFontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 36.sp,
+        lineHeight = 42.sp
+    ),
     displaySmall = TextStyle(
-        fontFamily = TrumpDisplayFontFamily,
+        fontFamily = TrumpUiFontFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.5).sp
     ),
+    headlineLarge = TextStyle(
+        fontFamily = TrumpUiFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp
+    ),
     headlineMedium = TextStyle(
-        fontFamily = TrumpDisplayFontFamily,
+        fontFamily = TrumpUiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 30.sp
     ),
+    headlineSmall = TextStyle(
+        fontFamily = TrumpUiFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp
+    ),
     titleLarge = TextStyle(
-        fontFamily = TrumpDisplayFontFamily,
+        fontFamily = TrumpUiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp
@@ -100,6 +118,12 @@ val TrumpTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = TrumpUiFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = TrumpUiFontFamily,

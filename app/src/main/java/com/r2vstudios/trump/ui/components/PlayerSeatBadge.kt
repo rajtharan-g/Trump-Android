@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -126,13 +128,18 @@ fun PlayerSeatBadge(
         else -> nameParts[0]
     }
     val headerTitle = when {
-        player.isAutoBot -> "$firstName (${player.consecutiveAutoTurns}/3)"
+        player.isAutoBot -> "BOT · $firstName (${player.consecutiveAutoTurns}/3)"
+        player.isBot -> "BOT · $firstName"
         isAway && !player.isBot -> "$firstName (Away)"
         else -> firstName
     }
 
-    // Unified Gold-Trimmed Player Pod with Whole-Box Clockwise Timer Perimeter
-    Box(modifier = modifier.width(108.dp)) {
+    // Unified Gold-Trimmed Player Pod with Fixed Height & Whole-Box Clockwise Timer Perimeter
+    Box(
+        modifier = modifier
+            .width(108.dp)
+            .requiredHeight(84.dp)
+    ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = if (isActiveTurn) tc.seatBadgeBg else tc.surfaceElevated.copy(alpha = 0.96f),
@@ -143,21 +150,24 @@ fun PlayerSeatBadge(
             shadowElevation = if (isActiveTurn) 8.dp else 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
                 .padding(1.5.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                 // Top Identity Bar: Flag (or Globe for Bots) + Player Name
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(22.dp)
                         .background(if (isActiveTurn) EspressoBtnTop else EspressoBtnTop.copy(alpha = 0.88f))
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = headerSymbol,
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp
                     )
                     Text(
                         text = headerTitle,
@@ -165,6 +175,7 @@ fun PlayerSeatBadge(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
+                        lineHeight = 12.sp,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -173,7 +184,8 @@ fun PlayerSeatBadge(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {

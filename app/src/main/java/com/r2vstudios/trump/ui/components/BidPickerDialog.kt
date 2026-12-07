@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,48 +48,94 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
 fun BidPickerOverlay(
-    playerName: String,
     maxBid: Int,
     existingBidsSummary: String,
     secondsRemaining: Int? = null,
     suggestedBid: Int? = null,
+    guidedReason: String? = null,
     onBidSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
-    var selectedBid by remember(playerName, maxBid, suggestedBid) {
+    var selectedBid by remember(maxBid, suggestedBid) {
         mutableIntStateOf((suggestedBid ?: 2).coerceIn(0, maxBid))
     }
 
+    val riskAssessment = remember(selectedBid, suggestedBid, tc) {
+        suggestedBid?.let { hint ->
+            val delta = selectedBid - hint
+            val distance = abs(delta)
+            when {
+                distance == 0 -> BidRiskAssessment(
+                    level = 1,
+                    label = "Low Risk · Matches Hint",
+                    deltaBadge = "On Hint",
+                    color = tc.exactGreen
+                )
+                distance == 1 -> BidRiskAssessment(
+                    level = 2,
+                    label = if (delta > 0) "Moderate Risk · Slight Stretch" else "Moderate Risk · Playing Safe",
+                    deltaBadge = if (delta > 0) "+1 vs Hint" else "-1 vs Hint",
+                    color = tc.gold
+                )
+                distance == 2 -> BidRiskAssessment(
+                    level = 3,
+                    label = if (delta > 0) "High Risk · Bold Overbid" else "High Risk · Well Under Hint",
+                    deltaBadge = if (delta > 0) "+2 vs Hint" else "-2 vs Hint",
+                    color = Color(0xFFD97724)
+                )
+                else -> BidRiskAssessment(
+                    level = 4,
+                    label = if (delta > 0) "Extreme Risk · Heavy Overbid" else "Extreme Risk · Far Under Hint",
+                    deltaBadge = if (delta > 0) "+$distance vs Hint" else "-$distance vs Hint",
+                    color = tc.dangerCoral
+                )
+            }
+        }
+    }
+    val animatedRiskColor by animateColorAsState(
+        targetValue = riskAssessment?.color ?: tc.goldBright,
+        animationSpec = tween(durationMillis = 180),
+        label = "bidRiskColor"
+    )
+
     val exactPayout = if (selectedBid == 0) "+2 pts" else "+${selectedBid * 2} pts"
-    val missRule = if (selectedBid == 0) "Miss: -2× won" else "Miss: -1× diff"
+    val missRuleText = if (selectedBid == 0) {
+        "Miss → −2 pts per trick won"
+    } else {
+        "Miss → −1 pt per trick off"
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
         shape = RoundedCornerShape(22.dp),
-        color = tc.surface.copy(alpha = 0.98f),
+        color = tc.surface,
         border = BorderStroke(1.5.dp, tc.border),
-        shadowElevation = 14.dp
+        shadowElevation = 10.dp
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Header: Title + Existing Bids + Countdown
             Row(
@@ -97,7 +145,7 @@ fun BidPickerOverlay(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Call Your Bid ($playerName)",
+                        text = "Choose your bid",
                         color = tc.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -123,7 +171,7 @@ fun BidPickerOverlay(
                             border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.65f))
                         ) {
                             Text(
-                                text = "AI: $suggestedBid",
+                                text = "Hint: Try $suggestedBid",
                                 color = tc.textPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -151,8 +199,25 @@ fun BidPickerOverlay(
                 }
             }
 
+            if (!guidedReason.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tc.goldSoft,
+                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "🎓 $guidedReason",
+                        color = tc.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
             if (secondsRemaining != null) {
-                val timerProgressAnim = remember(playerName, maxBid) {
+                val timerProgressAnim = remember(maxBid) {
                     Animatable((secondsRemaining / 15f).coerceIn(0f, 1f))
                 }
                 LaunchedEffect(secondsRemaining) {
@@ -199,6 +264,7 @@ fun BidPickerOverlay(
                         value = selectedBid,
                         maxBid = maxBid,
                         suggestedBid = suggestedBid,
+                        riskColor = animatedRiskColor,
                         onValueChange = { selectedBid = it },
                         modifier = Modifier.weight(1f)
                     )
@@ -240,6 +306,13 @@ fun BidPickerOverlay(
                 }
             }
 
+            if (riskAssessment != null) {
+                BidRiskIndicatorStrip(
+                    assessment = riskAssessment,
+                    animatedColor = animatedRiskColor
+                )
+            }
+
             // Footer: Live Payout Summary + Tactile Confirm CTA
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -262,23 +335,99 @@ fun BidPickerOverlay(
                             text = "Exact $selectedBid: $exactPayout",
                             color = tc.exactGreen,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
                         )
                         Text(
-                            text = missRule,
+                            text = missRuleText,
                             color = tc.textSecondary,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 TactileGameButton(
-                    text = "Confirm ($selectedBid)",
+                    text = "Confirm bid: $selectedBid",
                     tone = TactileButtonTone.PRIMARY,
-                    height = 44.dp,
+                    height = 48.dp,
                     onClick = { onBidSelected(selectedBid) },
                     modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+private data class BidRiskAssessment(
+    val level: Int,
+    val label: String,
+    val deltaBadge: String,
+    val color: Color
+)
+
+@Composable
+private fun BidRiskIndicatorStrip(
+    assessment: BidRiskAssessment,
+    animatedColor: Color
+) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = animatedColor.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, animatedColor.copy(alpha = 0.40f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                // 4-step segmented risk gauge (Low -> Moderate -> High -> Extreme)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (bar in 1..4) {
+                        val filled = bar <= assessment.level
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (filled) animatedColor else tc.border.copy(alpha = 0.35f)
+                                )
+                        )
+                    }
+                }
+                Text(
+                    text = assessment.label,
+                    color = tc.textPrimary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = animatedColor.copy(alpha = 0.18f)
+            ) {
+                Text(
+                    text = assessment.deltaBadge,
+                    color = animatedColor,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
         }
@@ -290,12 +439,13 @@ private fun TactileBidSliderTrack(
     value: Int,
     maxBid: Int,
     suggestedBid: Int?,
+    riskColor: Color,
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
     val density = LocalDensity.current
-    val thumbSize = 32.dp
+    val thumbSize = 48.dp
     val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val latestOnChange by rememberUpdatedState(onValueChange)
@@ -306,6 +456,7 @@ private fun TactileBidSliderTrack(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "bidSliderThumb"
     )
+    val hintFraction = suggestedBid?.let { (it.toFloat() / safeMax.toFloat()).coerceIn(0f, 1f) }
 
     fun resolveBid(xPx: Float): Int {
         val usable = (trackWidthPx - thumbRadiusPx * 2f).coerceAtLeast(1f)
@@ -319,6 +470,7 @@ private fun TactileBidSliderTrack(
     val notchAiColor = tc.textPrimary
     val notchActiveColor = tc.surface.copy(alpha = 0.65f)
     val notchIdleColor = tc.border.copy(alpha = 0.5f)
+    val thumbBorderColor = if (suggestedBid != null) riskColor else tc.goldBright
 
     Box(
         modifier = modifier
@@ -354,8 +506,13 @@ private fun TactileBidSliderTrack(
                 cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
             )
 
-            // Active Filled Brass Track
-            val fillWidth = usable * animatedFraction
+            // Active Filled Brass Track (up to hint or current thumb)
+            val goldFillFraction = if (hintFraction != null) {
+                minOf(animatedFraction, hintFraction)
+            } else {
+                animatedFraction
+            }
+            val fillWidth = usable * goldFillFraction
             if (fillWidth > 1f) {
                 drawRoundRect(
                     brush = Brush.horizontalGradient(listOf(trackGoldColor, trackGoldBrightColor)),
@@ -365,31 +522,62 @@ private fun TactileBidSliderTrack(
                 )
             }
 
-            // Subtle Notch Ticks + Gold AI Suggested Dot
+            // Hint-Distance Risk Span between Hint and Selected Thumb
+            if (hintFraction != null && abs(animatedFraction - hintFraction) > 0.005f) {
+                val startFrac = minOf(animatedFraction, hintFraction)
+                val endFrac = maxOf(animatedFraction, hintFraction)
+                val spanStartPx = thumbRadiusPx + usable * startFrac
+                val spanWidthPx = (usable * (endFrac - startFrac)).coerceAtLeast(1f)
+                val spanColors = if (animatedFraction >= hintFraction) {
+                    listOf(trackGoldBrightColor, riskColor)
+                } else {
+                    listOf(riskColor, trackGoldBrightColor)
+                }
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = spanColors,
+                        startX = spanStartPx,
+                        endX = spanStartPx + spanWidthPx
+                    ),
+                    topLeft = Offset(spanStartPx, barTop),
+                    size = Size(spanWidthPx, barHeight),
+                    cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
+                )
+            }
+
+            // Subtle Notch Ticks + Highlighted AI Hint Pin
             for (step in 0..maxBid) {
                 val frac = step.toFloat() / safeMax.toFloat()
                 val x = thumbRadiusPx + usable * frac
                 val isAiNotch = suggestedBid != null && step == suggestedBid
+                if (isAiNotch) {
+                    drawCircle(
+                        color = trackGoldBrightColor.copy(alpha = 0.45f),
+                        radius = 6.dp.toPx(),
+                        center = Offset(x, centerY),
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                }
                 drawCircle(
                     color = when {
                         isAiNotch -> notchAiColor
                         frac <= animatedFraction -> notchActiveColor
                         else -> notchIdleColor
                     },
-                    radius = if (isAiNotch) 3.dp.toPx() else 1.5.dp.toPx(),
+                    radius = if (isAiNotch) 3.2.dp.toPx() else 1.5.dp.toPx(),
                     center = Offset(x, centerY)
                 )
             }
         }
 
-        // Tactile Espresso & Gold Thumb displaying selected Bid
+        // Tactile Espresso Thumb with Risk-Tinted Ring displaying selected Bid
         val usable = (trackWidthPx - thumbRadiusPx * 2f).coerceAtLeast(0f)
         val thumbOffsetX = (usable * animatedFraction).roundToInt()
 
         Surface(
             shape = CircleShape,
             color = tc.ctaTop,
-            border = BorderStroke(2.dp, tc.goldBright),
+            border = BorderStroke(2.2.dp, thumbBorderColor),
             shadowElevation = 5.dp,
             modifier = Modifier
                 .offset { IntOffset(thumbOffsetX, 0) }
@@ -419,7 +607,7 @@ private fun BidStepperChip(
         color = if (enabled) tc.surfaceElevated else tc.bgWarm.copy(alpha = 0.55f),
         border = BorderStroke(1.2.dp, if (enabled) tc.border else tc.border.copy(alpha = 0.35f)),
         modifier = Modifier
-            .size(34.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
     ) {

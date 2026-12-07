@@ -58,11 +58,23 @@ class FirebaseStatsRepository(
                             currentDailyStreak = (doc.getLong("currentDailyStreak") ?: 0L).toInt(),
                             bestDailyStreak = (doc.getLong("bestDailyStreak") ?: 0L).toInt(),
                             lastPlayedEpochDay = doc.getLong("lastPlayedEpochDay") ?: -1L,
-                            lastUpdatedEpochMs = doc.getLong("lastUpdatedEpochMs") ?: 0L
+                            lastUpdatedEpochMs = doc.getLong("lastUpdatedEpochMs") ?: 0L,
+                            completedLessons = (doc.get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
+                            unlockedAvatars = (doc.get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
+                            unlockedCardBacks = (doc.get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC"),
+                            unlockedTableThemes = (doc.get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK"),
+                            exactBidQuestCompleted = doc.getBoolean("exactBidQuestCompleted") ?: false
                         )
                         val local = storage.getPlayerStats(uid)
                         if (local == null || remote.gamesPlayed > local.gamesPlayed) {
-                            storage.savePlayerStats(remote)
+                            storage.savePlayerStats(if (local == null) remote else remote.copy(
+                                experiencePoints = maxOf(remote.experiencePoints, local.experiencePoints),
+                                completedLessons = remote.completedLessons + local.completedLessons,
+                                unlockedAvatars = remote.unlockedAvatars + local.unlockedAvatars,
+                                unlockedCardBacks = remote.unlockedCardBacks + local.unlockedCardBacks,
+                                unlockedTableThemes = remote.unlockedTableThemes + local.unlockedTableThemes,
+                                exactBidQuestCompleted = remote.exactBidQuestCompleted || local.exactBidQuestCompleted
+                            ))
                             localRepo.notifyStatsUpdated()
                         }
                     }
@@ -74,6 +86,26 @@ class FirebaseStatsRepository(
 
     override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> =
         localRepo.observeMatchHistory()
+
+    override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
+        val newlyCompleted = localRepo.completeTrickSchoolLesson(uid, displayName, lessonId)
+        if (newlyCompleted && FirebaseAvailability.isConfigured(context)) {
+            val cloudUid = FirebaseAuth.getInstance().currentUser?.uid
+            val latest = storage.getPlayerStats(uid)
+            if (cloudUid != null && latest != null) runCatching {
+                FirebaseFirestore.getInstance().collection("leaderboard").document(cloudUid)
+                    .set(mapOf(
+                        "completedLessons" to latest.completedLessons.toList(),
+                        "unlockedAvatars" to latest.unlockedAvatars.toList(),
+                        "unlockedCardBacks" to latest.unlockedCardBacks.toList(),
+                        "unlockedTableThemes" to latest.unlockedTableThemes.toList(),
+                        "experiencePoints" to latest.experiencePoints,
+                        "lastUpdatedEpochMs" to latest.lastUpdatedEpochMs
+                    ), SetOptions.merge()).await()
+            }
+        }
+        return newlyCompleted
+    }
 
     override suspend fun recordCompletedMatch(
         uid: String,
@@ -107,7 +139,12 @@ class FirebaseStatsRepository(
                 "currentDailyStreak" to latest.currentDailyStreak,
                 "bestDailyStreak" to latest.bestDailyStreak,
                 "lastPlayedEpochDay" to latest.lastPlayedEpochDay,
-                "lastUpdatedEpochMs" to latest.lastUpdatedEpochMs
+                "lastUpdatedEpochMs" to latest.lastUpdatedEpochMs,
+                "completedLessons" to latest.completedLessons.toList(),
+                "unlockedAvatars" to latest.unlockedAvatars.toList(),
+                "unlockedCardBacks" to latest.unlockedCardBacks.toList(),
+                "unlockedTableThemes" to latest.unlockedTableThemes.toList(),
+                "exactBidQuestCompleted" to latest.exactBidQuestCompleted
             )
             FirebaseFirestore.getInstance()
                 .collection("leaderboard")

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,8 @@ import com.r2vstudios.trump.ui.theme.TrumpTheme
 @Composable
 fun SettingsModalDialog(
     preferences: AppPreferences,
+    unlockedTableThemes: Set<String> = setOf("SATIN_OAK"),
+    unlockedCardBacks: Set<String> = setOf("CLASSIC"),
     isGuest: Boolean,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onOpenTutorial: () -> Unit,
@@ -231,7 +234,7 @@ fun SettingsModalDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable {
+                                .clickable(enabled = option.name in unlockedTableThemes) {
                                     onUpdatePreferences { it.copy(tableTheme = option.name) }
                                 }
                         ) {
@@ -247,13 +250,31 @@ fun SettingsModalDialog(
                                         .border(1.dp, tc.gold, CircleShape)
                                 )
                                 Text(
-                                    text = option.displayName,
+                                    text = if (option.name in unlockedTableThemes) option.displayName else "🔒 ${option.displayName}",
                                     color = if (selected) tc.ctaText else tc.textPrimary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            Text("Card backs", color = tc.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("CLASSIC", "RUBY", "EMERALD", "GOLD", "ONYX").forEach { style ->
+                    val unlocked = style in unlockedCardBacks
+                    Surface(
+                        shape = RoundedCornerShape(10.dp), color = if (preferences.cardBackStyle == style) tc.goldSoft else tc.surfaceElevated,
+                        border = BorderStroke(1.dp, if (preferences.cardBackStyle == style) tc.gold else tc.border),
+                        modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = unlocked) {
+                            onUpdatePreferences { it.copy(cardBackStyle = style) }
+                        }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(if (unlocked) style.take(3) else "🔒", color = tc.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

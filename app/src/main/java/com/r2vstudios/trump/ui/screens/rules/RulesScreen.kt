@@ -50,6 +50,7 @@ import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
@@ -87,8 +88,9 @@ fun RulesScreen(
                     Text(
                         text = "How to Play",
                         color = tc.textPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontFamily = TrumpUiFontFamily,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Black
                     )
                     Text(
                         text = "Visual quick-start guide",

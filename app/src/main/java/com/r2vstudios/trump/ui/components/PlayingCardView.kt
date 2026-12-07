@@ -65,6 +65,7 @@ import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.SuitBlack
 import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.trumpShadow
 
 @Composable
 fun PlayingCardView(
@@ -118,7 +119,7 @@ fun PlayingCardView(
         targetValue = when {
             isSelected -> (-14).dp
             pressed && isPlayable && onClick != null -> (-2).dp
-            isPlayable && onClick != null -> (-6).dp
+            isPlayable && onClick != null -> (-8).dp
             else -> 0.dp
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
@@ -142,6 +143,7 @@ fun PlayingCardView(
     val borderStroke = when {
         isWinnerGlow -> BorderStroke(2.5.dp, BrassGoldBright)
         isSelected -> BorderStroke(2.dp, BrassGold)
+        onClick != null && isPlayable -> BorderStroke(2.dp, BrassGold)
         else -> BorderStroke(1.2.dp, CardBorder)
     }
 
@@ -163,10 +165,13 @@ fun PlayingCardView(
                 } else {
                     Modifier
                 }
+            )
+            .trumpShadow(
+                elevation = if (isPlayable) 6.dp else 1.5.dp,
+                shape = RoundedCornerShape(10.dp)
             ),
         shape = RoundedCornerShape(10.dp),
-        color = Color.Transparent,
-        shadowElevation = if (isPlayable) 6.dp else 1.dp,
+        color = CardWhite,
         border = borderStroke
     ) {
         Box(
@@ -208,23 +213,42 @@ fun PlayingCardView(
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 5.dp, top = 4.dp),
+                    .padding(start = 4.dp, top = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = card.rank.shortLabel,
                     color = suitColor,
                     fontFamily = TrumpDisplayFontFamily,
-                    fontSize = (width.value * 0.22f).sp,
+                    fontSize = (width.value * 0.25f).sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = (width.value * 0.23f).sp
+                    lineHeight = (width.value * 0.26f).sp
                 )
                 Text(
                     text = card.suit.symbol,
                     color = suitColor,
-                    fontSize = (width.value * 0.19f).sp,
-                    lineHeight = (width.value * 0.20f).sp
+                    fontSize = (width.value * 0.22f).sp,
+                    lineHeight = (width.value * 0.23f).sp
                 )
+            }
+
+            if (onClick != null && isPlayable) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 3.dp, bottom = 3.dp),
+                    shape = RoundedCornerShape(4.dp),
+                    color = BrassGold
+                ) {
+                    Text(
+                        text = "PLAY",
+                        color = EspressoPrimary,
+                        fontSize = 5.5.sp,
+                        fontWeight = FontWeight.Black,
+                        lineHeight = 6.sp,
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
+                    )
+                }
             }
 
             // Center Art: Royal Court Medallion / Ace of Spades Crest / Classic Center Pip
@@ -353,8 +377,16 @@ private fun CourtCardMedallion(
 fun CardBackView(
     modifier: Modifier = Modifier,
     width: Dp = 36.dp,
-    height: Dp = 52.dp
+    height: Dp = 52.dp,
+    style: String = "CLASSIC"
 ) {
+    val styleColors = when (style) {
+        "RUBY" -> Triple(Color(0xFF9F3132), Color(0xFF541B23), Color(0xFFFFD08A))
+        "EMERALD" -> Triple(Color(0xFF356B50), Color(0xFF183D32), Color(0xFFE0C18A))
+        "GOLD" -> Triple(Color(0xFFD0A84C), Color(0xFF8E6226), Color(0xFFFFE9AA))
+        "ONYX" -> Triple(Color(0xFF48413B), Color(0xFF201D1A), Color(0xFFD8B87A))
+        else -> Triple(CardBackTop, CardBackBottom, CardBackTrim)
+    }
     Box(
         modifier = modifier
             .width(width)
@@ -362,10 +394,10 @@ fun CardBackView(
             .clip(RoundedCornerShape(6.dp))
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(CardBackTop, CardBackBottom)
+                    colors = listOf(styleColors.first, styleColors.second)
                 )
             )
-            .border(1.4.dp, CardBackTrim, RoundedCornerShape(6.dp))
+            .border(1.4.dp, styleColors.third, RoundedCornerShape(6.dp))
             .padding(3.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -373,7 +405,7 @@ fun CardBackView(
             val w = size.width
             val h = size.height
             drawRoundRect(
-                color = CardBackTrim.copy(alpha = 0.55f),
+                color = styleColors.third.copy(alpha = 0.55f),
                 topLeft = Offset.Zero,
                 size = Size(w, h),
                 cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
@@ -384,13 +416,13 @@ fun CardBackView(
             var x = -h
             while (x < w + h) {
                 drawLine(
-                    color = CardBackTrim.copy(alpha = 0.18f),
+                    color = styleColors.third.copy(alpha = 0.18f),
                     start = Offset(x, 0f),
                     end = Offset(x + h, h),
                     strokeWidth = 0.7.dp.toPx()
                 )
                 drawLine(
-                    color = CardBackTrim.copy(alpha = 0.18f),
+                    color = styleColors.third.copy(alpha = 0.18f),
                     start = Offset(x + h, 0f),
                     end = Offset(x, h),
                     strokeWidth = 0.7.dp.toPx()
@@ -400,14 +432,14 @@ fun CardBackView(
         }
         Surface(
             shape = CircleShape,
-            color = CardBackBottom.copy(alpha = 0.9f),
-            border = BorderStroke(0.8.dp, CardBackTrim.copy(alpha = 0.85f)),
+            color = styleColors.second.copy(alpha = 0.9f),
+            border = BorderStroke(0.8.dp, styleColors.third.copy(alpha = 0.85f)),
             modifier = Modifier.size(width * 0.42f)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = "♠",
-                    color = CardBackTrim,
+                    color = styleColors.third,
                     fontSize = (width.value * 0.25f).sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -419,7 +451,8 @@ fun CardBackView(
 @Composable
 fun OpponentCardStack(
     cardCount: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    style: String = "CLASSIC"
 ) {
     val visibleBacks = cardCount.coerceAtMost(5)
     Row(
@@ -428,7 +461,7 @@ fun OpponentCardStack(
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(visibleBacks) {
-            CardBackView(width = 24.dp, height = 34.dp)
+            CardBackView(width = 24.dp, height = 34.dp, style = style)
         }
         if (cardCount > 0) {
             Text(

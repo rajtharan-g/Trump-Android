@@ -67,6 +67,9 @@ class GameViewModel(
     private val _playSecondsRemaining = MutableStateFlow<Int?>(null)
     val playSecondsRemaining: StateFlow<Int?> = _playSecondsRemaining.asStateFlow()
 
+    private val _isGuidedPractice = MutableStateFlow(false)
+    val isGuidedPractice: StateFlow<Boolean> = _isGuidedPractice.asStateFlow()
+
     private val _nextRoundSecondsRemaining = MutableStateFlow<Int?>(null)
     val nextRoundSecondsRemaining: StateFlow<Int?> = _nextRoundSecondsRemaining.asStateFlow()
 
@@ -165,6 +168,7 @@ class GameViewModel(
         val saved = localStorage.getPendingLocalMatch()
             ?.takeIf { it.phase != GamePhase.MATCH_OVER && it.config.mode != GameMode.ONLINE_MULTIPLAYER }
             ?: return false
+        _isGuidedPractice.value = false
         onlineRoomObserverJob?.cancel()
         cancelAllTurnTimers()
         _isOnlineHost.value = false
@@ -195,6 +199,9 @@ class GameViewModel(
 
     private val _suggestedBid = MutableStateFlow<Int?>(null)
     val suggestedBid: StateFlow<Int?> = _suggestedBid.asStateFlow()
+
+    private val _suggestedPlayCard = MutableStateFlow<Card?>(null)
+    val suggestedPlayCard: StateFlow<Card?> = _suggestedPlayCard.asStateFlow()
 
     private val _activeEmotes = MutableStateFlow<Map<String, TableEmote>>(emptyMap())
     val activeEmotes: StateFlow<Map<String, TableEmote>> = _activeEmotes.asStateFlow()
@@ -259,7 +266,8 @@ class GameViewModel(
     fun startSoloMatch(
         totalRounds: Int,
         playerName: String,
-        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        guidedPractice: Boolean = false
     ) {
         startMatchJob?.cancel()
         onlineRoomObserverJob?.cancel()
@@ -272,6 +280,7 @@ class GameViewModel(
         _errorBanner.value = null
         _lastMatchXpBreakdown.value = null
         _matchState.value = null
+        _isGuidedPractice.value = guidedPractice
         isSoloPausedInBackground = false
 
         startMatchJob = viewModelScope.launch {
@@ -299,6 +308,7 @@ class GameViewModel(
         _awayPlayerIds.value = emptySet()
         _lastMatchXpBreakdown.value = null
         _matchState.value = null
+        _isGuidedPractice.value = false
 
         onlineRoomObserverJob = viewModelScope.launch {
             val user = authRepository.currentUser.firstOrNull()
@@ -510,6 +520,7 @@ class GameViewModel(
         _playSecondsRemaining.value = null
         _nextRoundSecondsRemaining.value = null
         _suggestedBid.value = null
+        _suggestedPlayCard.value = null
     }
 
     private fun scheduleSoloAutomationAndTimers(
@@ -576,6 +587,10 @@ class GameViewModel(
                     state.bids.values
                 )
                 _suggestedBid.value = aiPick
+                if (_isGuidedPractice.value) {
+                    _bidSecondsRemaining.value = null
+                    return
+                }
                 val startSec = if (preserveRemainingCountdown) {
                     _bidSecondsRemaining.value?.coerceAtLeast(1) ?: BID_TIMEOUT_SECONDS
                 } else {
@@ -592,6 +607,12 @@ class GameViewModel(
                 _bidSecondsRemaining.value = null
                 _suggestedBid.value = null
                 val aiCard = BotAi.chooseCard(state, activePlayer.id, BotDifficulty.HARD)
+                if (_isGuidedPractice.value) {
+                    _playSecondsRemaining.value = null
+                    _suggestedPlayCard.value = aiCard
+                    return
+                }
+                _suggestedPlayCard.value = null
                 val startSec = if (preserveRemainingCountdown) {
                     _playSecondsRemaining.value?.coerceAtLeast(1) ?: PLAY_TIMEOUT_SECONDS
                 } else {

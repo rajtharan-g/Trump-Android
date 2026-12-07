@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -8,7 +9,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 @Immutable
 data class TrumpColors(
@@ -29,6 +35,7 @@ data class TrumpColors(
     val ctaBottom: Color,
     val ctaText: Color,
     val seatBadgeBg: Color,
+    val shadowTint: Color,
     val isDark: Boolean
 )
 
@@ -50,6 +57,7 @@ val LightTrumpColors = TrumpColors(
     ctaBottom = EspressoBtnBottom,
     ctaText = EspressoBtnText,
     seatBadgeBg = CreamSurface,
+    shadowTint = EspressoBtnTop,
     isDark = false
 )
 
@@ -71,6 +79,7 @@ val DarkTrumpColors = TrumpColors(
     ctaBottom = DarkCtaBottom,
     ctaText = DarkCtaText,
     seatBadgeBg = Color(0xFF261C14),
+    shadowTint = Color.Black,
     isDark = true
 )
 
@@ -121,6 +130,21 @@ object TrumpTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalTrumpColors.current
+}
+
+/** Soft warm-espresso shadow in Light mode and deep ambient shadow in Dark mode. */
+@Composable
+fun Modifier.trumpShadow(
+    elevation: Dp,
+    shape: Shape = RoundedCornerShape(16.dp)
+): Modifier {
+    val tint = TrumpTheme.colors.shadowTint
+    return shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = tint,
+        spotColor = tint
+    )
 }
 
 @Composable

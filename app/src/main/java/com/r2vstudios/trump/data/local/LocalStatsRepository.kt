@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.data.local
 
+import com.r2vstudios.trump.domain.model.BadgeReward
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
@@ -64,17 +65,32 @@ class LocalStatsRepository(
             lastPlayedEpochDay = current.lastPlayedEpochDay,
             todayEpochDay = todayEpochDay
         )
+        val exactResult = finalState.roundHistory.asSequence()
+            .flatMap { it.results.asSequence() }
+            .firstOrNull { it.playerId == localPlayerId && it.isExactHit }
+        val questXp = if (!current.exactBidQuestCompleted && exactResult != null) 10 else 0
+        val questMessage = exactResult?.let { "Exact bid! You called ${it.bid} and won ${it.tricksWon}." }
         val newWinStreak = if (wonMatch) current.currentWinStreak + 1 else 0
+        val newGamesWon = current.gamesWon + if (wonMatch) 1 else 0
+        val earnedMatchAvatars = buildSet {
+            if (current.gamesPlayed == 0) add("🦊")
+            if (newWinStreak >= 3) add("🔥")
+            if (newGamesWon >= 5) add("👑")
+        }
         val updated = current.copy(
             displayName = displayName,
             gamesPlayed = current.gamesPlayed + 1,
-            gamesWon = current.gamesWon + if (wonMatch) 1 else 0,
+            gamesWon = newGamesWon,
             roundsPlayed = current.roundsPlayed + finalState.roundHistory.size,
             exactBidsHit = current.exactBidsHit + exactHits,
             zeroBidsHit = current.zeroBidsHit + zeroHits,
             totalPoints = current.totalPoints + myScore,
             bestMatchScore = maxOf(current.bestMatchScore, myScore),
-            experiencePoints = current.experiencePoints + xpBreakdown.totalXp,
+            experiencePoints = current.experiencePoints + xpBreakdown.totalXp + questXp,
+            exactBidQuestCompleted = current.exactBidQuestCompleted || questXp > 0,
+            unlockedAvatars = current.unlockedAvatars + earnedMatchAvatars,
+            unlockedCardBacks = current.unlockedCardBacks + if (current.gamesPlayed == 0) setOf("RUBY") else emptySet(),
+            unlockedTableThemes = current.unlockedTableThemes + if (current.gamesPlayed == 0) setOf("ESPRESSO_LOUNGE") else emptySet(),
             currentWinStreak = newWinStreak,
             bestWinStreak = maxOf(current.bestWinStreak, newWinStreak),
             currentDailyStreak = xpBreakdown.dailyStreakDays,
@@ -97,7 +113,43 @@ class LocalStatsRepository(
         val updatedHistory = listOf(newEntry) + storage.getMatchHistory()
         storage.saveMatchHistory(updatedHistory)
         historyFlow.value = updatedHistory.take(50)
-        return xpBreakdown
+
+        val unlockedBadges = buildList {
+            if (current.gamesPlayed == 0 && updated.gamesPlayed > 0) {
+                add(BadgeReward("🎴", "First match"))
+            }
+            if (current.exactBidsHit == 0 && updated.exactBidsHit > 0) {
+                add(BadgeReward("🎯", "Exact bid"))
+            }
+            if (current.bestWinStreak < 3 && updated.bestWinStreak >= 3) {
+                add(BadgeReward("🔥", "3-win streak"))
+            }
+        }
+        return xpBreakdown.copy(unlockedBadges = unlockedBadges, questXp = questXp, questMessage = if (questXp > 0) questMessage else null)
+    }
+
+    override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
+        val rewards = when (lessonId) {
+            "follow_suit" -> Triple("🦊", "RUBY", "ESPRESSO_LOUNGE")
+            "use_trump" -> Triple("🐸", "EMERALD", "ROYAL_EMERALD")
+            "make_bid" -> Triple("🦅", "GOLD", "ESPRESSO_LOUNGE")
+            else -> return false
+        }
+        val current = storage.getPlayerStats(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+        if (lessonId in current.completedLessons) return false
+        val allDone = current.completedLessons + lessonId == setOf("follow_suit", "use_trump", "make_bid")
+        val updated = current.copy(
+            displayName = displayName,
+            experiencePoints = current.experiencePoints + 10,
+            completedLessons = current.completedLessons + lessonId,
+            unlockedAvatars = current.unlockedAvatars + rewards.first + if (allDone) setOf("🐍") else emptySet(),
+            unlockedCardBacks = current.unlockedCardBacks + rewards.second + if (allDone) setOf("ONYX") else emptySet(),
+            unlockedTableThemes = current.unlockedTableThemes + rewards.third,
+            lastUpdatedEpochMs = System.currentTimeMillis()
+        )
+        storage.savePlayerStats(updated)
+        statsRefresh.value++
+        return true
     }
 
     override suspend fun syncDisplayName(uid: String, displayName: String) {

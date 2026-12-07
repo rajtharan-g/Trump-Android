@@ -73,7 +73,7 @@ fun AppUpdateDialog(
             shape = RoundedCornerShape(22.dp),
             color = tc.surface,
             border = BorderStroke(1.5.dp, if (isForce) tc.gold else tc.border),
-            shadowElevation = 14.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

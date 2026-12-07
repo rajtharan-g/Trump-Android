@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,7 +92,7 @@ import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -200,7 +201,7 @@ fun LeaderboardScreen(
         ) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -213,7 +214,7 @@ fun LeaderboardScreen(
                 Text(
                     text = "LEADERBOARD",
                     color = tc.textPrimary,
-                    fontFamily = TrumpDisplayFontFamily,
+                    fontFamily = TrumpUiFontFamily,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.6.sp
@@ -230,7 +231,7 @@ fun LeaderboardScreen(
 
             IconButton(
                 onClick = { viewModel.refresh() },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
@@ -247,7 +248,7 @@ fun LeaderboardScreen(
         if (sortedEntries.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = tc.surface.copy(alpha = 0.92f),
+                color = tc.surface,
                 border = BorderStroke(1.dp, tc.border.copy(alpha = 0.65f)),
                 shadowElevation = 2.dp,
                 modifier = Modifier
@@ -734,7 +735,7 @@ private fun PodiumAvatarColumn(
         // Rising Stepped Metallic Podium Pedestal (consistent spacious height for #2 and #3)
         Surface(
             shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-            color = Color.Transparent,
+            color = pedestalColors.last(),
             border = BorderStroke(1.2.dp, ringColor.copy(alpha = 0.85f)),
             shadowElevation = if (showCrown) 6.dp else 3.dp,
             modifier = Modifier
@@ -774,7 +775,7 @@ private fun PodiumAvatarColumn(
                     Text(
                         text = "#${ranked.rank}",
                         color = if (showCrown) EspressoBtnBottom else Color.White,
-                        fontFamily = TrumpDisplayFontFamily,
+                        fontFamily = TrumpUiFontFamily,
                         fontSize = if (showCrown) 20.sp else 17.sp,
                         lineHeight = if (showCrown) 22.sp else 19.sp,
                         fontWeight = FontWeight.Black,
@@ -786,6 +787,7 @@ private fun PodiumAvatarColumn(
                         color = if (showCrown) EspressoBtnBottom.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.95f),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -853,7 +855,7 @@ private fun RibbonMedalBadge(
             Text(
                 text = "$rank",
                 color = EspressoBtnBottom,
-                fontFamily = TrumpDisplayFontFamily,
+                fontFamily = TrumpUiFontFamily,
                 fontSize = 11.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.Black
@@ -1038,7 +1040,7 @@ private fun PaginationBar(
         IconButton(
             onClick = onPrev,
             enabled = currentPage > 0,
-            modifier = Modifier.size(34.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -1057,7 +1059,7 @@ private fun PaginationBar(
         IconButton(
             onClick = onNext,
             enabled = currentPage < totalPages - 1,
-            modifier = Modifier.size(34.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

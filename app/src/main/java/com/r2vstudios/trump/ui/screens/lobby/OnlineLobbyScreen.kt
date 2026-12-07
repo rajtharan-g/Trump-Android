@@ -92,6 +92,7 @@ import com.r2vstudios.trump.ui.theme.ExactGreen
 import com.r2vstudios.trump.ui.theme.OakDark
 import com.r2vstudios.trump.ui.theme.OakLight
 import com.r2vstudios.trump.ui.theme.OakMid
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
@@ -103,11 +104,13 @@ fun OnlineLobbyScreen(
     initialDeals: Int = 3,
     isNetworkOnline: Boolean = true,
     onBack: () -> Unit,
+    onPracticeOffline: (Int) -> Unit = {},
     onEnterOnlineMatch: (String) -> Unit
 ) {
     val room by viewModel.currentRoom.collectAsState()
     val user by viewModel.currentUser.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
+    val isMatchingPlayers by viewModel.isMatchingPlayers.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
     val startedRoomCode by viewModel.startedRoomCode.collectAsState()
 
@@ -123,8 +126,8 @@ fun OnlineLobbyScreen(
         showLeaveConfirm = true
     }
 
-    LaunchedEffect(autoQuickMatch, autoCreateRoom, autoJoinCode, selectedDeals) {
-        if (room != null || !viewModel.isOnlineAvailable) return@LaunchedEffect
+    LaunchedEffect(autoQuickMatch, autoCreateRoom, autoJoinCode, selectedDeals, isNetworkOnline) {
+        if (room != null || !viewModel.isOnlineAvailable || !isNetworkOnline) return@LaunchedEffect
         val cleanedInvite = extractRoomCode(autoJoinCode)
         when {
             cleanedInvite.length >= 4 -> viewModel.joinRoom(cleanedInvite)
@@ -168,8 +171,9 @@ fun OnlineLobbyScreen(
             Text(
                 text = if (autoQuickMatch) "Quick Match" else "Play with Friends",
                 color = tc.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontFamily = TrumpUiFontFamily,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Black
             )
         }
 
@@ -180,13 +184,27 @@ fun OnlineLobbyScreen(
                 border = BorderStroke(1.dp, tc.dangerCoral),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "You are offline. Reconnect to internet to find or join online tables.",
-                    color = tc.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(12.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Connection lost. Keep playing against bots offline.",
+                        color = tc.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TactileGameButton(
+                        text = "Practice offline",
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 44.dp,
+                        onClick = {
+                            viewModel.cancelQuickMatchOrLeave()
+                            onPracticeOffline(selectedDeals)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 
@@ -237,13 +255,27 @@ fun OnlineLobbyScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (isBusy) {
-                            CircularProgressIndicator(color = tc.gold)
-                            Text("Finding Table…", color = tc.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        if (isBusy || isMatchingPlayers) {
+                            Text(
+                                text = if (isMatchingPlayers) "Filling your table…" else "Finding a table…",
+                                color = tc.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            QuickMatchSeatProgress(
+                                playerName = user?.displayName.orEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Open seats may be filled by bots, marked BOT.",
+                                color = tc.textSecondary,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center
+                            )
                         } else {
                             Button(
                                 onClick = { viewModel.startQuickMatch(selectedDeals) },
-                                enabled = viewModel.isOnlineAvailable,
+                                enabled = viewModel.isOnlineAvailable && isNetworkOnline,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = tc.ctaTop,
@@ -630,6 +662,58 @@ fun OnlineLobbyScreen(
 }
 
 @Composable
+private fun QuickMatchSeatProgress(
+    playerName: String,
+    modifier: Modifier = Modifier
+) {
+    val tc = TrumpTheme.colors
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        repeat(4) { seatIndex ->
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (seatIndex == 0) tc.ctaTop else tc.surfaceElevated,
+                    border = BorderStroke(1.4.dp, tc.gold),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (seatIndex == 0) {
+                            Text(
+                                text = playerName.trim().firstOrNull()?.uppercase() ?: "Y",
+                                color = tc.ctaText,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(19.dp),
+                                color = tc.gold,
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = if (seatIndex == 0) "You" else "Finding…",
+                    color = if (seatIndex == 0) tc.textPrimary else tc.textSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TableLobbySeatNode(
     seatIndex: Int,
     seat: OnlineSeat?,
@@ -719,6 +803,19 @@ private fun TableLobbySeatNode(
                 )
                 if (seat.isBot) {
                     BotBadgeIcon(badgeSize = 12.dp)
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = tc.goldSoft,
+                        border = BorderStroke(0.7.dp, tc.gold)
+                    ) {
+                        Text(
+                            text = "BOT",
+                            color = tc.textPrimary,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             }
         } else {

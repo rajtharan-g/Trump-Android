@@ -1,0 +1,6 @@
+Animated Noto Emoji
+Copyright Google LLC. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+Source: https://googlefonts.github.io/noto-emoji-animation/
+License: https://creativecommons.org/licenses/by/4.0/
+
+Bundled animations: spade, heart, crown, fire, trophy, direct hit target, 1st/2nd/3rd place medals, sparkles, 100 points, four-leaf clover, laughing face, heart-eyes face, sunglasses face, thinking face, partying face, smiling face with hearts, winking face, exploding head, saluting face, grinning face with sweat, clapping hands, lion, tiger, fox, panda, frog, snake, eagle, dragon, wolf, shark, octopus, penguin, raccoon, turtle, owl, bat, bee, unicorn, lizard, gorilla, and robot.

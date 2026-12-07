@@ -45,11 +45,40 @@ data class CountryOption(
     val flag: String
 )
 
+data class AvatarUnlockMilestone(
+    val icon: String,
+    val name: String,
+    val requirement: String
+)
+
 object ProfileCatalog {
-    val ANIMOJI_AVATARS = listOf(
-        "🦁", "🦊", "🐼", "🐯", "🐨", "🐸", "🐍",
-        "🦅", "🐉", "😎", "🤠", "🥷", "👑", "♠"
+    val STARTER_AVATARS = listOf("🦁", "♠", "🐼", "😎", "🦉")
+
+    val AVATAR_UNLOCK_MILESTONES = listOf(
+        AvatarUnlockMilestone("🦊", "Fox", "Play 1 match or finish Trick School Lesson 1 (Follow Suit)"),
+        AvatarUnlockMilestone("🐸", "Frog", "Finish Trick School Lesson 2 (Use Trump)"),
+        AvatarUnlockMilestone("🦅", "Eagle", "Finish Trick School Lesson 3 (Make Bid)"),
+        AvatarUnlockMilestone("🐍", "Cobra", "Complete all 3 Trick School lessons"),
+        AvatarUnlockMilestone("🔥", "Flame", "Reach a 3-win streak"),
+        AvatarUnlockMilestone("👑", "Crown", "Win 5 matches")
     )
+
+    val ANIMOJI_AVATARS = listOf(
+        "♠", "👑", "🔥", "😂", "😍", "😎",
+        "🤔", "🥳", "🥰", "🦁", "🐯", "🦊",
+        "🐼", "🐸", "🐍", "🦅", "🐉", "🐺",
+        "🦈", "🐙", "🐧", "🦝", "🐢", "🦉",
+        "🦇", "🐝", "🦄", "🦎", "🦍", "🤖"
+    )
+
+    fun availableAvatarsFor(unlockedAvatars: Set<String>, currentAvatar: String = ""): List<String> =
+        (STARTER_AVATARS + unlockedAvatars.filter { it.isNotBlank() } + listOfNotNull(currentAvatar.takeIf { it.isNotBlank() }))
+            .distinct()
+
+    fun nextUnlockFor(unlockedAvatars: Set<String>): AvatarUnlockMilestone? {
+        val unlocked = STARTER_AVATARS.toSet() + unlockedAvatars
+        return AVATAR_UNLOCK_MILESTONES.firstOrNull { it.icon !in unlocked }
+    }
 
     val COUNTRIES = listOf(
         CountryOption("", "None (Hidden)", "🌍"),
@@ -107,8 +136,15 @@ data class PlayerStats(
     val currentDailyStreak: Int = 0,
     val bestDailyStreak: Int = 0,
     val lastPlayedEpochDay: Long = -1L,
-    val lastUpdatedEpochMs: Long = 0L
+    val lastUpdatedEpochMs: Long = 0L,
+    val completedLessons: Set<String> = emptySet(),
+    val unlockedAvatars: Set<String> = setOf("🦁"),
+    val unlockedCardBacks: Set<String> = setOf("CLASSIC"),
+    val unlockedTableThemes: Set<String> = setOf("SATIN_OAK"),
+    val exactBidQuestCompleted: Boolean = false
 ) {
+    val level: Int get() = experiencePoints / 100 + 1
+    val levelProgressPercent: Int get() = experiencePoints % 100
     val winRatePercent: Int
         get() = if (gamesPlayed == 0) 0 else ((gamesWon * 100.0) / gamesPlayed).toInt()
 
@@ -116,14 +152,22 @@ data class PlayerStats(
         get() = if (roundsPlayed == 0) 0 else ((exactBidsHit * 100.0) / roundsPlayed).toInt()
 }
 
+data class BadgeReward(
+    val symbol: String,
+    val label: String
+)
+
 data class MatchXpBreakdown(
     val completionXp: Int,
     val winXp: Int,
     val exactBidXp: Int,
     val dailyStreakXp: Int,
-    val dailyStreakDays: Int
+    val dailyStreakDays: Int,
+    val unlockedBadges: List<BadgeReward> = emptyList(),
+    val questXp: Int = 0,
+    val questMessage: String? = null
 ) {
-    val totalXp: Int get() = completionXp + winXp + exactBidXp + dailyStreakXp
+    val totalXp: Int get() = completionXp + winXp + exactBidXp + dailyStreakXp + questXp
 }
 
 object XpCalculator {

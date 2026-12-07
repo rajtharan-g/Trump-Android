@@ -16,6 +16,7 @@ interface StatsRepository {
         finalState: MatchState,
         localPlayerId: String
     ): MatchXpBreakdown
+    suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean
     suspend fun syncDisplayName(uid: String, displayName: String)
     suspend fun deleteUserData(uid: String)
     suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry>

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.RoundSummary
 import com.r2vstudios.trump.domain.model.XpCalculator
+import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -61,6 +64,7 @@ fun RoundSummaryOverlay(
     botPlayerIds: Set<String> = emptySet(),
     totalExactHitsInMatch: Int = 0,
     xpBreakdown: MatchXpBreakdown? = null,
+    isGuidedPractice: Boolean = false,
     nextRoundSecondsRemaining: Int? = null,
     canAdvanceOnline: Boolean = true,
     onNextRound: () -> Unit,
@@ -79,7 +83,7 @@ fun RoundSummaryOverlay(
         shape = RoundedCornerShape(24.dp),
         color = tc.surface,
         border = BorderStroke(1.5.dp, tc.border),
-        shadowElevation = 18.dp
+        shadowElevation = 10.dp
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -88,8 +92,9 @@ fun RoundSummaryOverlay(
             Text(
                 text = if (isMatchOver) "Match Complete" else "Round $currentRound / $totalRounds",
                 color = tc.textPrimary,
+                fontFamily = TrumpUiFontFamily,
                 fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Black,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -115,6 +120,7 @@ fun RoundSummaryOverlay(
                     add("+${breakdown.completionXp} Match")
                     if (breakdown.winXp > 0) add("+${breakdown.winXp} Win")
                     if (breakdown.exactBidXp > 0) add("+${breakdown.exactBidXp} Exact")
+                    if (breakdown.questXp > 0) add("+${breakdown.questXp} Club quest")
                     if (breakdown.dailyStreakXp > 0) {
                         add("🔥 +${breakdown.dailyStreakXp} Daily (${breakdown.dailyStreakDays}d)")
                     }
@@ -131,6 +137,9 @@ fun RoundSummaryOverlay(
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
                     )
+                    breakdown.questMessage?.let { message ->
+                        Text(message, color = tc.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -163,6 +172,62 @@ fun RoundSummaryOverlay(
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
+                    if (breakdown.unlockedBadges.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = tc.goldSoft,
+                            border = BorderStroke(1.2.dp, tc.gold),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Text(
+                                    text = "🏅 Unlocked:",
+                                    color = tc.gold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = breakdown.unlockedBadges.joinToString("  •  ") { "${it.symbol} ${it.label}" },
+                                    color = tc.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isGuidedPractice) {
+                val myRow = sortedResults.firstOrNull { it.playerId == localPlayerId }
+                if (myRow != null) {
+                    val deltaSign = if (myRow.roundDelta >= 0) "+${myRow.roundDelta}" else "${myRow.roundDelta}"
+                    val recap = if (myRow.isExactHit) {
+                        "🎓 Exact Bid! Called ${myRow.bid} & won ${myRow.tricksWon} ($deltaSign pts) — hits unlock your Exact Bid badge!"
+                    } else {
+                        "🎓 You bid ${myRow.bid} and won ${myRow.tricksWon} ($deltaSign pts). Match your exact bid next round!"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (myRow.isExactHit) tc.exactGreen.copy(alpha = 0.14f) else tc.goldSoft,
+                        border = BorderStroke(
+                            1.dp,
+                            if (myRow.isExactHit) tc.exactGreen.copy(alpha = 0.65f) else tc.gold.copy(alpha = 0.65f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = recap,
+                            color = tc.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
 
@@ -277,6 +342,19 @@ fun RoundSummaryOverlay(
                         height = 46.dp,
                         onClick = onPlayAgain,
                         modifier = Modifier.weight(1.3f)
+                    )
+                } else if (isGuidedPractice) {
+                    val buttonLabel = if (nextRoundSecondsRemaining != null) {
+                        "Next Round (${nextRoundSecondsRemaining}s) →"
+                    } else {
+                        "Start Round ${currentRound + 1} →"
+                    }
+                    TactileGameButton(
+                        text = buttonLabel,
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 46.dp,
+                        onClick = onNextRound,
+                        modifier = Modifier.weight(1.5f)
                     )
                 } else {
                     val statusText = if (nextRoundSecondsRemaining != null) {
@@ -436,6 +514,7 @@ private fun AnimatedXpRewardPill(
                     color = tc.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false
                 )

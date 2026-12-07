@@ -230,7 +230,7 @@ fun SplashScreen(
                         val drift = if (idx % 2 == 0) floatY * 0.85f else -floatY * 0.85f
                         Surface(
                             shape = CircleShape,
-                            color = tc.surface.copy(alpha = 0.96f),
+                            color = tc.surface,
                             border = BorderStroke(1.2.dp, tc.gold.copy(alpha = 0.65f)),
                             shadowElevation = 3.dp,
                             modifier = Modifier
@@ -430,7 +430,7 @@ fun SplashScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = tc.surface.copy(alpha = 0.94f),
+                        color = tc.surface,
                         border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f)),
                         shadowElevation = 2.dp
                     ) {
@@ -498,7 +498,7 @@ fun SplashScreen(
 
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.Transparent,
+                    color = EspressoBtnBottom,
                     border = BorderStroke(1.2.dp, BrassGold),
                     shadowElevation = 6.dp,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp))
