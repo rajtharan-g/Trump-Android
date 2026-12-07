@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.screens.lobby
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -53,7 +55,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,12 +108,12 @@ fun OnlineLobbyScreen(
     onPracticeOffline: (Int) -> Unit = {},
     onEnterOnlineMatch: (String) -> Unit
 ) {
-    val room by viewModel.currentRoom.collectAsState()
-    val user by viewModel.currentUser.collectAsState()
-    val isBusy by viewModel.isBusy.collectAsState()
-    val isMatchingPlayers by viewModel.isMatchingPlayers.collectAsState()
-    val error by viewModel.errorMessage.collectAsState()
-    val startedRoomCode by viewModel.startedRoomCode.collectAsState()
+    val room by viewModel.currentRoom.collectAsStateWithLifecycle()
+    val user by viewModel.currentUser.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val isMatchingPlayers by viewModel.isMatchingPlayers.collectAsStateWithLifecycle()
+    val error by viewModel.errorMessage.collectAsStateWithLifecycle()
+    val startedRoomCode by viewModel.startedRoomCode.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     var joinCode by remember(autoJoinCode) { mutableStateOf(extractRoomCode(autoJoinCode)) }

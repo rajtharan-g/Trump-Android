@@ -14,11 +14,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -36,7 +34,6 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.PlayerStats
-import com.r2vstudios.trump.notifications.NotificationCategory
 import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.AppContainer
 import com.r2vstudios.trump.ui.components.AppUpdateDialog
@@ -45,17 +42,20 @@ import com.r2vstudios.trump.ui.screens.auth.AuthViewModel
 import com.r2vstudios.trump.ui.screens.game.GameTableScreen
 import com.r2vstudios.trump.ui.screens.game.GameViewModel
 import com.r2vstudios.trump.ui.screens.home.HomeScreen
+import com.r2vstudios.trump.ui.screens.home.HomeViewModel
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardScreen
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
+import com.r2vstudios.trump.ui.screens.notifications.NotificationInboxViewModel
 import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
+import com.r2vstudios.trump.ui.screens.profile.ProfileViewModel
 import com.r2vstudios.trump.ui.screens.rules.RulesScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
+import com.r2vstudios.trump.ui.screens.rules.TrickSchoolViewModel
 import com.r2vstudios.trump.ui.screens.splash.SplashScreen
-import kotlinx.coroutines.launch
 
 private object Routes {
     const val SPLASH = "splash"
@@ -89,13 +89,18 @@ fun TrumpNavGraph(
     onInviteConsumed: () -> Unit = {}
 ) {
     val navController = rememberNavController()
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val currentUser by container.authRepository.currentUser.collectAsState(initial = null)
-    val preferences by container.appPreferences.collectAsState()
-    val notifications by container.notificationInbox.notifications.collectAsState()
-    val isNetworkOnline by container.isNetworkOnline.collectAsState()
-    val updateStatus by container.remoteConfigManager.updateStatus.collectAsState()
+    val currentUser by container.authRepository.currentUser.collectAsStateWithLifecycle(initialValue = null)
+    val preferences by container.appPreferences.collectAsStateWithLifecycle()
+    val authViewModel: AuthViewModel = viewModel(
+        factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
+    )
+    val notificationViewModel: NotificationInboxViewModel = viewModel(
+        factory = NotificationInboxViewModel.Factory(container.notificationInbox)
+    )
+    val notifications by notificationViewModel.notifications.collectAsStateWithLifecycle()
+    val isNetworkOnline by container.isNetworkOnline.collectAsStateWithLifecycle()
+    val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         container.remoteConfigManager.initializeAndFetch()
@@ -218,10 +223,12 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.FIRST_PLAY) {
-            val firstPlayStats by container.statsRepository.observeLocalStats(currentUser?.uid ?: "local_guest")
-                .collectAsStateWithLifecycle(initialValue = PlayerStats(uid = currentUser?.uid ?: "local_guest", displayName = currentUser?.displayName ?: "Player"))
+            val homeViewModel: HomeViewModel = viewModel(
+                factory = HomeViewModel.Factory(container.authRepository, container.statsRepository, container.onlineMatchRepository)
+            )
+            val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             FirstPlayScreen(
-                completedLessons = firstPlayStats.completedLessons.size,
+                completedLessons = homeUiState.playerStats.completedLessons.size,
                 onLearnBasics = { navController.navigate(Routes.TRICK_SCHOOL) },
                 onGuidedPractice = {
                     container.localStorage.markFirstPlayFlowCompleted()
@@ -241,9 +248,6 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.WELCOME_AUTH) {
-            val authViewModel: AuthViewModel = viewModel(
-                factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
-            )
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = true,
@@ -261,25 +265,18 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.HOME) {
-            val onlinePlayersCount by container.onlineMatchRepository
-                .observeOnlinePlayersCount(currentUser?.uid)
-                .collectAsStateWithLifecycle(initialValue = 0)
-            val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsState()
-            val homeStats by container.statsRepository
-                .observeLocalStats(currentUser?.uid ?: "local_guest")
-                .collectAsStateWithLifecycle(
-                    initialValue = PlayerStats(
-                        uid = currentUser?.uid ?: "local_guest",
-                        displayName = currentUser?.displayName ?: "Player"
-                    )
-                )
+            val homeViewModel: HomeViewModel = viewModel(
+                factory = HomeViewModel.Factory(container.authRepository, container.statsRepository, container.onlineMatchRepository)
+            )
+            val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsStateWithLifecycle()
 
             HomeScreen(
                 userProfile = currentUser,
                 preferences = preferences,
-                gamesPlayed = homeStats.gamesPlayed,
-                playerStats = homeStats,
-                onlinePlayersCount = onlinePlayersCount,
+                gamesPlayed = homeUiState.playerStats.gamesPlayed,
+                playerStats = homeUiState.playerStats,
+                onlinePlayersCount = homeUiState.onlinePlayersCount,
                 isNetworkOnline = isNetworkOnline,
                 pendingLocalMatch = pendingLocalMatch,
                 onResumeLocalMatch = {
@@ -321,11 +318,7 @@ fun TrumpNavGraph(
                 unreadNotificationsCount = notifications.count { !it.isRead },
                 onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
-                onSignOut = {
-                    scope.launch {
-                        container.authRepository.signOut()
-                    }
-                }
+                onSignOut = authViewModel::signOut
             )
         }
 
@@ -450,37 +443,24 @@ fun TrumpNavGraph(
             )
             LeaderboardScreen(
                 viewModel = leaderboardViewModel,
-                isFirebaseConfigured = container.authRepository.isFirebaseConfigured,
+                isFirebaseConfigured = authViewModel.isFirebaseConfigured,
                 onBack = { navController.popBackStack() }
             )
         }
 
         composable(Routes.PROFILE) {
-            val uid = currentUser?.uid ?: "local_guest"
-            val stats by container.statsRepository
-                .observeLocalStats(uid)
-                .collectAsState(initial = PlayerStats(uid = uid, displayName = currentUser?.displayName ?: "Player 1"))
-            val history by container.statsRepository
-                .observeMatchHistory()
-                .collectAsState(initial = emptyList())
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
+            )
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
             ProfileScreen(
                 userProfile = currentUser,
-                stats = stats,
-                history = history,
+                stats = profileUiState.stats,
+                history = profileUiState.history,
                 preferences = preferences,
                 onUpdatePreferences = { container.updatePreferences(it) },
-                onSaveDisplayName = { newName ->
-                    scope.launch {
-                        container.authRepository.updateDisplayName(newName)
-                            .onSuccess { updated ->
-                                container.statsRepository.syncDisplayName(updated.uid, updated.displayName)
-                            }
-                            .onFailure {
-                                container.statsRepository.syncDisplayName(uid, newName)
-                            }
-                    }
-                },
+                onSaveDisplayName = profileViewModel::saveDisplayName,
                 onBack = { navController.popBackStack() },
                 onEditAccount = { navController.navigate(Routes.AUTH) },
                 onPlayFirstMatch = {
@@ -496,9 +476,6 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.AUTH) {
-            val authViewModel: AuthViewModel = viewModel(
-                factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
-            )
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = false,
@@ -523,28 +500,13 @@ fun TrumpNavGraph(
             )
         }
         composable(Routes.TRICK_SCHOOL) {
-            val schoolStats by container.statsRepository.observeLocalStats(currentUser?.uid ?: "local_guest")
-                .collectAsStateWithLifecycle(initialValue = PlayerStats(uid = currentUser?.uid ?: "local_guest", displayName = currentUser?.displayName ?: "Player"))
+            val trickSchoolViewModel: TrickSchoolViewModel = viewModel(
+                factory = TrickSchoolViewModel.Factory(container.authRepository, container.statsRepository, container.notificationInbox)
+            )
+            val completedLessons by trickSchoolViewModel.completedLessons.collectAsStateWithLifecycle()
             TrickSchoolScreen(
-                completedLessons = schoolStats.completedLessons,
-                onCompleteLesson = { lesson ->
-                    scope.launch {
-                        val unlockedNew = container.statsRepository.completeTrickSchoolLesson(
-                            currentUser?.uid ?: "local_guest", currentUser?.displayName ?: "Player", lesson
-                        )
-                        if (unlockedNew) {
-                            val updatedSet = schoolStats.completedLessons + lesson
-                            if (updatedSet == setOf("follow_suit", "use_trump", "make_bid")) {
-                                container.notificationInbox.recordInAppEvent(
-                                    title = "Trick School Graduate",
-                                    body = "All 3 lessons complete — Cobra character & Onyx card back unlocked in your Collection.",
-                                    category = NotificationCategory.REWARD
-                                )
-                            }
-                        }
-                    }
-                    true
-                },
+                completedLessons = completedLessons,
+                onCompleteLesson = trickSchoolViewModel::completeLesson,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -556,10 +518,10 @@ fun TrumpNavGraph(
                 onToggleNotifications = { enabled ->
                     container.updatePreferences { it.copy(notificationsEnabled = enabled) }
                 },
-                onMarkRead = { id -> container.notificationInbox.markAsRead(id) },
-                onMarkAllRead = { container.notificationInbox.markAllRead() },
-                onDismissNotification = { id -> container.notificationInbox.dismiss(id) },
-                onClearAll = { container.notificationInbox.clearAll() },
+                onMarkRead = notificationViewModel::markAsRead,
+                onMarkAllRead = notificationViewModel::markAllRead,
+                onDismissNotification = notificationViewModel::dismiss,
+                onClearAll = notificationViewModel::clearAll,
                 onOpenInviteRoom = { roomCode ->
                     navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode))
                 },

@@ -2,14 +2,27 @@ package com.r2vstudios.trump.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import java.io.IOException
+
+private val Context.settingsDataStore by preferencesDataStore(name = "trump_settings")
 
 @Serializable
 data class AppPreferences(
@@ -33,6 +46,7 @@ class LocalStorage(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("trump_local_store", Context.MODE_PRIVATE)
+    private val settingsDataStore: DataStore<Preferences> = context.settingsDataStore
 
     val json: Json = Json {
         ignoreUnknownKeys = true
@@ -106,16 +120,43 @@ class LocalStorage(context: Context) {
         }
     }
 
-    fun saveAppPreferences(appPrefs: AppPreferences) {
-        prefs.edit()
-            .putString(KEY_APP_PREFS, json.encodeToString(appPrefs))
-            .apply()
+    fun observeAppPreferences(): Flow<AppPreferences> = settingsDataStore.data
+        .catch { error ->
+            if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+        }
+        .map { values ->
+            values[APP_PREFERENCES_KEY]?.let { raw ->
+                runCatching { json.decodeFromString<AppPreferences>(raw) }.getOrDefault(getAppPreferences())
+            } ?: getAppPreferences()
+        }
+
+    suspend fun migrateAppPreferencesToDataStore() {
+        val currentData = settingsDataStore.data.first()
+        if (APP_PREFERENCES_KEY !in currentData) {
+            val legacyValue = json.encodeToString(getAppPreferences())
+            settingsDataStore.edit { values ->
+                if (APP_PREFERENCES_KEY !in values) values[APP_PREFERENCES_KEY] = legacyValue
+            }
+        }
+    }
+
+    suspend fun saveAppPreferences(appPrefs: AppPreferences) {
+        val encoded = json.encodeToString(appPrefs)
+        settingsDataStore.edit { it[APP_PREFERENCES_KEY] = encoded }
+        // Keep legacy readers used by notification receivers in sync during the migration.
+        prefs.edit().putString(KEY_APP_PREFS, encoded).apply()
     }
 
     fun hasCompletedFirstPlayFlow(): Boolean = prefs.getBoolean(KEY_FIRST_PLAY_COMPLETED, false)
 
     fun markFirstPlayFlowCompleted() {
         prefs.edit().putBoolean(KEY_FIRST_PLAY_COMPLETED, true).apply()
+    }
+
+    fun hasMigratedStatsToRoom(): Boolean = prefs.getBoolean(KEY_STATS_ROOM_MIGRATED, false)
+
+    fun markStatsMigratedToRoom() {
+        prefs.edit().putBoolean(KEY_STATS_ROOM_MIGRATED, true).apply()
     }
 
     fun getPendingLocalMatch(): MatchState? {
@@ -167,11 +208,13 @@ class LocalStorage(context: Context) {
     }
 
     private companion object {
+        val APP_PREFERENCES_KEY = stringPreferencesKey("app_preferences")
         const val KEY_PROFILE = "current_profile"
         const val KEY_STATS_PREFIX = "stats_"
         const val KEY_HISTORY = "match_history"
         const val KEY_APP_PREFS = "app_preferences"
         const val KEY_FIRST_PLAY_COMPLETED = "first_play_flow_completed"
+        const val KEY_STATS_ROOM_MIGRATED = "stats_room_migrated"
         const val KEY_ACTIVE_LOCAL_MATCH = "active_local_match"
         const val KEY_NOTIFICATIONS = "notifications_inbox"
         const val KEY_NOTIFICATIONS_SEEDED = "notifications_seeded"

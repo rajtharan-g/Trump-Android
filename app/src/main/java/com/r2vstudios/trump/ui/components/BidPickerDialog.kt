@@ -117,6 +117,7 @@ fun BidPickerOverlay(
         label = "bidRiskColor"
     )
 
+    val isPracticeMode = !guidedReason.isNullOrBlank()
     val exactPayout = if (selectedBid == 0) "+2 pts" else "+${selectedBid * 2} pts"
     val missRuleText = if (selectedBid == 0) {
         "Miss → −2 pts per trick won"
@@ -135,9 +136,9 @@ fun BidPickerOverlay(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isPracticeMode) 7.dp else 6.dp)
         ) {
-            // Header: Title + Existing Bids + Countdown
+            // Header: Title + Guided Reason (or Existing Bids) + Hint/Timer
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -150,7 +151,15 @@ fun BidPickerOverlay(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    if (existingBidsSummary.isNotBlank()) {
+                    if (isPracticeMode) {
+                        Text(
+                            text = "🎓 $guidedReason",
+                            color = tc.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2
+                        )
+                    } else if (existingBidsSummary.isNotBlank()) {
                         Text(
                             text = existingBidsSummary,
                             color = tc.textSecondary,
@@ -196,23 +205,6 @@ fun BidPickerOverlay(
                             )
                         }
                     }
-                }
-            }
-
-            if (!guidedReason.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = tc.goldSoft,
-                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "🎓 $guidedReason",
-                        color = tc.textPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
                 }
             }
 
@@ -276,33 +268,35 @@ fun BidPickerOverlay(
                     )
                 }
 
-                // Scale markers under track (0, midpoint, maxBid)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 44.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "0",
-                        color = tc.textSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (maxBid >= 4) {
+                if (!isPracticeMode) {
+                    // Scale markers under track (0, midpoint, maxBid)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 44.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(
-                            text = "${maxBid / 2}",
+                            text = "0",
                             color = tc.textSecondary,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (maxBid >= 4) {
+                            Text(
+                                text = "${maxBid / 2}",
+                                color = tc.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "$maxBid",
+                            color = tc.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = "$maxBid",
-                        color = tc.textSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
 
@@ -313,49 +307,59 @@ fun BidPickerOverlay(
                 )
             }
 
-            // Footer: Live Payout Summary + Tactile Confirm CTA
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = tc.surfaceElevated,
-                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "Exact $selectedBid: $exactPayout",
-                            color = tc.exactGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = missRuleText,
-                            color = tc.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
+            // Footer: Simplified Confirm CTA in practice, detailed Payout + Confirm in regular play
+            if (isPracticeMode) {
                 TactileGameButton(
-                    text = "Confirm bid: $selectedBid",
+                    text = "Confirm bid: $selectedBid ($exactPayout if exact)",
                     tone = TactileButtonTone.PRIMARY,
-                    height = 48.dp,
+                    height = 46.dp,
                     onClick = { onBidSelected(selectedBid) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tc.surfaceElevated,
+                        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "Exact $selectedBid: $exactPayout",
+                                color = tc.exactGreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = missRuleText,
+                                color = tc.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    TactileGameButton(
+                        text = "Confirm bid: $selectedBid",
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 48.dp,
+                        onClick = { onBidSelected(selectedBid) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -445,7 +449,7 @@ private fun TactileBidSliderTrack(
 ) {
     val tc = TrumpTheme.colors
     val density = LocalDensity.current
-    val thumbSize = 48.dp
+    val thumbSize = 32.dp
     val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val latestOnChange by rememberUpdatedState(onValueChange)
@@ -474,7 +478,7 @@ private fun TactileBidSliderTrack(
 
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(44.dp)
             .onSizeChanged { trackWidthPx = it.width }
             .pointerInput(maxBid) {
                 awaitEachGesture {
@@ -491,7 +495,7 @@ private fun TactileBidSliderTrack(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
+                .height(44.dp)
         ) {
             val usable = (size.width - thumbRadiusPx * 2f).coerceAtLeast(1f)
             val centerY = size.height / 2f
@@ -570,15 +574,15 @@ private fun TactileBidSliderTrack(
             }
         }
 
-        // Tactile Espresso Thumb with Risk-Tinted Ring displaying selected Bid
+        // Ivory Poker-Chip Thumb with Risk-Tinted Ring displaying selected Bid
         val usable = (trackWidthPx - thumbRadiusPx * 2f).coerceAtLeast(0f)
         val thumbOffsetX = (usable * animatedFraction).roundToInt()
 
         Surface(
             shape = CircleShape,
-            color = tc.ctaTop,
+            color = tc.surface,
             border = BorderStroke(2.2.dp, thumbBorderColor),
-            shadowElevation = 5.dp,
+            shadowElevation = 4.dp,
             modifier = Modifier
                 .offset { IntOffset(thumbOffsetX, 0) }
                 .size(thumbSize)
@@ -586,9 +590,10 @@ private fun TactileBidSliderTrack(
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = value.toString(),
-                    color = tc.ctaText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    color = tc.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
             }
         }
@@ -602,22 +607,27 @@ private fun BidStepperChip(
     onClick: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    Surface(
-        shape = CircleShape,
-        color = if (enabled) tc.surfaceElevated else tc.bgWarm.copy(alpha = 0.55f),
-        border = BorderStroke(1.2.dp, if (enabled) tc.border else tc.border.copy(alpha = 0.35f)),
+    Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(42.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (enabled) tc.textPrimary else tc.textSecondary.copy(alpha = 0.4f),
-                modifier = Modifier.size(18.dp)
-            )
+        Surface(
+            shape = CircleShape,
+            color = if (enabled) tc.surfaceElevated else tc.bgWarm.copy(alpha = 0.55f),
+            border = BorderStroke(1.2.dp, if (enabled) tc.border else tc.border.copy(alpha = 0.35f)),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (enabled) tc.textPrimary else tc.textSecondary.copy(alpha = 0.4f),
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.screens.auth
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,9 +81,9 @@ fun AuthScreen(
     onSignedInContinue: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    val user by viewModel.currentUser.collectAsState()
-    val isBusy by viewModel.isBusy.collectAsState()
-    val statusMessage by viewModel.statusMessage.collectAsState()
+    val user by viewModel.currentUser.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 

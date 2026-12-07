@@ -1,5 +1,7 @@
 package com.r2vstudios.trump
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -12,7 +14,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,7 +33,7 @@ class MainActivity : ComponentActivity() {
 
         val appContainer = (application as TrumpApplication).container
         setContent {
-            val preferences by appContainer.appPreferences.collectAsState()
+            val preferences by appContainer.appPreferences.collectAsStateWithLifecycle()
             val systemInDark = isSystemInDarkTheme()
             val useDarkTheme = when (AppAppearanceMode.fromKey(preferences.appearanceMode)) {
                 AppAppearanceMode.SYSTEM -> systemInDark

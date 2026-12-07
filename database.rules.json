@@ -1,11 +1,40 @@
 {
   "rules": {
     "rooms": {
-      ".read": "auth != null",
-      ".write": "auth != null",
       "_presence": {
+        ".read": "auth != null",
         "$uid": {
-          ".write": "auth != null && auth.uid == $uid"
+          ".write": "auth != null && auth.uid == $uid",
+          ".validate": "newData.isNumber()"
+        }
+      },
+      "_matchmaking": {
+        "$queueKey": {
+          ".read": "auth != null",
+          ".write": "auth != null && ($queueKey == 'openRoomCode_3' || $queueKey == 'openRoomCode_5')",
+          ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 8"
+        }
+      },
+      "$roomCode": {
+        ".read": "auth != null",
+        ".write": "auth != null && $roomCode.matches(/^[A-Z0-9]{4,8}$/)",
+        "roomJson": {
+          ".validate": "newData.isString() && newData.val().length <= 16384"
+        },
+        "matchJson": {
+          ".validate": "newData.isString() && newData.val().length <= 65536"
+        },
+        "emoteJson": {
+          ".validate": "newData.isString() && newData.val().length <= 1024"
+        },
+        "away": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

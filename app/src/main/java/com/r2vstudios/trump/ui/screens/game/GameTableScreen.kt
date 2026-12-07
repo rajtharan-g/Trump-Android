@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.screens.game
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -63,7 +65,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -130,22 +131,22 @@ fun GameTableScreen(
     isNetworkOnline: Boolean = true,
     onExitToMenu: () -> Unit
 ) {
-    val state by viewModel.matchState.collectAsState()
-    val onlinePlayerId by viewModel.localOnlinePlayerId.collectAsState()
-    val isOnlineHost by viewModel.isOnlineHost.collectAsState()
-    val awayPlayerIds by viewModel.awayPlayerIds.collectAsState()
-    val isRemovedForInactivity by viewModel.isRemovedForInactivity.collectAsState()
-    val infoBanner by viewModel.infoBanner.collectAsState()
-    val errorBanner by viewModel.errorBanner.collectAsState()
-    val isMuted by viewModel.isMuted.collectAsState()
-    val bidSecondsRemaining by viewModel.bidSecondsRemaining.collectAsState()
-    val playSecondsRemaining by viewModel.playSecondsRemaining.collectAsState()
-    val isGuidedPractice by viewModel.isGuidedPractice.collectAsState()
-    val nextRoundSecondsRemaining by viewModel.nextRoundSecondsRemaining.collectAsState()
-    val suggestedBid by viewModel.suggestedBid.collectAsState()
-    val suggestedPlayCard by viewModel.suggestedPlayCard.collectAsState()
-    val activeEmotes by viewModel.activeEmotes.collectAsState()
-    val lastMatchXpBreakdown by viewModel.lastMatchXpBreakdown.collectAsState()
+    val state by viewModel.matchState.collectAsStateWithLifecycle()
+    val onlinePlayerId by viewModel.localOnlinePlayerId.collectAsStateWithLifecycle()
+    val isOnlineHost by viewModel.isOnlineHost.collectAsStateWithLifecycle()
+    val awayPlayerIds by viewModel.awayPlayerIds.collectAsStateWithLifecycle()
+    val isRemovedForInactivity by viewModel.isRemovedForInactivity.collectAsStateWithLifecycle()
+    val infoBanner by viewModel.infoBanner.collectAsStateWithLifecycle()
+    val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
+    val isMuted by viewModel.isMuted.collectAsStateWithLifecycle()
+    val bidSecondsRemaining by viewModel.bidSecondsRemaining.collectAsStateWithLifecycle()
+    val playSecondsRemaining by viewModel.playSecondsRemaining.collectAsStateWithLifecycle()
+    val isGuidedPractice by viewModel.isGuidedPractice.collectAsStateWithLifecycle()
+    val nextRoundSecondsRemaining by viewModel.nextRoundSecondsRemaining.collectAsStateWithLifecycle()
+    val suggestedBid by viewModel.suggestedBid.collectAsStateWithLifecycle()
+    val suggestedPlayCard by viewModel.suggestedPlayCard.collectAsStateWithLifecycle()
+    val activeEmotes by viewModel.activeEmotes.collectAsStateWithLifecycle()
+    val lastMatchXpBreakdown by viewModel.lastMatchXpBreakdown.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
 
     var sortByRankOnly by remember { mutableStateOf(false) }
@@ -440,7 +441,7 @@ fun GameTableScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AnimatedVisibility(
-                    visible = showEmotePicker && !isPrivacyShieldActive,
+                    visible = showEmotePicker && !isPrivacyShieldActive && !isGuidedPractice,
                     enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.9f),
                     exit = fadeOut(tween(120))
                 ) {
@@ -490,7 +491,7 @@ fun GameTableScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val tc = TrumpTheme.colors
-                        if (!isPrivacyShieldActive) {
+                        if (!isPrivacyShieldActive && !isGuidedPractice) {
                             Surface(
                                 shape = CircleShape,
                                 color = if (showEmotePicker) tc.ctaTop else tc.surface,
@@ -543,7 +544,8 @@ fun GameTableScreen(
                 }
 
                 if (!isPrivacyShieldActive) {
-                    if (isGuidedPractice && currentState.currentRound == 1) {
+                    val isHumanBiddingNow = currentState.phase == GamePhase.BIDDING && isBottomPlayersTurn
+                    if (isGuidedPractice && currentState.currentRound == 1 && !isHumanBiddingNow) {
                         GuidedPracticeCoachPill(
                             state = currentState,
                             bottomPlayer = bottomPlayer,
@@ -552,7 +554,7 @@ fun GameTableScreen(
                             suggestedCard = suggestedPlayCard
                         )
                     }
-                    if (!(currentState.phase == GamePhase.BIDDING && isBottomPlayersTurn)) {
+                    if (!isHumanBiddingNow) {
                         TurnPromptBanner(
                             state = currentState,
                             bottomPlayer = bottomPlayer,
@@ -1102,27 +1104,6 @@ private fun CenterTrickArena(
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-
-        if (winnerId != null) {
-            val tc = TrumpTheme.colors
-            val winnerName = state.playerById(winnerId)?.name ?: "Winner"
-            Surface(
-                modifier = Modifier.align(Alignment.Center),
-                shape = RoundedCornerShape(12.dp),
-                color = tc.surface,
-                border = BorderStroke(1.dp, tc.gold),
-                shadowElevation = 5.dp
-            ) {
-                Text(
-                    text = "★ $winnerName takes the trick ★",
-                    color = tc.textPrimary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                 )
             }
         }

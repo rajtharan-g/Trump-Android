@@ -6,7 +6,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.r2vstudios.trump.data.local.LocalStatsRepository
-import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
@@ -21,7 +20,6 @@ import kotlinx.coroutines.tasks.await
 
 class FirebaseStatsRepository(
     private val context: Context,
-    private val storage: LocalStorage,
     private val localRepo: LocalStatsRepository
 ) : StatsRepository {
 
@@ -65,9 +63,9 @@ class FirebaseStatsRepository(
                             unlockedTableThemes = (doc.get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK"),
                             exactBidQuestCompleted = doc.getBoolean("exactBidQuestCompleted") ?: false
                         )
-                        val local = storage.getPlayerStats(uid)
+                        val local = localRepo.getPlayerStats(uid)
                         if (local == null || remote.gamesPlayed > local.gamesPlayed) {
-                            storage.savePlayerStats(if (local == null) remote else remote.copy(
+                            localRepo.savePlayerStats(if (local == null) remote else remote.copy(
                                 experiencePoints = maxOf(remote.experiencePoints, local.experiencePoints),
                                 completedLessons = remote.completedLessons + local.completedLessons,
                                 unlockedAvatars = remote.unlockedAvatars + local.unlockedAvatars,
@@ -75,7 +73,6 @@ class FirebaseStatsRepository(
                                 unlockedTableThemes = remote.unlockedTableThemes + local.unlockedTableThemes,
                                 exactBidQuestCompleted = remote.exactBidQuestCompleted || local.exactBidQuestCompleted
                             ))
-                            localRepo.notifyStatsUpdated()
                         }
                     }
                 }
@@ -91,7 +88,7 @@ class FirebaseStatsRepository(
         val newlyCompleted = localRepo.completeTrickSchoolLesson(uid, displayName, lessonId)
         if (newlyCompleted && FirebaseAvailability.isConfigured(context)) {
             val cloudUid = FirebaseAuth.getInstance().currentUser?.uid
-            val latest = storage.getPlayerStats(uid)
+            val latest = localRepo.getPlayerStats(uid)
             if (cloudUid != null && latest != null) runCatching {
                 FirebaseFirestore.getInstance().collection("leaderboard").document(cloudUid)
                     .set(mapOf(
@@ -120,7 +117,7 @@ class FirebaseStatsRepository(
         val firebaseUser = FirebaseAuth.getInstance().currentUser ?: return xpBreakdown
 
         runCatching {
-            val latest = storage.getPlayerStats(uid) ?: return xpBreakdown
+            val latest = localRepo.getPlayerStats(uid) ?: return xpBreakdown
             val cloudUid = firebaseUser.uid
             val docData = mapOf(
                 "uid" to cloudUid,

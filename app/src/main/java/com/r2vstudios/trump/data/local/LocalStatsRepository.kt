@@ -8,30 +8,54 @@ import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import java.time.LocalDate
 import java.util.UUID
 
 class LocalStatsRepository(
-    private val storage: LocalStorage
+    private val storage: LocalStorage,
+    private val database: TrumpDatabase
 ) : StatsRepository {
 
-    private val statsRefresh = MutableStateFlow(0)
-    private val historyFlow = MutableStateFlow(storage.getMatchHistory())
+    private val dao = database.dao()
+    private val migrationMutex = Mutex()
 
-    fun notifyStatsUpdated() {
-        statsRefresh.value++
+    suspend fun getPlayerStats(uid: String): PlayerStats? {
+        ensureLegacyDataMigrated()
+        return dao.getPlayerStats(uid)?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }
+    }
+
+    suspend fun savePlayerStats(stats: PlayerStats) {
+        ensureLegacyDataMigrated()
+        dao.savePlayerStats(PlayerStatsEntity(stats.uid, storage.json.encodeToString(stats)))
+        storage.savePlayerStats(stats)
     }
 
     override fun observeLocalStats(uid: String): Flow<PlayerStats> {
-        return statsRefresh.map {
-            storage.getPlayerStats(uid) ?: PlayerStats(uid = uid, displayName = "Player 1")
+        return flow {
+            ensureLegacyDataMigrated()
+            emitAll(dao.observePlayerStats(uid).map { entity ->
+                entity?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }
+                    ?: PlayerStats(uid = uid, displayName = "Player 1")
+            })
         }
     }
 
-    override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> = historyFlow
+    override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> = flow {
+        ensureLegacyDataMigrated()
+        emitAll(dao.observeMatchHistory().map { entity ->
+            entity?.payload?.let { runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrNull() }
+                ?: emptyList()
+        })
+    }
 
     override suspend fun recordCompletedMatch(
         uid: String,
@@ -55,7 +79,9 @@ class LocalStatsRepository(
             }
         }
 
-        val current = storage.getPlayerStats(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+        ensureLegacyDataMigrated()
+        val breakdownAndHistory = database.withTransaction {
+        val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
         val todayEpochDay = LocalDate.now().toEpochDay()
         val xpBreakdown = XpCalculator.calculateForMatch(
             wonMatch = wonMatch,
@@ -98,8 +124,8 @@ class LocalStatsRepository(
             lastPlayedEpochDay = todayEpochDay,
             lastUpdatedEpochMs = System.currentTimeMillis()
         )
+        dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))
         storage.savePlayerStats(updated)
-        statsRefresh.value++
 
         val newEntry = MatchHistoryEntry(
             id = UUID.randomUUID().toString(),
@@ -110,9 +136,12 @@ class LocalStatsRepository(
             exactBidsInMatch = exactHits,
             playedAtEpochMs = System.currentTimeMillis()
         )
-        val updatedHistory = listOf(newEntry) + storage.getMatchHistory()
+        val history = dao.getMatchHistory()?.payload
+            ?.let { runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrDefault(emptyList()) }
+            .orEmpty()
+        val updatedHistory = (listOf(newEntry) + history).take(50)
+        dao.saveMatchHistory(MatchHistoryEntity(payload = storage.json.encodeToString(updatedHistory)))
         storage.saveMatchHistory(updatedHistory)
-        historyFlow.value = updatedHistory.take(50)
 
         val unlockedBadges = buildList {
             if (current.gamesPlayed == 0 && updated.gamesPlayed > 0) {
@@ -125,7 +154,9 @@ class LocalStatsRepository(
                 add(BadgeReward("🔥", "3-win streak"))
             }
         }
-        return xpBreakdown.copy(unlockedBadges = unlockedBadges, questXp = questXp, questMessage = if (questXp > 0) questMessage else null)
+        xpBreakdown.copy(unlockedBadges = unlockedBadges, questXp = questXp, questMessage = if (questXp > 0) questMessage else null)
+        }
+        return breakdownAndHistory
     }
 
     override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
@@ -135,46 +166,57 @@ class LocalStatsRepository(
             "make_bid" -> Triple("🦅", "GOLD", "ESPRESSO_LOUNGE")
             else -> return false
         }
-        val current = storage.getPlayerStats(uid) ?: PlayerStats(uid = uid, displayName = displayName)
-        if (lessonId in current.completedLessons) return false
-        val allDone = current.completedLessons + lessonId == setOf("follow_suit", "use_trump", "make_bid")
-        val updated = current.copy(
-            displayName = displayName,
-            experiencePoints = current.experiencePoints + 10,
-            completedLessons = current.completedLessons + lessonId,
-            unlockedAvatars = current.unlockedAvatars + rewards.first + if (allDone) setOf("🐍") else emptySet(),
-            unlockedCardBacks = current.unlockedCardBacks + rewards.second + if (allDone) setOf("ONYX") else emptySet(),
-            unlockedTableThemes = current.unlockedTableThemes + rewards.third,
-            lastUpdatedEpochMs = System.currentTimeMillis()
-        )
-        storage.savePlayerStats(updated)
-        statsRefresh.value++
-        return true
+        ensureLegacyDataMigrated()
+        return database.withTransaction {
+            val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+            if (lessonId in current.completedLessons) return@withTransaction false
+            val allDone = current.completedLessons + lessonId == setOf("follow_suit", "use_trump", "make_bid")
+            val updated = current.copy(
+                displayName = displayName,
+                experiencePoints = current.experiencePoints + 10,
+                completedLessons = current.completedLessons + lessonId,
+                unlockedAvatars = current.unlockedAvatars + rewards.first + if (allDone) setOf("🐍") else emptySet(),
+                unlockedCardBacks = current.unlockedCardBacks + rewards.second + if (allDone) setOf("ONYX") else emptySet(),
+                unlockedTableThemes = current.unlockedTableThemes + rewards.third,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+            dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))
+            storage.savePlayerStats(updated)
+            true
+        }
     }
 
     override suspend fun syncDisplayName(uid: String, displayName: String) {
         val cleanName = displayName.trim()
         if (cleanName.isEmpty()) return
-        val existing = storage.getPlayerStats(uid) ?: return
+        ensureLegacyDataMigrated()
+        val existing = getPlayerStatsFromRoom(uid) ?: return
         if (existing.displayName == cleanName) return
-        storage.savePlayerStats(
-            existing.copy(
+        val updated = existing.copy(
                 displayName = cleanName,
                 lastUpdatedEpochMs = System.currentTimeMillis()
             )
-        )
-        statsRefresh.value++
+        database.withTransaction {
+            dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))
+            storage.savePlayerStats(updated)
+        }
     }
 
     override suspend fun deleteUserData(uid: String) {
+        ensureLegacyDataMigrated()
+        database.withTransaction {
+            dao.deletePlayerStats(uid)
+            dao.deleteMatchHistory()
+        }
         storage.clearPlayerStats(uid)
         storage.clearMatchHistory()
-        historyFlow.value = emptyList()
-        statsRefresh.value++
     }
 
     override suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry> {
-        val localEntries = storage.getAllLocalStats().map { stats ->
+        ensureLegacyDataMigrated()
+        val localEntries = dao.getAllPlayerStats().mapNotNull { entity ->
+            runCatching { storage.json.decodeFromString<PlayerStats>(entity.payload) }.getOrNull()
+        }.map { stats ->
             LeaderboardEntry(
                 uid = stats.uid,
                 displayName = stats.displayName,
@@ -204,5 +246,25 @@ class LocalStatsRepository(
             LeaderboardEntry("bot_aria", "Aria", 76, 5, 14, 55, 22, roundsPlayed = 42, exactBidsHit = 23, experiencePoints = 180, isBot = true),
             LeaderboardEntry("bot_kai", "Kai", 54, 4, 12, 50, 18, roundsPlayed = 36, exactBidsHit = 18, experiencePoints = 130, isBot = true)
         )
+    }
+
+    private suspend fun getPlayerStatsFromRoom(uid: String): PlayerStats? =
+        dao.getPlayerStats(uid)?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }
+
+    private suspend fun ensureLegacyDataMigrated() {
+        if (storage.hasMigratedStatsToRoom()) return
+        migrationMutex.withLock {
+            if (storage.hasMigratedStatsToRoom()) return
+            database.withTransaction {
+                val legacyStats = storage.getAllLocalStats()
+                    .map { PlayerStatsEntity(it.uid, storage.json.encodeToString(it)) }
+                dao.saveAllPlayerStats(legacyStats)
+                val legacyHistory = storage.getMatchHistory()
+                if (legacyHistory.isNotEmpty()) {
+                    dao.saveMatchHistory(MatchHistoryEntity(payload = storage.json.encodeToString(legacyHistory)))
+                }
+            }
+            storage.markStatsMigratedToRoom()
+        }
     }
 }

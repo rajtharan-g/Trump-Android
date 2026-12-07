@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +32,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -66,7 +68,7 @@ private val lessons = listOf(
 @Composable
 fun TrickSchoolScreen(
     completedLessons: Set<String>,
-    onCompleteLesson: (String) -> Boolean,
+    onCompleteLesson: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val tc = TrumpTheme.colors
@@ -86,7 +88,11 @@ fun TrickSchoolScreen(
             Spacer(Modifier.weight(1f))
             Text("${index + 1} / 3", color = tc.textSecondary, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(30.dp))
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+        Spacer(Modifier.height(18.dp))
         AnimatedContent(index, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "lesson") { active ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Surface(shape = CircleShape, color = tc.goldSoft, modifier = Modifier.size(72.dp)) {
@@ -165,7 +171,8 @@ fun TrickSchoolScreen(
             }
             LessonAnswerFeedback(lesson = lesson, choice = choice, passed = passed, explanation = explanation, completedBefore = idForLesson(lesson.title) in completedLessons)
         }
-        Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
         TactileGameButton(
             text = when {
                 passed && index == lessons.lastIndex -> "Finish Trick School"
@@ -189,7 +196,8 @@ fun TrickSchoolScreen(
                     haptics.performHapticFeedback(if (passed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp
         )
     }
 }

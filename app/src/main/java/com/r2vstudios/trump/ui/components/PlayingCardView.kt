@@ -232,25 +232,6 @@ fun PlayingCardView(
                 )
             }
 
-            if (onClick != null && isPlayable) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 3.dp, bottom = 3.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    color = BrassGold
-                ) {
-                    Text(
-                        text = "PLAY",
-                        color = EspressoPrimary,
-                        fontSize = 5.5.sp,
-                        fontWeight = FontWeight.Black,
-                        lineHeight = 6.sp,
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
-                    )
-                }
-            }
-
             // Center Art: Royal Court Medallion / Ace of Spades Crest / Classic Center Pip
             when {
                 isAceOfSpades -> {

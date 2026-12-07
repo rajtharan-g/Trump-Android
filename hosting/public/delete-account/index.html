@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trump Card Game — Account &amp; Data Deletion</title>
+  <style>
+    :root {
+      --bg: #F6F1E6;
+      --surface: #FFFDF8;
+      --ink: #2C1D11;
+      --muted: #6A5342;
+      --gold: #C8922E;
+      --border: #E2D5BF;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 16px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    .card {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+      box-shadow: 0 8px 24px rgba(44, 29, 17, 0.06);
+    }
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 26px;
+      line-height: 1.25;
+    }
+    h2 {
+      margin: 24px 0 8px;
+      font-size: 18px;
+    }
+    p, li {
+      color: var(--muted);
+      font-size: 15px;
+    }
+    ol, ul {
+      padding-left: 20px;
+    }
+    li {
+      margin-bottom: 6px;
+    }
+    .highlight {
+      background: #FAF3E3;
+      border: 1px solid #E9D6AE;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 16px 0;
+    }
+    .highlight strong {
+      color: var(--ink);
+    }
+    a {
+      color: #8F5E12;
+      font-weight: 600;
+    }
+    .footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="eyebrow">R2V Studios &middot; Trump Card Game</div>
+    <h1>Account &amp; Data Deletion</h1>
+    <p>
+      Players of <strong>Trump Card Game</strong> (package <code>com.r2vstudios.trump</code>) can permanently delete their account and cloud game profile at any time directly inside the app, without needing to contact support.
+    </p>
+
+    <h2>1. Delete Your Account In-App (Instant)</h2>
+    <div class="highlight">
+      <ol>
+        <li>Open <strong>Trump Card Game</strong> on your Android device and sign in to the account you want to delete.</li>
+        <li>Open <strong>Menu &rarr; Account</strong> (or <strong>Profile &rarr; Account</strong>).</li>
+        <li>Tap <strong>Delete Account &amp; Data</strong> and confirm the prompt.</li>
+      </ol>
+    </div>
+
+    <h2>2. What Data Is Deleted</h2>
+    <p>When you confirm account deletion, the following data is permanently removed:</p>
+    <ul>
+      <li><strong>Firebase Authentication account:</strong> Your UID, sign-in credentials, and email/Google link.</li>
+      <li><strong>Firestore profile &amp; preferences:</strong> Your player profile document (<code>users/{uid}</code>), avatar, display name, and synced progression.</li>
+      <li><strong>Leaderboard entry:</strong> Your public rank and stats document (<code>leaderboard/{uid}</code>).</li>
+      <li><strong>Active online presence:</strong> Any live room presence record tied to your UID is cleared automatically.</li>
+    </ul>
+    <p>
+      Local device preferences stored only on your phone are cleared when you uninstall the app or clear app storage in Android settings.
+    </p>
+
+    <h2>3. Retention &amp; Need Help?</h2>
+    <p>
+      In-app deletion executes immediately against Firebase Authentication and Cloud Firestore with no holding period. Note that recent Google sign-in accounts may be prompted to re-authenticate if your login session is older.
+    </p>
+    <p>
+      If you have uninstalled the app or need manual assistance removing an account, contact the developer through the support email listed on the Google Play store listing for <strong>Trump Card Game</strong> and include your in-game Display Name and User ID / sign-in email.
+    </p>
+
+    <div class="footer">
+      Related: <a href="/privacy">Privacy Policy</a>
+    </div>
+  </main>
+</body>
+</html>
