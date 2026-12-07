@@ -19,8 +19,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
@@ -37,6 +40,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -75,10 +79,12 @@ fun RoundSummaryOverlay(
     val tc = TrumpTheme.colors
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
     val winnerName = sortedResults.firstOrNull()?.playerName ?: ""
+    val maxOverlayHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(max = maxOverlayHeight)
             .padding(16.dp),
         shape = RoundedCornerShape(24.dp),
         color = tc.surface,
@@ -98,6 +104,13 @@ fun RoundSummaryOverlay(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             if (isMatchOver) {
                 val myRank = (sortedResults.indexOfFirst { it.playerId == localPlayerId } + 1).coerceAtLeast(1)
                 val halfCount = (sortedResults.size / 2).coerceAtLeast(1)
@@ -319,6 +332,7 @@ fun RoundSummaryOverlay(
                         }
                     }
                 }
+            }
             }
 
             Row(

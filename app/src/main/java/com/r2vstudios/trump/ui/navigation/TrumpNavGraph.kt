@@ -51,6 +51,7 @@ import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.notifications.NotificationInboxViewModel
 import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
+import com.r2vstudios.trump.ui.screens.profile.StatsScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileViewModel
 import com.r2vstudios.trump.ui.screens.rules.RulesScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
@@ -67,6 +68,7 @@ private object Routes {
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
     const val PROFILE = "profile"
+    const val STATS = "stats"
     const val NOTIFICATIONS = "notifications"
     const val AUTH = "auth"
     const val RULES = "rules"
@@ -295,6 +297,7 @@ fun TrumpNavGraph(
                 },
                 onOpenLeaderboard = { navController.navigate(Routes.LEADERBOARD) },
                 onOpenFullProfile = { navController.navigate(Routes.PROFILE) },
+                onOpenStats = { navController.navigate(Routes.STATS) },
                 onOpenRules = { navController.navigate(Routes.RULES) },
                 onOpenTrickSchool = { navController.navigate(Routes.TRICK_SCHOOL) },
                 onPlayPracticeMatch = {
@@ -457,12 +460,23 @@ fun TrumpNavGraph(
             ProfileScreen(
                 userProfile = currentUser,
                 stats = profileUiState.stats,
-                history = profileUiState.history,
                 preferences = preferences,
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onSaveDisplayName = profileViewModel::saveDisplayName,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.STATS) {
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
+            )
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+
+            StatsScreen(
+                stats = profileUiState.stats,
+                history = profileUiState.history,
                 onBack = { navController.popBackStack() },
-                onEditAccount = { navController.navigate(Routes.AUTH) },
                 onPlayFirstMatch = {
                     gameViewModel.startSoloMatch(
                         3,

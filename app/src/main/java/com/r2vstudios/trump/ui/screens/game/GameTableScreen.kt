@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -43,8 +44,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -80,6 +83,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -208,6 +212,7 @@ fun GameTableScreen(
     }
 
     val tableTheme = TableThemeOption.fromKey(preferences.tableTheme)
+    val shortTable = LocalConfiguration.current.screenHeightDp < 690
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed themed Table Backdrop
@@ -221,7 +226,7 @@ fun GameTableScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = if (shortTable) 3.dp else 6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             TopTableBar(
@@ -365,6 +370,7 @@ fun GameTableScreen(
                     leftId = leftPlayer.id,
                     topId = topPlayer.id,
                     rightId = rightPlayer.id,
+                    compact = shortTable,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -571,6 +577,7 @@ fun GameTableScreen(
                         suggestedCard = suggestedPlayCard.takeIf {
                             isGuidedPractice && isBottomPlayersTurn && currentState.phase == GamePhase.PLAYING
                         },
+                        compact = shortTable,
                         onCardClick = { card ->
                             if (preferences.vibrateEnabled) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -933,6 +940,7 @@ private fun CenterTrickArena(
     leftId: String,
     topId: String,
     rightId: String,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val cardByPlayer = displayedTrick.associate { it.playerId to it.card }
@@ -989,12 +997,15 @@ private fun CenterTrickArena(
         label = "idleScale"
     )
 
+    val arenaCardW = if (compact) 42.dp else 50.dp
+    val arenaCardH = if (compact) 62.dp else 74.dp
+
     Box(
         modifier = modifier
-            .height(215.dp)
+            .heightIn(min = if (compact) 150.dp else 178.dp, max = if (compact) 178.dp else 215.dp)
             .offset(x = sweepTargetX, y = sweepTargetY)
             .alpha(sweepAlpha)
-            .padding(6.dp)
+            .padding(if (compact) 3.dp else 6.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1012,8 +1023,8 @@ private fun CenterTrickArena(
             cardByPlayer[topId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 74.dp,
+                    width = arenaCardW,
+                    height = arenaCardH,
                     isWinnerGlow = winnerId == topId,
                     modifier = Modifier.graphicsLayer { rotationZ = -3f }
                 )
@@ -1032,8 +1043,8 @@ private fun CenterTrickArena(
             cardByPlayer[leftId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 74.dp,
+                    width = arenaCardW,
+                    height = arenaCardH,
                     isWinnerGlow = winnerId == leftId,
                     modifier = Modifier.graphicsLayer { rotationZ = -4.5f }
                 )
@@ -1052,8 +1063,8 @@ private fun CenterTrickArena(
             cardByPlayer[rightId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 74.dp,
+                    width = arenaCardW,
+                    height = arenaCardH,
                     isWinnerGlow = winnerId == rightId,
                     modifier = Modifier.graphicsLayer { rotationZ = 4.5f }
                 )
@@ -1072,8 +1083,8 @@ private fun CenterTrickArena(
             cardByPlayer[bottomId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 74.dp,
+                    width = arenaCardW,
+                    height = arenaCardH,
                     isWinnerGlow = winnerId == bottomId,
                     modifier = Modifier.graphicsLayer { rotationZ = 2.5f }
                 )
@@ -1283,6 +1294,7 @@ private fun FannedPlayerHand(
     canPlayNow: Boolean,
     dealKey: String,
     suggestedCard: Card? = null,
+    compact: Boolean = false,
     onCardClick: (Card) -> Unit
 ) {
     if (cards.isEmpty()) return
@@ -1356,8 +1368,8 @@ private fun FannedPlayerHand(
                 ) {
                     PlayingCardView(
                         card = card,
-                        width = 52.dp,
-                        height = 80.dp,
+                        width = if (compact) 46.dp else 52.dp,
+                        height = if (compact) 70.dp else 80.dp,
                         isPlayable = isLegal,
                         isWinnerGlow = canPlayNow && isLegal && (card == Card.ACE_OF_SPADES || isSuggested),
                         onClick = if (canPlayNow && isLegal) {
@@ -1402,9 +1414,11 @@ private fun LiveScoreSheetDialog(
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center
     ) {
+        val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
                 .padding(20.dp)
                 .clickable(enabled = false) {},
             shape = RoundedCornerShape(22.dp),
@@ -1413,7 +1427,9 @@ private fun LiveScoreSheetDialog(
             shadowElevation = 10.dp
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(

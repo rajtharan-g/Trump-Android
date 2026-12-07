@@ -17,6 +17,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
@@ -27,6 +28,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
@@ -72,6 +75,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,6 +159,7 @@ fun HomeScreen(
     onSoloMatch: (Int, BotDifficulty) -> Unit,
     onOpenLeaderboard: () -> Unit,
     onOpenFullProfile: () -> Unit,
+    onOpenStats: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenTrickSchool: () -> Unit = onOpenRules,
     onPlayPracticeMatch: () -> Unit = {},
@@ -171,19 +176,30 @@ fun HomeScreen(
     var showSoloSetupDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showExitAppConfirm by remember { mutableStateOf(false) }
+    var dismissedFirstRoundSpotlight by rememberSaveable { mutableStateOf(false) }
     var selectedRounds by remember { mutableIntStateOf(3) }
     var selectedDifficulty by remember { mutableStateOf(BotDifficulty.MEDIUM) }
+
+    val showFirstRoundSpotlight = gamesPlayed == 0 &&
+        pendingLocalMatch == null &&
+        !dismissedFirstRoundSpotlight
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
-    val compactLayout = LocalConfiguration.current.screenHeightDp < 760
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val compactLayout = screenHeightDp < 760
+    val veryShortLayout = screenHeightDp < 660
 
     BackHandler(enabled = drawerState.isOpen) {
         drawerScope.launch { drawerState.close() }
     }
+    BackHandler(enabled = showFirstRoundSpotlight && drawerState.isClosed) {
+        dismissedFirstRoundSpotlight = true
+    }
     BackHandler(
         enabled = drawerState.isClosed &&
+            !showFirstRoundSpotlight &&
             !showSettingsDialog &&
             !showPrivacyDialog &&
             !showOnlineSetupDialog &&
@@ -243,6 +259,7 @@ fun HomeScreen(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = !showFirstRoundSpotlight,
         drawerContent = {
             HomeMenuDrawerContent(
                 userProfile = userProfile,
@@ -252,6 +269,10 @@ fun HomeScreen(
                 onOpenFullProfile = {
                     drawerScope.launch { drawerState.close() }
                     onOpenFullProfile()
+                },
+                onOpenStats = {
+                    drawerScope.launch { drawerState.close() }
+                    onOpenStats()
                 },
                 onOpenLeaderboard = {
                     drawerScope.launch { drawerState.close() }
@@ -286,16 +307,32 @@ fun HomeScreen(
         }
     ) {
         val tc = TrumpTheme.colors
-        Column(
+        val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
+        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgBase, tc.bgWarm)))
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = if (compactLayout) 16.dp else 20.dp, vertical = if (compactLayout) 8.dp else 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val scrollFallback = maxHeight < 575.dp
+            val rootModifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (scrollFallback) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                )
+                .padding(horizontal = if (compactLayout) 16.dp else 20.dp, vertical = if (compactLayout) 8.dp else 14.dp)
+
+            Column(
+                modifier = rootModifier,
+                verticalArrangement = if (scrollFallback) Arrangement.spacedBy(10.dp) else Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             // Top Row: Menu, subtle live/club status pill, and profile avatar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -458,8 +495,9 @@ fun HomeScreen(
             // Center Showcase: Vertically centered hero matching Splash polish
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .then(if (scrollFallback) Modifier else Modifier.weight(1f))
+                    .fillMaxWidth()
+                    .padding(vertical = if (scrollFallback) 4.dp else 0.dp),
                 contentAlignment = Alignment.Center
             ) {
                 this@Column.AnimatedVisibility(
@@ -471,7 +509,7 @@ fun HomeScreen(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (compactLayout) 5.dp else 12.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (veryShortLayout) 3.dp else if (compactLayout) 5.dp else 12.dp)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -481,7 +519,7 @@ fun HomeScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (compactLayout) 114.dp else 156.dp)
+                                    .size(if (veryShortLayout) 92.dp else if (compactLayout) 114.dp else 156.dp)
                                     .background(
                                         Brush.radialGradient(
                                             listOf(tc.goldBright.copy(alpha = 0.24f), Color.Transparent)
@@ -490,10 +528,10 @@ fun HomeScreen(
                                     )
                             )
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(if (compactLayout) (-25).dp else (-30).dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (veryShortLayout) (-22).dp else if (compactLayout) (-25).dp else (-30).dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val outerShift = if (compactLayout) 8f else 12f
+                                val outerShift = if (veryShortLayout) 6f else if (compactLayout) 8f else 12f
                                 val innerShift = if (compactLayout) 1.5f else 2f
                                 val showcase = listOf(
                                     Triple(Card(Suit.HEARTS, Rank.KING), -20f - fanBreath, outerShift),
@@ -504,8 +542,8 @@ fun HomeScreen(
                                 showcase.forEach { (card, angle, yShift) ->
                                     PlayingCardView(
                                         card = card,
-                                        width = if (compactLayout) 54.dp else 72.dp,
-                                        height = if (compactLayout) 78.dp else 104.dp,
+                                        width = if (veryShortLayout) 44.dp else if (compactLayout) 54.dp else 72.dp,
+                                        height = if (veryShortLayout) 64.dp else if (compactLayout) 78.dp else 104.dp,
                                         isWinnerGlow = card == Card.ACE_OF_SPADES,
                                         modifier = Modifier.graphicsLayer {
                                             rotationZ = angle
@@ -530,7 +568,7 @@ fun HomeScreen(
                                 text = "TRICK-TAKING CLUB",
                                 color = tc.gold,
                                 fontFamily = TrumpUiFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = if (veryShortLayout) 10.sp else 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.5.sp
                             )
@@ -549,7 +587,7 @@ fun HomeScreen(
                                 text = "TRUMP",
                                 color = tc.textPrimary,
                                 fontFamily = TrumpDisplayFontFamily,
-                                fontSize = if (compactLayout) 28.sp else 36.sp,
+                                fontSize = if (veryShortLayout) 24.sp else if (compactLayout) 28.sp else 36.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = if (compactLayout) 5.5.sp else 6.5.sp
                             )
@@ -580,11 +618,10 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
                 ) {
-                    val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
                     val lessonsComplete = completedLessonCount >= 3
                     val questComplete = playerStats?.exactBidQuestCompleted == true
 
-                    // Single Primary Action above the Mode Grid
+                    // Single Primary Action above the Mode Grid (shown inline once spotlight is dismissed)
                     when {
                         pendingLocalMatch != null -> {
                             HomeResumeMatchCard(
@@ -594,7 +631,7 @@ fun HomeScreen(
                                 onDiscard = onDiscardLocalMatch
                             )
                         }
-                        gamesPlayed == 0 || !lessonsComplete || !questComplete -> {
+                        !showFirstRoundSpotlight && (gamesPlayed == 0 || !lessonsComplete || !questComplete) -> {
                             HomePrimaryPracticeCard(
                                 isFirstRound = gamesPlayed == 0,
                                 completedLessons = completedLessonCount,
@@ -649,8 +686,8 @@ fun HomeScreen(
                         )
                     }
 
-                    // Secondary Quest strip tucked below the Mode Grid until completed
-                    if (!questComplete) {
+                    // Secondary Quest strip tucked below the Mode Grid once first round is complete
+                    if (!questComplete && gamesPlayed > 0) {
                         HomeClubQuestStrip(
                             questComplete = false,
                             compactLayout = compactLayout,
@@ -658,6 +695,82 @@ fun HomeScreen(
                         )
                     }
                 }
+        }
+    }
+    }
+
+        // First-round Soft Spotlight overlay: dims background cleanly & focuses user on first hand
+        AnimatedVisibility(
+            visible = showFirstRoundSpotlight,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF140D07).copy(alpha = 0.64f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* keep spotlight focus until CTA or Browse is tapped */ }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = EspressoBtnBottom.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, BrassGoldBright.copy(alpha = 0.72f))
+                    ) {
+                        Text(
+                            text = "NEW TO TRUMP?",
+                            color = BrassGoldBright,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.4.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+
+                    HomePrimaryPracticeCard(
+                        isFirstRound = true,
+                        completedLessons = completedLessonCount,
+                        compactLayout = compactLayout,
+                        onPlayPractice = onPlayPracticeMatch,
+                        onOpenLessons = onOpenTrickSchool
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { dismissedFirstRoundSpotlight = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = EspressoBtnBottom.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.42f))
+                        ) {
+                            Text(
+                                text = "I know how to play · Let's go ›",
+                                color = EspressoBtnText.copy(alpha = 0.92f),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.3.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
     }
@@ -1355,6 +1468,7 @@ private fun HomeMenuDrawerContent(
     useCustomAvatar: Boolean,
     countryCode: String,
     onOpenFullProfile: () -> Unit,
+    onOpenStats: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
@@ -1446,10 +1560,18 @@ private fun HomeMenuDrawerContent(
             )
 
             NavigationDrawerItem(
-                label = { Text("Profile & Stats", fontWeight = FontWeight.Bold) },
+                label = { Text("Profile", fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenFullProfile,
                 icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text("Stats", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenStats,
+                icon = { Icon(Icons.Filled.BarChart, contentDescription = null, tint = tc.gold) },
                 colors = itemColors,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
@@ -1581,11 +1703,11 @@ private fun HomePrimaryPracticeCard(
     onOpenLessons: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    val title = if (isFirstRound) "Play your first round" else "Continue practice"
+    val title = if (isFirstRound) "Play a Guided Practice Game" else "Continue Practice"
     val subtitle = if (isFirstRound) {
-        "Guided round · Learn as you play"
+        "Easy bots with live hints · No timer"
     } else {
-        "Guided practice · Sharpen bidding & tricks"
+        "Guided practice · Hints & scoring tips"
     }
     val ctaLabel = if (isFirstRound) "Play" else "Continue"
 
@@ -1662,48 +1784,49 @@ private fun HomePrimaryPracticeCard(
                 thickness = 0.8.dp
             )
 
-            // Integrated Trick School lesson progress inside the primary card
+            // Clean secondary rules strip inside the primary card
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(tc.surfaceElevated.copy(alpha = 0.72f))
                     .clickable { onOpenLessons() }
-                    .padding(horizontal = 12.dp, vertical = if (compactLayout) 5.dp else 6.dp),
+                    .padding(horizontal = 12.dp, vertical = if (compactLayout) 7.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = if (completedLessons >= 3) "🏅" else "🎓",
-                        fontSize = 13.sp
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = tc.gold,
+                        modifier = Modifier.size(15.dp)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        for (step in 1..3) {
-                            Box(
-                                modifier = Modifier
-                                    .width(14.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(
-                                        if (step <= completedLessons) tc.gold else tc.border.copy(alpha = 0.45f)
-                                    )
-                            )
-                        }
-                    }
                     Text(
-                        text = "Lessons $completedLessons/3",
+                        text = when {
+                            completedLessons >= 3 -> "Rules complete · Review anytime"
+                            completedLessons > 0 -> "Quick rules · $completedLessons of 3 done"
+                            else -> "Learn the 3 basic rules in 1 min"
+                        },
                         color = tc.textPrimary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (completedLessons >= 3) "Review ›" else "Trick School ›",
+                    text = when {
+                        completedLessons >= 3 -> "Review ›"
+                        completedLessons > 0 -> "Continue ›"
+                        else -> "Learn ›"
+                    },
                     color = tc.gold,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }

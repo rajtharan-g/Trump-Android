@@ -7,6 +7,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -28,11 +29,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -49,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,7 +64,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,6 +91,7 @@ import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import com.r2vstudios.trump.ui.theme.trumpShadow
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 import kotlin.random.Random
@@ -288,7 +298,8 @@ enum class TactileButtonTone {
 }
 
 /**
- * 3D beveled game button with physical bottom shadow lip that depresses on tap.
+ * Sculpted royal clay game button with satin inner cushion, subtle top specular catchlight,
+ * hairline metallic gradient rim, and silky micro-press elevation.
  */
 @Composable
 fun TactileGameButton(
@@ -301,28 +312,91 @@ fun TactileGameButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val lipHeight by animateDpAsState(
-        targetValue = if (pressed && enabled) 1.dp else 4.dp,
-        animationSpec = tween(70),
-        label = "buttonLip"
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.976f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "clayButtonScale"
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = when {
+            !enabled -> 0.dp
+            pressed -> 2.dp
+            else -> 7.dp
+        },
+        animationSpec = tween(90),
+        label = "clayButtonElevation"
     )
     val buttonHeight = height.coerceAtLeast(48.dp)
+    val cornerRadius = 12.dp
+    val shape = RoundedCornerShape(cornerRadius)
 
     val tc = TrumpTheme.colors
-    val topBrush = when (tone) {
-        TactileButtonTone.PRIMARY -> Brush.verticalGradient(listOf(tc.ctaTop, tc.ctaBottom))
-        TactileButtonTone.SECONDARY -> Brush.verticalGradient(listOf(tc.surface, tc.surfaceElevated))
-        TactileButtonTone.DANGER -> Brush.verticalGradient(listOf(DangerCoral, Color(0xFF9F2824)))
+    val surfaceBrush = when (tone) {
+        TactileButtonTone.PRIMARY -> {
+            val topLift = if (tc.isDark) {
+                lerp(tc.ctaTop, Color(0xFFFFE19C), 0.24f)
+            } else {
+                lerp(tc.ctaTop, Color(0xFF725034), 0.24f)
+            }
+            Brush.verticalGradient(
+                0f to topLift,
+                0.42f to tc.ctaTop,
+                1f to tc.ctaBottom
+            )
+        }
+        TactileButtonTone.SECONDARY -> {
+            if (tc.isDark) {
+                val topSatin = lerp(tc.surfaceElevated, Color(0xFF473425), 0.30f)
+                Brush.verticalGradient(
+                    0f to topSatin,
+                    0.5f to tc.surfaceElevated,
+                    1f to tc.surface
+                )
+            } else {
+                val bottomWarmth = lerp(tc.surfaceElevated, tc.bgWarm, 0.40f)
+                Brush.verticalGradient(
+                    0f to Color(0xFFFFFFFF),
+                    0.48f to tc.surface,
+                    1f to bottomWarmth
+                )
+            }
+        }
+        TactileButtonTone.DANGER -> Brush.verticalGradient(
+            0f to Color(0xFFD84E49),
+            0.45f to DangerCoral,
+            1f to Color(0xFF94221E)
+        )
     }
-    val lipColor = when (tone) {
-        TactileButtonTone.PRIMARY -> if (tc.isDark) Color(0xFF5D3D08) else Color(0xFF170D06)
-        TactileButtonTone.SECONDARY -> if (tc.isDark) Color(0xFF0B0805) else BronzeInlay.copy(alpha = 0.7f)
-        TactileButtonTone.DANGER -> Color(0xFF6B1A17)
+
+    val topSheenColor = when (tone) {
+        TactileButtonTone.PRIMARY -> if (tc.isDark) Color(0xFFFFF4D2).copy(alpha = 0.42f) else Color(0xFFFFE6B8).copy(alpha = 0.26f)
+        TactileButtonTone.SECONDARY -> if (tc.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.90f)
+        TactileButtonTone.DANGER -> Color.White.copy(alpha = 0.28f)
     }
-    val borderColor = when (tone) {
-        TactileButtonTone.PRIMARY -> if (tc.isDark) tc.goldBright else BrassGold
-        TactileButtonTone.SECONDARY -> tc.border
-        TactileButtonTone.DANGER -> Color(0xFFE7736F)
+    val bottomCushionColor = when (tone) {
+        TactileButtonTone.PRIMARY -> Color.Black.copy(alpha = if (tc.isDark) 0.16f else 0.24f)
+        TactileButtonTone.SECONDARY -> if (tc.isDark) Color.Black.copy(alpha = 0.26f) else tc.gold.copy(alpha = 0.12f)
+        TactileButtonTone.DANGER -> Color.Black.copy(alpha = 0.24f)
+    }
+    val borderBrush = when (tone) {
+        TactileButtonTone.PRIMARY -> Brush.verticalGradient(
+            listOf(
+                tc.goldBright.copy(alpha = if (tc.isDark) 0.72f else 0.56f),
+                tc.gold.copy(alpha = 0.20f)
+            )
+        )
+        TactileButtonTone.SECONDARY -> Brush.verticalGradient(
+            listOf(
+                if (tc.isDark) tc.border.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.85f),
+                tc.border.copy(alpha = if (tc.isDark) 0.34f else 0.42f)
+            )
+        )
+        TactileButtonTone.DANGER -> Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFB4B0).copy(alpha = 0.55f),
+                Color(0xFF6B1A17).copy(alpha = 0.34f)
+            )
+        )
     }
     val textColor = when (tone) {
         TactileButtonTone.PRIMARY -> tc.ctaText
@@ -334,37 +408,85 @@ fun TactileGameButton(
         modifier = modifier
             .requiredHeight(buttonHeight)
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(lipColor)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .trumpShadow(elevation = shadowElevation, shape = shape)
+            .clip(shape)
+            .background(surfaceBrush)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
+                role = Role.Button,
                 onClick = onClick
             )
-    ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.2.dp, borderColor),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = lipHeight)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(topBrush),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    color = textColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
+            .drawWithContent {
+                drawContent()
+
+                if (pressed && enabled) {
+                    drawRect(Color.Black.copy(alpha = 0.08f))
+                }
+
+                val radiusPx = cornerRadius.toPx()
+                val strokePx = 0.85.dp.toPx()
+                val sheenInsetX = radiusPx * 0.65f
+
+                // Soft clay inner top catchlight along upper rim
+                if (size.width > sheenInsetX * 2f) {
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.2f to topSheenColor,
+                            0.8f to topSheenColor,
+                            1f to Color.Transparent,
+                            startX = sheenInsetX,
+                            endX = size.width - sheenInsetX
+                        ),
+                        start = Offset(sheenInsetX, 1.dp.toPx()),
+                        end = Offset(size.width - sheenInsetX, 1.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    // Subtle inner bottom clay cushion
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.25f to bottomCushionColor,
+                            0.75f to bottomCushionColor,
+                            1f to Color.Transparent,
+                            startX = sheenInsetX,
+                            endX = size.width - sheenInsetX
+                        ),
+                        start = Offset(sheenInsetX, size.height - 1.dp.toPx()),
+                        end = Offset(size.width - sheenInsetX, size.height - 1.dp.toPx()),
+                        strokeWidth = 1.4.dp.toPx()
+                    )
+                }
+
+                // Hairline metallic/porcelain gradient border
+                drawRoundRect(
+                    brush = borderBrush,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius(
+                        (radiusPx - strokePx / 2f).coerceAtLeast(0f),
+                        (radiusPx - strokePx / 2f).coerceAtLeast(0f)
+                    ),
+                    style = Stroke(width = strokePx)
                 )
             }
-        }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.3.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -400,12 +522,15 @@ fun RoyalGameDialog(
             ) + fadeIn(tween(180))
         ) {
             val tc = TrumpTheme.colors
+            val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = tc.surface,
                 border = BorderStroke(1.6.dp, tc.gold),
                 shadowElevation = 10.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxDialogHeight)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Header Banner
@@ -468,10 +593,12 @@ fun RoyalGameDialog(
                             .background(Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright, BrassGold)))
                     )
 
-                    // Dialog Body
+                    // Dialog Body (scrollable for compact screens)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content

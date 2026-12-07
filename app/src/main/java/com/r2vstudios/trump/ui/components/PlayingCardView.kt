@@ -3,6 +3,7 @@ package com.r2vstudios.trump.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -76,6 +77,7 @@ fun PlayingCardView(
     isPlayable: Boolean = true,
     isSelected: Boolean = false,
     isWinnerGlow: Boolean = false,
+    highlightColor: Color? = null,
     onClick: (() -> Unit)? = null
 ) {
     val suitColor = if (card.suit.isRed) SuitRed else SuitBlack
@@ -139,8 +141,14 @@ fun PlayingCardView(
         animationSpec = tween(durationMillis = 200),
         label = "cardPlayableAlpha"
     )
+    val animatedHighlightColor by animateColorAsState(
+        targetValue = highlightColor ?: Color.Transparent,
+        animationSpec = tween(durationMillis = 240),
+        label = "cardAnswerHighlight"
+    )
 
     val borderStroke = when {
+        highlightColor != null -> BorderStroke(2.5.dp, animatedHighlightColor)
         isWinnerGlow -> BorderStroke(2.5.dp, BrassGoldBright)
         isSelected -> BorderStroke(2.dp, BrassGold)
         onClick != null && isPlayable -> BorderStroke(2.dp, BrassGold)

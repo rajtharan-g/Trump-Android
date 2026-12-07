@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,18 +81,13 @@ import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 fun ProfileScreen(
     userProfile: UserProfile?,
     stats: PlayerStats,
-    history: List<MatchHistoryEntry>,
     preferences: AppPreferences,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onSaveDisplayName: (String) -> Unit,
-    onBack: () -> Unit,
-    onEditAccount: () -> Unit,
-    onPlayFirstMatch: () -> Unit = {}
+    onBack: () -> Unit
 ) {
     val tc = TrumpTheme.colors
     var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showAllHistory by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Stats & History, 1 = Collection & Badges
 
     val selectedCountry = ProfileCatalog.countryForCode(preferences.countryCode)
     val displayName = userProfile?.displayName ?: stats.displayName.ifBlank { "Player" }
@@ -147,34 +140,6 @@ fun ProfileScreen(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = tc.surface,
-                border = BorderStroke(1.2.dp, tc.border),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onEditAccount)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ManageAccounts,
-                        contentDescription = null,
-                        tint = tc.gold,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = "Account",
-                        color = tc.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
         }
 
         // Compact Identity + Level Summary Card
@@ -306,64 +271,12 @@ fun ProfileScreen(
             }
         }
 
-        // Clean 2-Section Switcher to avoid clutter & endless scrolling
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = tc.surface,
-            border = BorderStroke(1.dp, tc.border.copy(alpha = 0.75f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf("Stats & History", "Collection & Badges").forEachIndexed { idx, label ->
-                    val selected = selectedTab == idx
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) tc.ctaTop else Color.Transparent,
-                        border = if (selected) BorderStroke(1.dp, tc.gold) else null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { selectedTab = idx }
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) tc.ctaText else tc.textSecondary,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (selectedTab == 0) {
-            StatsAndHistorySection(
-                stats = stats,
-                history = history,
-                showAllHistory = showAllHistory,
-                onToggleShowAllHistory = { showAllHistory = !showAllHistory },
-                onPlayFirstMatch = onPlayFirstMatch
-            )
-        } else {
-            CollectionAndBadgesSection(
-                stats = stats,
-                preferences = preferences,
-                onSelectCardBack = { style -> onUpdatePreferences { it.copy(cardBackStyle = style) } },
-                onSelectTableTheme = { theme -> onUpdatePreferences { it.copy(tableTheme = theme.name) } }
-            )
-        }
+        CollectionAndBadgesSection(
+            stats = stats,
+            preferences = preferences,
+            onSelectCardBack = { style -> onUpdatePreferences { it.copy(cardBackStyle = style) } },
+            onSelectTableTheme = { theme -> onUpdatePreferences { it.copy(tableTheme = theme.name) } }
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
     }
@@ -395,6 +308,63 @@ fun ProfileScreen(
                 showEditProfileDialog = false
             }
         )
+    }
+}
+
+@Composable
+fun StatsScreen(
+    stats: PlayerStats,
+    history: List<MatchHistoryEntry>,
+    onBack: () -> Unit,
+    onPlayFirstMatch: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    var showAllHistory by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = tc.textPrimary
+                )
+            }
+            Column {
+                Text(
+                    text = "STATS",
+                    color = tc.textPrimary,
+                    fontFamily = TrumpUiFontFamily,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp
+                )
+                Text(
+                    text = "Your match record and recent results",
+                    color = tc.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        StatsAndHistorySection(
+            stats = stats,
+            history = history,
+            showAllHistory = showAllHistory,
+            onToggleShowAllHistory = { showAllHistory = !showAllHistory },
+            onPlayFirstMatch = onPlayFirstMatch
+        )
+        Spacer(modifier = Modifier.height(6.dp))
     }
 }
 

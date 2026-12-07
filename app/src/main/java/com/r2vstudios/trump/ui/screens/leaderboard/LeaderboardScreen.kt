@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -480,6 +481,11 @@ private fun TopThreeSteppedPodium(
     topThree: List<RankedLeaderboardItem>,
     sortMode: LeaderboardSortMode
 ) {
+    val isShortScreen = LocalConfiguration.current.screenHeightDp < 680
+    val sideAvatar = if (isShortScreen) 48.dp else 60.dp
+    val centerAvatar = if (isShortScreen) 58.dp else 74.dp
+    val sidePedestal = if (isShortScreen) 44.dp else 58.dp
+    val centerPedestal = if (isShortScreen) 56.dp else 76.dp
     val first = topThree.getOrNull(0)
     val second = topThree.getOrNull(1)
     val third = topThree.getOrNull(2)
@@ -496,12 +502,12 @@ private fun TopThreeSteppedPodium(
                 PodiumAvatarColumn(
                     ranked = second,
                     sortMode = sortMode,
-                    avatarSize = 60.dp,
+                    avatarSize = sideAvatar,
                     ringColor = Color(0xFFD0D7E0),
                     medalPrimary = Color(0xFFE3E9F0),
                     medalSecondary = Color(0xFF8C96A3),
                     ribbonColor = Color(0xFF28558A),
-                    pedestalHeight = 58.dp,
+                    pedestalHeight = sidePedestal,
                     pedestalColors = listOf(Color(0xFF94A0AE), Color(0xFF626C78)),
                     entranceDelayMs = 110L
                 )
@@ -512,12 +518,12 @@ private fun TopThreeSteppedPodium(
                 PodiumAvatarColumn(
                     ranked = first,
                     sortMode = sortMode,
-                    avatarSize = 74.dp,
+                    avatarSize = centerAvatar,
                     ringColor = BrassGoldBright,
                     medalPrimary = Color(0xFFFFDF78),
                     medalSecondary = BrassGold,
                     ribbonColor = Color(0xFFC62828),
-                    pedestalHeight = 76.dp,
+                    pedestalHeight = centerPedestal,
                     pedestalColors = listOf(BrassGoldBright, BrassGold),
                     showCrown = true,
                     entranceDelayMs = 20L
@@ -529,12 +535,12 @@ private fun TopThreeSteppedPodium(
                 PodiumAvatarColumn(
                     ranked = third,
                     sortMode = sortMode,
-                    avatarSize = 60.dp,
+                    avatarSize = sideAvatar,
                     ringColor = Color(0xFFD99559),
                     medalPrimary = Color(0xFFE5A46C),
                     medalSecondary = Color(0xFF9C5E2D),
                     ribbonColor = Color(0xFF1E7E53),
-                    pedestalHeight = 58.dp,
+                    pedestalHeight = sidePedestal,
                     pedestalColors = listOf(Color(0xFFC07F47), Color(0xFF8A5226)),
                     entranceDelayMs = 190L
                 )
