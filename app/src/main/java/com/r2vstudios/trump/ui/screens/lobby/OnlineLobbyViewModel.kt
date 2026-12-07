@@ -3,10 +3,11 @@ package com.r2vstudios.trump.ui.screens.lobby
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.model.OnlineRoom
 import com.r2vstudios.trump.domain.model.RoomStatus
 import com.r2vstudios.trump.domain.model.UserProfile
-import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import kotlinx.coroutines.Job
@@ -17,10 +18,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 class OnlineLobbyViewModel(
     private val authRepository: AuthRepository,
-    private val onlineMatchRepository: OnlineMatchRepository
+    private val onlineMatchRepository: OnlineMatchRepository,
+    private val appPreferences: StateFlow<AppPreferences>
 ) : ViewModel() {
 
     val isOnlineAvailable: Boolean
@@ -44,8 +47,8 @@ class OnlineLobbyViewModel(
     private val _startedRoomCode = MutableStateFlow<String?>(null)
     val startedRoomCode: StateFlow<String?> = _startedRoomCode.asStateFlow()
 
-    private val _matchmakingSecondsRemaining = MutableStateFlow<Int?>(null)
-    val matchmakingSecondsRemaining: StateFlow<Int?> = _matchmakingSecondsRemaining.asStateFlow()
+    private val _isMatchingPlayers = MutableStateFlow(false)
+    val isMatchingPlayers: StateFlow<Boolean> = _isMatchingPlayers.asStateFlow()
 
     private var roomListenerJob: Job? = null
     private var countdownJob: Job? = null
@@ -131,7 +134,7 @@ class OnlineLobbyViewModel(
     fun startMatchWithBotFill() {
         val room = _currentRoom.value ?: return
         countdownJob?.cancel()
-        _matchmakingSecondsRemaining.value = null
+        _isMatchingPlayers.value = false
         viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
@@ -146,7 +149,7 @@ class OnlineLobbyViewModel(
         val uid = _currentUser.value?.uid ?: return
         countdownJob?.cancel()
         roomListenerJob?.cancel()
-        _matchmakingSecondsRemaining.value = null
+        _isMatchingPlayers.value = false
         _currentRoom.value = null
         _startedRoomCode.value = null
         viewModelScope.launch {
@@ -161,19 +164,27 @@ class OnlineLobbyViewModel(
     private fun startPublicMatchmakingTimer(initialRoom: OnlineRoom) {
         countdownJob?.cancel()
         countdownJob = viewModelScope.launch {
-            for (sec in QUICK_MATCH_WAIT_SECONDS downTo 1) {
+            _isMatchingPlayers.value = true
+            val waitMillis = Random.nextLong(MIN_QUICK_MATCH_WAIT_MS, MAX_QUICK_MATCH_WAIT_MS + 1L)
+            var elapsed = 0L
+            while (elapsed < waitMillis) {
                 val latest = _currentRoom.value ?: initialRoom
-                if (latest.status != RoomStatus.WAITING) return@launch
+                if (latest.status != RoomStatus.WAITING) {
+                    _isMatchingPlayers.value = false
+                    return@launch
+                }
                 if (latest.seats.size >= 4) {
+                    _isMatchingPlayers.value = false
                     if (latest.hostId == _currentUser.value?.uid) {
                         startMatchWithBotFill()
                     }
                     return@launch
                 }
-                _matchmakingSecondsRemaining.value = sec
-                delay(1000L)
+                val step = minOf(250L, waitMillis - elapsed)
+                delay(step)
+                elapsed += step
             }
-            _matchmakingSecondsRemaining.value = 0
+            _isMatchingPlayers.value = false
             val latest = _currentRoom.value
             if (latest != null && latest.status == RoomStatus.WAITING && latest.hostId == _currentUser.value?.uid) {
                 startMatchWithBotFill()
@@ -182,12 +193,16 @@ class OnlineLobbyViewModel(
     }
 
     private suspend fun ensureUser(): UserProfile? {
-        val existing = _currentUser.value ?: authRepository.currentUser.firstOrNull()
-        if (existing != null) return existing
-        return authRepository.signInAsGuest(GuestNameGenerator.next()).getOrElse {
-            _errorMessage.value = it.message ?: "Sign-in required for online play."
-            null
-        }
+        val prefs = appPreferences.value
+        val base = _currentUser.value ?: authRepository.currentUser.firstOrNull()
+            ?: authRepository.signInAsGuest(GuestNameGenerator.next()).getOrElse {
+                _errorMessage.value = it.message ?: "Sign-in required for online play."
+                return null
+            }
+        return base.copy(
+            avatarIcon = prefs.avatarIcon,
+            countryCode = prefs.countryCode
+        )
     }
 
     private fun observeRoom(roomCode: String) {
@@ -197,7 +212,7 @@ class OnlineLobbyViewModel(
                 _currentRoom.value = room
                 if (room?.status == RoomStatus.IN_GAME) {
                     countdownJob?.cancel()
-                    _matchmakingSecondsRemaining.value = null
+                    _isMatchingPlayers.value = false
                     _startedRoomCode.value = room.roomCode
                 } else if (room != null &&
                     room.isPublicMatchmaking &&
@@ -218,15 +233,17 @@ class OnlineLobbyViewModel(
 
     class Factory(
         private val authRepository: AuthRepository,
-        private val onlineMatchRepository: OnlineMatchRepository
+        private val onlineMatchRepository: OnlineMatchRepository,
+        private val appPreferences: StateFlow<AppPreferences>
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return OnlineLobbyViewModel(authRepository, onlineMatchRepository) as T
+            return OnlineLobbyViewModel(authRepository, onlineMatchRepository, appPreferences) as T
         }
     }
 
     private companion object {
-        const val QUICK_MATCH_WAIT_SECONDS = 10
+        const val MIN_QUICK_MATCH_WAIT_MS = 1200L
+        const val MAX_QUICK_MATCH_WAIT_MS = 3000L
     }
 }

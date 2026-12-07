@@ -14,6 +14,8 @@ data class OnlineSeat(
     val seatIndex: Int = 0,
     val playerId: String = "",
     val displayName: String = "",
+    val avatarIcon: String = "♠",
+    val countryCode: String = "",
     val isBot: Boolean = false,
     val isReady: Boolean = false,
     val isHost: Boolean = false

@@ -1,14 +1,25 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -18,37 +29,33 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.r2vstudios.trump.ui.theme.BeigeWarm
-import com.r2vstudios.trump.ui.theme.BrassGold
-import com.r2vstudios.trump.ui.theme.BrassGoldSoft
-import com.r2vstudios.trump.ui.theme.CreamBorder
-import com.r2vstudios.trump.ui.theme.CreamElevated
-import com.r2vstudios.trump.ui.theme.CreamSurface
-import com.r2vstudios.trump.ui.theme.DangerCoral
-import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
-import com.r2vstudios.trump.ui.theme.EspressoBtnText
-import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.EspressoSecondary
-import com.r2vstudios.trump.ui.theme.ExactGreen
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -61,189 +68,358 @@ fun BidPickerOverlay(
     onBidSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tc = TrumpTheme.colors
     var selectedBid by remember(playerName, maxBid, suggestedBid) {
         mutableIntStateOf((suggestedBid ?: 2).coerceIn(0, maxBid))
     }
 
-    val payoutPreview = if (selectedBid == 0) {
-        "Exact 0: +2 pts  •  Miss: -2× won"
-    } else {
-        "Exact $selectedBid: +${selectedBid * 2} pts  •  Miss: -1× diff"
-    }
+    val exactPayout = if (selectedBid == 0) "+2 pts" else "+${selectedBid * 2} pts"
+    val missRule = if (selectedBid == 0) "Miss: -2× won" else "Miss: -1× diff"
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
         shape = RoundedCornerShape(22.dp),
-        color = CreamSurface.copy(alpha = 0.98f),
-        border = BorderStroke(1.5.dp, CreamBorder),
+        color = tc.surface.copy(alpha = 0.98f),
+        border = BorderStroke(1.5.dp, tc.border),
         shadowElevation = 14.dp
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Header: Title + Existing Bids + Countdown
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Call Rounds ($playerName)",
-                    color = EspressoPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                if (secondsRemaining != null) {
-                    val urgent = secondsRemaining <= 5
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (urgent) DangerCoral.copy(alpha = 0.14f) else BrassGoldSoft,
-                        border = BorderStroke(1.dp, if (urgent) DangerCoral else BrassGold)
-                    ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Call Your Bid ($playerName)",
+                        color = tc.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    if (existingBidsSummary.isNotBlank()) {
                         Text(
-                            text = if (suggestedBid != null) "${secondsRemaining}s • AI: $suggestedBid" else "${secondsRemaining}s",
-                            color = if (urgent) DangerCoral else EspressoPrimary,
+                            text = existingBidsSummary,
+                            color = tc.textSecondary,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            maxLines = 1
                         )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (suggestedBid != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = tc.goldSoft,
+                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.65f))
+                        ) {
+                            Text(
+                                text = "AI: $suggestedBid",
+                                color = tc.textPrimary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (secondsRemaining != null) {
+                        val urgent = secondsRemaining <= 5
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (urgent) tc.dangerCoral else tc.surfaceElevated,
+                            border = if (urgent) null else BorderStroke(1.dp, tc.border)
+                        ) {
+                            Text(
+                                text = "${secondsRemaining}s",
+                                color = if (urgent) androidx.compose.ui.graphics.Color.White else tc.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
             }
 
             if (secondsRemaining != null) {
-                val progress = (secondsRemaining / 15f).coerceIn(0f, 1f)
+                val timerProgressAnim = remember(playerName, maxBid) {
+                    Animatable((secondsRemaining / 15f).coerceIn(0f, 1f))
+                }
+                LaunchedEffect(secondsRemaining) {
+                    val currentBoundary = (secondsRemaining / 15f).coerceIn(0f, 1f)
+                    val nextBoundary = ((secondsRemaining - 1).coerceAtLeast(0) / 15f).coerceIn(0f, 1f)
+                    if (kotlin.math.abs(timerProgressAnim.value - currentBoundary) > 0.10f || secondsRemaining >= 15) {
+                        timerProgressAnim.snapTo(currentBoundary)
+                    }
+                    if (secondsRemaining > 0) {
+                        timerProgressAnim.animateTo(
+                            targetValue = nextBoundary,
+                            animationSpec = tween(durationMillis = 980, easing = LinearEasing)
+                        )
+                    } else {
+                        timerProgressAnim.snapTo(0f)
+                    }
+                }
                 LinearProgressIndicator(
-                    progress = { progress },
-                    color = if (secondsRemaining <= 5) DangerCoral else BrassGold,
-                    trackColor = BeigeWarm,
+                    progress = { timerProgressAnim.value.coerceIn(0f, 1f) },
+                    color = if (secondsRemaining <= 5) tc.dangerCoral else tc.gold,
+                    trackColor = tc.bgWarm,
+                    strokeCap = StrokeCap.Round,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
                 )
             }
 
-            if (existingBidsSummary.isNotBlank()) {
-                Text(
-                    text = existingBidsSummary,
-                    color = EspressoSecondary,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            // Stepper (-  [Bid]  +)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                StepperButton(
-                    icon = Icons.Filled.Remove,
-                    enabled = selectedBid > 0,
-                    onClick = { if (selectedBid > 0) selectedBid-- }
-                )
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = selectedBid.toString(),
-                        color = EspressoPrimary,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold
+            // Custom Tactile Slider Bar with (-) and (+) fine controls
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BidStepperChip(
+                        icon = Icons.Filled.Remove,
+                        enabled = selectedBid > 0,
+                        onClick = { if (selectedBid > 0) selectedBid-- }
                     )
-                    if (suggestedBid != null && selectedBid == suggestedBid) {
+
+                    TactileBidSliderTrack(
+                        value = selectedBid,
+                        maxBid = maxBid,
+                        suggestedBid = suggestedBid,
+                        onValueChange = { selectedBid = it },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    BidStepperChip(
+                        icon = Icons.Filled.Add,
+                        enabled = selectedBid < maxBid,
+                        onClick = { if (selectedBid < maxBid) selectedBid++ }
+                    )
+                }
+
+                // Scale markers under track (0, midpoint, maxBid)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 44.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "0",
+                        color = tc.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (maxBid >= 4) {
                         Text(
-                            text = "AI Pick",
-                            color = BrassGold,
+                            text = "${maxBid / 2}",
+                            color = tc.textSecondary,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = "$maxBid",
+                        color = tc.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Footer: Live Payout Summary + Tactile Confirm CTA
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = tc.surfaceElevated,
+                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "Exact $selectedBid: $exactPayout",
+                            color = tc.exactGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = missRule,
+                            color = tc.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
 
-                StepperButton(
-                    icon = Icons.Filled.Add,
-                    enabled = selectedBid < maxBid,
-                    onClick = { if (selectedBid < maxBid) selectedBid++ }
+                TactileGameButton(
+                    text = "Confirm ($selectedBid)",
+                    tone = TactileButtonTone.PRIMARY,
+                    height = 44.dp,
+                    onClick = { onBidSelected(selectedBid) },
+                    modifier = Modifier.weight(1f)
                 )
-            }
-
-            // Tactile 0-13 Sliding Bar
-            Slider(
-                value = selectedBid.toFloat(),
-                onValueChange = { selectedBid = it.roundToInt().coerceIn(0, maxBid) },
-                valueRange = 0f..maxBid.toFloat().coerceAtLeast(1f),
-                steps = (maxBid - 1).coerceAtLeast(0),
-                colors = SliderDefaults.colors(
-                    thumbColor = EspressoBtnTop,
-                    activeTrackColor = BrassGold,
-                    inactiveTrackColor = BeigeWarm,
-                    activeTickColor = EspressoBtnTop.copy(alpha = 0.45f),
-                    inactiveTickColor = CreamBorder.copy(alpha = 0.45f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Live Payout Preview
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = CreamElevated,
-                border = BorderStroke(1.dp, CreamBorder.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = payoutPreview,
-                    color = ExactGreen,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-
-            // Lock Bid Espresso CTA
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onBidSelected(selectedBid) },
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, BrassGold),
-                shadowElevation = 6.dp
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Lock Bid ($selectedBid)",
-                        color = EspressoBtnText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun StepperButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun TactileBidSliderTrack(
+    value: Int,
+    maxBid: Int,
+    suggestedBid: Int?,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tc = TrumpTheme.colors
+    val density = LocalDensity.current
+    val thumbSize = 32.dp
+    val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
+    var trackWidthPx by remember { mutableIntStateOf(0) }
+    val latestOnChange by rememberUpdatedState(onValueChange)
+
+    val safeMax = maxBid.coerceAtLeast(1)
+    val animatedFraction by animateFloatAsState(
+        targetValue = (value.toFloat() / safeMax.toFloat()).coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "bidSliderThumb"
+    )
+
+    fun resolveBid(xPx: Float): Int {
+        val usable = (trackWidthPx - thumbRadiusPx * 2f).coerceAtLeast(1f)
+        val frac = ((xPx - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+        return (frac * safeMax).roundToInt().coerceIn(0, maxBid)
+    }
+
+    val trackBgColor = tc.bgWarm
+    val trackGoldColor = tc.gold
+    val trackGoldBrightColor = tc.goldBright
+    val notchAiColor = tc.textPrimary
+    val notchActiveColor = tc.surface.copy(alpha = 0.65f)
+    val notchIdleColor = tc.border.copy(alpha = 0.5f)
+
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .onSizeChanged { trackWidthPx = it.width }
+            .pointerInput(maxBid) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    latestOnChange(resolveBid(down.position.x))
+                    drag(down.id) { change ->
+                        change.consume()
+                        latestOnChange(resolveBid(change.position.x))
+                    }
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+        ) {
+            val usable = (size.width - thumbRadiusPx * 2f).coerceAtLeast(1f)
+            val centerY = size.height / 2f
+            val barHeight = 9.dp.toPx()
+            val barTop = centerY - barHeight / 2f
+
+            // Background Track
+            drawRoundRect(
+                color = trackBgColor,
+                topLeft = Offset(thumbRadiusPx, barTop),
+                size = Size(usable, barHeight),
+                cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
+            )
+
+            // Active Filled Brass Track
+            val fillWidth = usable * animatedFraction
+            if (fillWidth > 1f) {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(trackGoldColor, trackGoldBrightColor)),
+                    topLeft = Offset(thumbRadiusPx, barTop),
+                    size = Size(fillWidth, barHeight),
+                    cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
+                )
+            }
+
+            // Subtle Notch Ticks + Gold AI Suggested Dot
+            for (step in 0..maxBid) {
+                val frac = step.toFloat() / safeMax.toFloat()
+                val x = thumbRadiusPx + usable * frac
+                val isAiNotch = suggestedBid != null && step == suggestedBid
+                drawCircle(
+                    color = when {
+                        isAiNotch -> notchAiColor
+                        frac <= animatedFraction -> notchActiveColor
+                        else -> notchIdleColor
+                    },
+                    radius = if (isAiNotch) 3.dp.toPx() else 1.5.dp.toPx(),
+                    center = Offset(x, centerY)
+                )
+            }
+        }
+
+        // Tactile Espresso & Gold Thumb displaying selected Bid
+        val usable = (trackWidthPx - thumbRadiusPx * 2f).coerceAtLeast(0f)
+        val thumbOffsetX = (usable * animatedFraction).roundToInt()
+
+        Surface(
+            shape = CircleShape,
+            color = tc.ctaTop,
+            border = BorderStroke(2.dp, tc.goldBright),
+            shadowElevation = 5.dp,
+            modifier = Modifier
+                .offset { IntOffset(thumbOffsetX, 0) }
+                .size(thumbSize)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = value.toString(),
+                    color = tc.ctaText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BidStepperChip(
+    icon: ImageVector,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    val tc = TrumpTheme.colors
     Surface(
         shape = CircleShape,
-        color = if (enabled) CreamElevated else BeigeWarm.copy(alpha = 0.5f),
-        border = BorderStroke(1.2.dp, if (enabled) CreamBorder else CreamBorder.copy(alpha = 0.3f)),
+        color = if (enabled) tc.surfaceElevated else tc.bgWarm.copy(alpha = 0.55f),
+        border = BorderStroke(1.2.dp, if (enabled) tc.border else tc.border.copy(alpha = 0.35f)),
         modifier = Modifier
-            .size(40.dp)
+            .size(34.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
     ) {
@@ -251,8 +427,8 @@ private fun StepperButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (enabled) EspressoPrimary else EspressoSecondary.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp)
+                tint = if (enabled) tc.textPrimary else tc.textSecondary.copy(alpha = 0.4f),
+                modifier = Modifier.size(18.dp)
             )
         }
     }

@@ -4,7 +4,15 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -21,11 +33,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
+import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.AppContainer
 import com.r2vstudios.trump.ui.components.AppUpdateDialog
 import com.r2vstudios.trump.ui.screens.auth.AuthScreen
+import com.r2vstudios.trump.ui.screens.animoji.AnimojiScreen
 import com.r2vstudios.trump.ui.screens.auth.AuthViewModel
 import com.r2vstudios.trump.ui.screens.game.GameTableScreen
 import com.r2vstudios.trump.ui.screens.game.GameViewModel
@@ -36,9 +50,11 @@ import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.rules.RulesScreen
+import com.r2vstudios.trump.ui.screens.splash.SplashScreen
 import kotlinx.coroutines.launch
 
 private object Routes {
+    const val SPLASH = "splash"
     const val WELCOME_AUTH = "welcome_auth"
     const val HOME = "home"
     const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}"
@@ -46,6 +62,7 @@ private object Routes {
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
     const val PROFILE = "profile"
+    const val ANIMOJI = "animoji"
     const val AUTH = "auth"
     const val RULES = "rules"
 
@@ -70,6 +87,7 @@ fun TrumpNavGraph(
     val context = LocalContext.current
     val currentUser by container.authRepository.currentUser.collectAsState(initial = null)
     val preferences by container.appPreferences.collectAsState()
+    val isNetworkOnline by container.isNetworkOnline.collectAsState()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -93,15 +111,38 @@ fun TrumpNavGraph(
             authRepository = container.authRepository,
             statsRepository = container.statsRepository,
             onlineMatchRepository = container.onlineMatchRepository,
-            soundEffects = container.soundEffectsManager
+            soundEffects = container.soundEffectsManager,
+            localStorage = container.localStorage
         )
     )
+
+    LaunchedEffect(isNetworkOnline) {
+        if (isNetworkOnline) {
+            gameViewModel.onNetworkRestored()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, gameViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> gameViewModel.onAppBackgrounded()
+                Lifecycle.Event.ON_START -> gameViewModel.onAppForegrounded()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var hasCompletedWelcome by remember {
         mutableStateOf(container.authRepository.hasSignedInUser())
     }
     val startDestination = remember {
-        if (hasCompletedWelcome) Routes.HOME else Routes.WELCOME_AUTH
+        when {
+            pendingInviteRoomCode != null && hasCompletedWelcome -> Routes.HOME
+            else -> Routes.SPLASH
+        }
     }
 
     LaunchedEffect(pendingInviteRoomCode, hasCompletedWelcome) {
@@ -116,8 +157,47 @@ fun TrumpNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        enterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { (it * 0.25f).toInt() },
+                animationSpec = tween(260, easing = FastOutSlowInEasing)
+            ) + fadeIn(tween(220))
+        },
+        exitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { -(it * 0.14f).toInt() },
+                animationSpec = tween(240, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(180))
+        },
+        popEnterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { -(it * 0.14f).toInt() },
+                animationSpec = tween(260, easing = FastOutSlowInEasing)
+            ) + fadeIn(tween(220))
+        },
+        popExitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { (it * 0.28f).toInt() },
+                animationSpec = tween(240, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(180))
+        }
     ) {
+        composable(
+            route = Routes.SPLASH,
+            enterTransition = { fadeIn(tween(150)) },
+            exitTransition = { fadeOut(tween(300)) }
+        ) {
+            SplashScreen(
+                onFinished = {
+                    val nextRoute = if (hasCompletedWelcome) Routes.HOME else Routes.WELCOME_AUTH
+                    navController.navigate(nextRoute) {
+                        popUpTo(Routes.SPLASH) { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable(Routes.WELCOME_AUTH) {
             val authViewModel: AuthViewModel = viewModel(
                 factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
@@ -150,12 +230,21 @@ fun TrumpNavGraph(
 
             val onlinePlayersCount by container.onlineMatchRepository
                 .observeOnlinePlayersCount(currentUser?.uid)
-                .collectAsState(initial = 0)
+                .collectAsStateWithLifecycle(initialValue = 0)
+            val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsState()
 
             HomeScreen(
                 userProfile = currentUser,
                 preferences = preferences,
                 onlinePlayersCount = onlinePlayersCount,
+                isNetworkOnline = isNetworkOnline,
+                pendingLocalMatch = pendingLocalMatch,
+                onResumeLocalMatch = {
+                    if (gameViewModel.resumeSavedLocalMatch()) {
+                        navController.navigate(Routes.SOLO_GAME)
+                    }
+                },
+                onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onSaveDisplayName = { newName ->
                     scope.launch {
@@ -174,7 +263,29 @@ fun TrumpNavGraph(
                 onOpenLeaderboard = { navController.navigate(Routes.LEADERBOARD) },
                 onOpenFullProfile = { navController.navigate(Routes.PROFILE) },
                 onOpenRules = { navController.navigate(Routes.RULES) },
+                onPlayPracticeMatch = {
+                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", BotDifficulty.EASY)
+                    navController.navigate(Routes.SOLO_GAME)
+                },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
+                onRequestAccountDeletion = {
+                    scope.launch {
+                        val uid = currentUser?.uid
+                        if (!uid.isNullOrBlank()) {
+                            container.statsRepository.deleteUserData(uid)
+                        }
+                        container.authRepository.deleteAccount()
+                            .onSuccess {
+                                hasCompletedWelcome = false
+                                navController.navigate(Routes.WELCOME_AUTH) {
+                                    popUpTo(0) { inclusive = true }
+                                }
+                            }
+                            .onFailure {
+                                navController.navigate(Routes.AUTH)
+                            }
+                    }
+                },
                 onSignOut = {
                     scope.launch {
                         container.authRepository.signOut()
@@ -212,7 +323,8 @@ fun TrumpNavGraph(
             val lobbyViewModel: OnlineLobbyViewModel = viewModel(
                 factory = OnlineLobbyViewModel.Factory(
                     authRepository = container.authRepository,
-                    onlineMatchRepository = container.onlineMatchRepository
+                    onlineMatchRepository = container.onlineMatchRepository,
+                    appPreferences = container.appPreferences
                 )
             )
             OnlineLobbyScreen(
@@ -221,6 +333,7 @@ fun TrumpNavGraph(
                 autoCreateRoom = create,
                 autoJoinCode = inviteCode,
                 initialDeals = rounds,
+                isNetworkOnline = isNetworkOnline,
                 onBack = { navController.popBackStack() },
                 onEnterOnlineMatch = { roomCode ->
                     navController.navigate(Routes.onlineGame(roomCode)) {
@@ -230,11 +343,16 @@ fun TrumpNavGraph(
             )
         }
 
-        composable(Routes.SOLO_GAME) {
+        composable(
+            route = Routes.SOLO_GAME,
+            enterTransition = { scaleIn(initialScale = 0.94f, animationSpec = tween(280)) + fadeIn(tween(260)) },
+            popExitTransition = { fadeOut(tween(220)) }
+        ) {
             GameTableScreen(
                 viewModel = gameViewModel,
                 preferences = preferences,
                 localPhotoUrl = currentUser?.photoUrl,
+                isNetworkOnline = isNetworkOnline,
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -244,7 +362,9 @@ fun TrumpNavGraph(
 
         composable(
             route = Routes.ONLINE_GAME,
-            arguments = listOf(navArgument("roomCode") { type = NavType.StringType })
+            arguments = listOf(navArgument("roomCode") { type = NavType.StringType }),
+            enterTransition = { scaleIn(initialScale = 0.94f, animationSpec = tween(280)) + fadeIn(tween(260)) },
+            popExitTransition = { fadeOut(tween(220)) }
         ) { backStackEntry ->
             val roomCode = backStackEntry.arguments?.getString("roomCode").orEmpty()
             LaunchedEffect(roomCode) {
@@ -256,6 +376,7 @@ fun TrumpNavGraph(
                 viewModel = gameViewModel,
                 preferences = preferences,
                 localPhotoUrl = currentUser?.photoUrl,
+                isNetworkOnline = isNetworkOnline,
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -290,9 +411,23 @@ fun TrumpNavGraph(
                 userProfile = currentUser,
                 stats = stats,
                 history = history,
+                preferences = preferences,
+                onUpdatePreferences = { container.updatePreferences(it) },
+                onSaveDisplayName = { newName ->
+                    scope.launch {
+                        container.authRepository.updateDisplayName(newName).onSuccess { updated ->
+                            container.statsRepository.syncDisplayName(updated.uid, updated.displayName)
+                        }
+                    }
+                },
                 onBack = { navController.popBackStack() },
-                onEditAccount = { navController.navigate(Routes.AUTH) }
+                onEditAccount = { navController.navigate(Routes.AUTH) },
+                onOpenAnimoji = { navController.navigate(Routes.ANIMOJI) }
             )
+        }
+
+        composable(Routes.ANIMOJI) {
+            AnimojiScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.AUTH) {
@@ -315,7 +450,15 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.RULES) {
-            RulesScreen(onBack = { navController.popBackStack() })
+            RulesScreen(
+                onBack = { navController.popBackStack() },
+                onPlayPracticeMatch = {
+                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", BotDifficulty.EASY)
+                    navController.navigate(Routes.SOLO_GAME) {
+                        popUpTo(Routes.HOME)
+                    }
+                }
+            )
         }
     }
 

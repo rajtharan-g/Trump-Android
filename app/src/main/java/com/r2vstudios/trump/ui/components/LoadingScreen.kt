@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -27,18 +31,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.r2vstudios.trump.ui.theme.BeigeLight
-import com.r2vstudios.trump.ui.theme.BeigeWarm
-import com.r2vstudios.trump.ui.theme.BrassGold
-import com.r2vstudios.trump.ui.theme.CreamBorder
-import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.EspressoSecondary
+import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
 fun BrandedLoadingScreen(
     message: String = "Preparing Table…",
     modifier: Modifier = Modifier
 ) {
+    val tc = TrumpTheme.colors
     val transition = rememberInfiniteTransition(label = "loadingSpade")
     val pulse by transition.animateFloat(
         initialValue = 0.94f,
@@ -53,7 +54,7 @@ fun BrandedLoadingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BeigeLight, BeigeWarm))),
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm))),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -70,15 +71,16 @@ fun BrandedLoadingScreen(
 
             Text(
                 text = "TRUMP",
-                color = EspressoPrimary,
-                fontSize = 26.sp,
+                color = tc.textPrimary,
+                fontFamily = TrumpDisplayFontFamily,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 4.sp
             )
 
             Text(
                 text = message,
-                color = EspressoSecondary,
+                color = tc.textSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -86,13 +88,26 @@ fun BrandedLoadingScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             LinearProgressIndicator(
-                color = BrassGold,
-                trackColor = CreamBorder.copy(alpha = 0.3f),
+                color = tc.gold,
+                trackColor = tc.border.copy(alpha = 0.3f),
                 modifier = Modifier
                     .width(180.dp)
                     .height(5.dp)
                     .clip(RoundedCornerShape(3.dp))
             )
         }
+
+        Text(
+            text = "R2V STUDIOS",
+            color = tc.textSecondary.copy(alpha = 0.75f),
+            fontFamily = TrumpDisplayFontFamily,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 22.dp)
+        )
     }
 }

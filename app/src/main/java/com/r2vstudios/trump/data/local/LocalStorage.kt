@@ -3,6 +3,7 @@ package com.r2vstudios.trump.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
+import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.UserProfile
 import kotlinx.serialization.Serializable
@@ -11,7 +12,12 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class AppPreferences(
-    val avatarIcon: String = "♠",
+    val avatarIcon: String = "🦁",
+    val useCustomAvatar: Boolean = false,
+    val countryCode: String = "",
+    val tableTheme: String = "SATIN_OAK",
+    val appearanceMode: String = "LIGHT",
+    val appearanceChosenByUser: Boolean = false,
     val musicEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
     val vibrateEnabled: Boolean = true
@@ -85,7 +91,13 @@ class LocalStorage(context: Context) {
 
     fun getAppPreferences(): AppPreferences {
         val raw = prefs.getString(KEY_APP_PREFS, null) ?: return AppPreferences()
-        return runCatching { json.decodeFromString<AppPreferences>(raw) }.getOrDefault(AppPreferences())
+        val decoded = runCatching { json.decodeFromString<AppPreferences>(raw) }.getOrDefault(AppPreferences())
+        // Migrate old implicit SYSTEM default (from before LIGHT was default) once to LIGHT
+        return if (!decoded.appearanceChosenByUser && decoded.appearanceMode == "SYSTEM") {
+            decoded.copy(appearanceMode = "LIGHT")
+        } else {
+            decoded
+        }
     }
 
     fun saveAppPreferences(appPrefs: AppPreferences) {
@@ -94,10 +106,26 @@ class LocalStorage(context: Context) {
             .apply()
     }
 
+    fun getPendingLocalMatch(): MatchState? {
+        val raw = prefs.getString(KEY_ACTIVE_LOCAL_MATCH, null) ?: return null
+        return runCatching { json.decodeFromString<MatchState>(raw) }.getOrNull()
+    }
+
+    fun savePendingLocalMatch(state: MatchState?) {
+        prefs.edit().apply {
+            if (state == null) {
+                remove(KEY_ACTIVE_LOCAL_MATCH)
+            } else {
+                putString(KEY_ACTIVE_LOCAL_MATCH, json.encodeToString(state))
+            }
+        }.apply()
+    }
+
     private companion object {
         const val KEY_PROFILE = "current_profile"
         const val KEY_STATS_PREFIX = "stats_"
         const val KEY_HISTORY = "match_history"
         const val KEY_APP_PREFS = "app_preferences"
+        const val KEY_ACTIVE_LOCAL_MATCH = "active_local_match"
     }
 }

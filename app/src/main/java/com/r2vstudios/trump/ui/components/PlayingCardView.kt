@@ -1,14 +1,22 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +64,7 @@ import com.r2vstudios.trump.ui.theme.CardWhite
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.SuitBlack
 import com.r2vstudios.trump.ui.theme.SuitRed
+import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
 
 @Composable
 fun PlayingCardView(
@@ -72,9 +81,43 @@ fun PlayingCardView(
     val isAceOfSpades = card == Card.ACE_OF_SPADES
     val isCourtCard = card.rank in setOf(Rank.JACK, Rank.QUEEN, Rank.KING)
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val glowTransition = if (isWinnerGlow) rememberInfiniteTransition(label = "cardWinGlow") else null
+    val winPulse = if (glowTransition != null) {
+        val animated by glowTransition.animateFloat(
+            initialValue = 1.10f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 650),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "winPulse"
+        )
+        animated
+    } else {
+        1f
+    }
+    val winShimmerX = if (glowTransition != null) {
+        val shimmer by glowTransition.animateFloat(
+            initialValue = -0.4f,
+            targetValue = 1.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "winShimmer"
+        )
+        shimmer
+    } else {
+        -1f
+    }
+
     val liftOffset by animateDpAsState(
         targetValue = when {
             isSelected -> (-14).dp
+            pressed && isPlayable && onClick != null -> (-2).dp
             isPlayable && onClick != null -> (-6).dp
             else -> 0.dp
         },
@@ -82,15 +125,23 @@ fun PlayingCardView(
         label = "cardLift"
     )
     val cardScale by animateFloatAsState(
-        targetValue = if (isWinnerGlow) 1.12f else 1f,
+        targetValue = when {
+            pressed && isPlayable && onClick != null -> 0.94f
+            isWinnerGlow -> winPulse
+            else -> 1f
+        },
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "cardWinnerScale"
+    )
+    val cardAlpha by animateFloatAsState(
+        targetValue = if (isPlayable) 1f else 0.45f,
+        animationSpec = tween(durationMillis = 200),
+        label = "cardPlayableAlpha"
     )
 
     val borderStroke = when {
         isWinnerGlow -> BorderStroke(2.5.dp, BrassGoldBright)
         isSelected -> BorderStroke(2.dp, BrassGold)
-        isAceOfSpades -> BorderStroke(1.5.dp, BrassGold.copy(alpha = 0.85f))
         else -> BorderStroke(1.2.dp, CardBorder)
     }
 
@@ -100,11 +151,15 @@ fun PlayingCardView(
             .offset(y = liftOffset)
             .width(width)
             .height(height)
-            .alpha(if (isPlayable) 1f else 0.45f)
+            .alpha(cardAlpha)
             .clip(RoundedCornerShape(10.dp))
             .then(
                 if (onClick != null && isPlayable) {
-                    Modifier.clickable(onClick = onClick)
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick
+                    )
                 } else {
                     Modifier
                 }
@@ -119,7 +174,7 @@ fun PlayingCardView(
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(CardWhite, CardIvory)))
         ) {
-            // Subtle inner card hairline trim
+            // Subtle inner card hairline trim + winner shimmer
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val inset = 3.dp.toPx()
                 val trimColor = when {
@@ -134,6 +189,19 @@ fun PlayingCardView(
                     cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
                     style = Stroke(width = 0.8.dp.toPx())
                 )
+                if (isWinnerGlow) {
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                BrassGoldBright.copy(alpha = 0.28f),
+                                Color.Transparent
+                            ),
+                            start = Offset(size.width * (winShimmerX - 0.35f), 0f),
+                            end = Offset(size.width * winShimmerX, size.height)
+                        )
+                    )
+                }
             }
 
             // Top-Left Corner (Rank + Suit)
@@ -146,6 +214,7 @@ fun PlayingCardView(
                 Text(
                     text = card.rank.shortLabel,
                     color = suitColor,
+                    fontFamily = TrumpDisplayFontFamily,
                     fontSize = (width.value * 0.22f).sp,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = (width.value * 0.23f).sp
@@ -210,6 +279,7 @@ fun PlayingCardView(
                 Text(
                     text = card.rank.shortLabel,
                     color = suitColor,
+                    fontFamily = TrumpDisplayFontFamily,
                     fontSize = (width.value * 0.20f).sp,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = (width.value * 0.21f).sp
@@ -234,31 +304,10 @@ private fun AceOfSpadesEmblem(
         modifier = modifier.size(width * 0.56f),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawCircle(
-                brush = Brush.radialGradient(listOf(BrassGoldBright.copy(alpha = 0.28f), Color.Transparent)),
-                radius = w * 0.5f
-            )
-            // Crown
-            val crown = Path().apply {
-                moveTo(w * 0.30f, h * 0.24f)
-                lineTo(w * 0.26f, h * 0.10f)
-                lineTo(w * 0.41f, h * 0.18f)
-                lineTo(w * 0.50f, h * 0.05f)
-                lineTo(w * 0.59f, h * 0.18f)
-                lineTo(w * 0.74f, h * 0.10f)
-                lineTo(w * 0.70f, h * 0.24f)
-                close()
-            }
-            drawPath(crown, color = BrassGold)
-        }
         Text(
             text = "♠",
             color = SuitBlack,
-            fontSize = (width.value * 0.44f).sp,
-            modifier = Modifier.offset(y = width * 0.05f)
+            fontSize = (width.value * 0.52f).sp
         )
     }
 }
@@ -273,66 +322,27 @@ private fun CourtCardMedallion(
 ) {
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = suitColor.copy(alpha = 0.06f),
-        border = BorderStroke(0.9.dp, BrassGold.copy(alpha = 0.55f)),
-        modifier = modifier.size(width = width * 0.52f, height = width * 0.66f)
+        color = suitColor.copy(alpha = 0.05f),
+        border = BorderStroke(0.8.dp, CardBorder.copy(alpha = 0.65f)),
+        modifier = modifier.size(width = width * 0.52f, height = width * 0.64f)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(3.dp)
-            ) {
-                val w = size.width
-                val h = size.height
-                // Royal Crown / Tiara silhouette at top of medallion
-                val topCrown = Path().apply {
-                    when (rank) {
-                        Rank.KING -> {
-                            moveTo(w * 0.22f, h * 0.26f)
-                            lineTo(w * 0.20f, h * 0.10f)
-                            lineTo(w * 0.38f, h * 0.19f)
-                            lineTo(w * 0.50f, h * 0.06f)
-                            lineTo(w * 0.62f, h * 0.19f)
-                            lineTo(w * 0.80f, h * 0.10f)
-                            lineTo(w * 0.78f, h * 0.26f)
-                            close()
-                        }
-                        Rank.QUEEN -> {
-                            moveTo(w * 0.25f, h * 0.26f)
-                            lineTo(w * 0.30f, h * 0.11f)
-                            lineTo(w * 0.50f, h * 0.06f)
-                            lineTo(w * 0.70f, h * 0.11f)
-                            lineTo(w * 0.75f, h * 0.26f)
-                            close()
-                        }
-                        else -> {
-                            moveTo(w * 0.50f, h * 0.07f)
-                            lineTo(w * 0.72f, h * 0.18f)
-                            lineTo(w * 0.50f, h * 0.27f)
-                            lineTo(w * 0.28f, h * 0.18f)
-                            close()
-                        }
-                    }
-                }
-                drawPath(topCrown, color = BrassGold)
-            }
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.offset(y = width * 0.06f)
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = rank.shortLabel,
                     color = suitColor,
-                    fontSize = (width.value * 0.22f).sp,
+                    fontFamily = TrumpDisplayFontFamily,
+                    fontSize = (width.value * 0.25f).sp,
                     fontWeight = FontWeight.Black,
-                    lineHeight = (width.value * 0.22f).sp
+                    lineHeight = (width.value * 0.25f).sp
                 )
                 Text(
                     text = suit.symbol,
                     color = suitColor,
-                    fontSize = (width.value * 0.20f).sp,
-                    lineHeight = (width.value * 0.20f).sp
+                    fontSize = (width.value * 0.21f).sp,
+                    lineHeight = (width.value * 0.21f).sp
                 )
             }
         }

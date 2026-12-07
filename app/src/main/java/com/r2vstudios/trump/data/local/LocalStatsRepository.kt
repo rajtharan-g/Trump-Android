@@ -3,11 +3,14 @@ package com.r2vstudios.trump.data.local
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 import java.util.UUID
 
 class LocalStatsRepository(
@@ -16,6 +19,10 @@ class LocalStatsRepository(
 
     private val statsRefresh = MutableStateFlow(0)
     private val historyFlow = MutableStateFlow(storage.getMatchHistory())
+
+    fun notifyStatsUpdated() {
+        statsRefresh.value++
+    }
 
     override fun observeLocalStats(uid: String): Flow<PlayerStats> {
         return statsRefresh.map {
@@ -30,7 +37,7 @@ class LocalStatsRepository(
         displayName: String,
         finalState: MatchState,
         localPlayerId: String
-    ) {
+    ): MatchXpBreakdown {
         val sortedStandings = finalState.players
             .sortedByDescending { finalState.scores[it.id] ?: 0 }
         val rankPosition = (sortedStandings.indexOfFirst { it.id == localPlayerId } + 1).coerceAtLeast(1)
@@ -48,6 +55,16 @@ class LocalStatsRepository(
         }
 
         val current = storage.getPlayerStats(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+        val todayEpochDay = LocalDate.now().toEpochDay()
+        val xpBreakdown = XpCalculator.calculateForMatch(
+            wonMatch = wonMatch,
+            exactHits = exactHits,
+            roundsPlayed = finalState.roundHistory.size,
+            previousDailyStreak = current.currentDailyStreak,
+            lastPlayedEpochDay = current.lastPlayedEpochDay,
+            todayEpochDay = todayEpochDay
+        )
+        val newWinStreak = if (wonMatch) current.currentWinStreak + 1 else 0
         val updated = current.copy(
             displayName = displayName,
             gamesPlayed = current.gamesPlayed + 1,
@@ -57,6 +74,12 @@ class LocalStatsRepository(
             zeroBidsHit = current.zeroBidsHit + zeroHits,
             totalPoints = current.totalPoints + myScore,
             bestMatchScore = maxOf(current.bestMatchScore, myScore),
+            experiencePoints = current.experiencePoints + xpBreakdown.totalXp,
+            currentWinStreak = newWinStreak,
+            bestWinStreak = maxOf(current.bestWinStreak, newWinStreak),
+            currentDailyStreak = xpBreakdown.dailyStreakDays,
+            bestDailyStreak = maxOf(current.bestDailyStreak, xpBreakdown.dailyStreakDays),
+            lastPlayedEpochDay = todayEpochDay,
             lastUpdatedEpochMs = System.currentTimeMillis()
         )
         storage.savePlayerStats(updated)
@@ -74,6 +97,7 @@ class LocalStatsRepository(
         val updatedHistory = listOf(newEntry) + storage.getMatchHistory()
         storage.saveMatchHistory(updatedHistory)
         historyFlow.value = updatedHistory.take(50)
+        return xpBreakdown
     }
 
     override suspend fun syncDisplayName(uid: String, displayName: String) {
@@ -123,10 +147,10 @@ class LocalStatsRepository(
 
     companion object {
         fun defaultAiBotEntries(): List<LeaderboardEntry> = listOf(
-            LeaderboardEntry("bot_nova", "Nova", 148, 12, 22, 68, 34, roundsPlayed = 66, exactBidsHit = 45, experiencePoints = 920, isBot = true),
-            LeaderboardEntry("bot_vikram", "Vikram", 112, 8, 18, 61, 28, roundsPlayed = 54, exactBidsHit = 33, experiencePoints = 680, isBot = true),
-            LeaderboardEntry("bot_aria", "Aria", 76, 5, 14, 55, 22, roundsPlayed = 42, exactBidsHit = 23, experiencePoints = 460, isBot = true),
-            LeaderboardEntry("bot_kai", "Kai", 54, 4, 12, 50, 18, roundsPlayed = 36, exactBidsHit = 18, experiencePoints = 320, isBot = true)
+            LeaderboardEntry("bot_nova", "Nova", 148, 12, 22, 68, 34, roundsPlayed = 66, exactBidsHit = 45, experiencePoints = 360, isBot = true),
+            LeaderboardEntry("bot_vikram", "Vikram", 112, 8, 18, 61, 28, roundsPlayed = 54, exactBidsHit = 33, experiencePoints = 260, isBot = true),
+            LeaderboardEntry("bot_aria", "Aria", 76, 5, 14, 55, 22, roundsPlayed = 42, exactBidsHit = 23, experiencePoints = 180, isBot = true),
+            LeaderboardEntry("bot_kai", "Kai", 54, 4, 12, 50, 18, roundsPlayed = 36, exactBidsHit = 18, experiencePoints = 130, isBot = true)
         )
     }
 }

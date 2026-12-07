@@ -10,9 +10,13 @@ import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class FirebaseStatsRepository(
@@ -24,8 +28,49 @@ class FirebaseStatsRepository(
     private var cachedRemoteLeaderboard: List<LeaderboardEntry>? = null
     private var lastFetchEpochMs: Long = 0L
 
-    override fun observeLocalStats(uid: String): Flow<PlayerStats> =
-        localRepo.observeLocalStats(uid)
+    override fun observeLocalStats(uid: String): Flow<PlayerStats> = channelFlow {
+        val collectorJob = launch {
+            localRepo.observeLocalStats(uid).collectLatest { send(it) }
+        }
+        if (FirebaseAvailability.isConfigured(context)) {
+            val cloudUid = FirebaseAuth.getInstance().currentUser?.uid
+            if (cloudUid != null && (cloudUid == uid || uid == "local_guest")) {
+                runCatching {
+                    val doc = FirebaseFirestore.getInstance()
+                        .collection("leaderboard")
+                        .document(cloudUid)
+                        .get()
+                        .await()
+                    if (doc.exists()) {
+                        val remote = PlayerStats(
+                            uid = uid,
+                            displayName = doc.getString("displayName") ?: "Player",
+                            gamesPlayed = (doc.getLong("gamesPlayed") ?: 0L).toInt(),
+                            gamesWon = (doc.getLong("gamesWon") ?: 0L).toInt(),
+                            roundsPlayed = (doc.getLong("roundsPlayed") ?: 0L).toInt(),
+                            exactBidsHit = (doc.getLong("exactBidsHit") ?: 0L).toInt(),
+                            zeroBidsHit = (doc.getLong("zeroBidsHit") ?: 0L).toInt(),
+                            totalPoints = (doc.getLong("totalPoints") ?: 0L).toInt(),
+                            bestMatchScore = (doc.getLong("bestMatchScore") ?: 0L).toInt(),
+                            experiencePoints = (doc.getLong("experiencePoints") ?: 0L).toInt(),
+                            currentWinStreak = (doc.getLong("currentWinStreak") ?: 0L).toInt(),
+                            bestWinStreak = (doc.getLong("bestWinStreak") ?: 0L).toInt(),
+                            currentDailyStreak = (doc.getLong("currentDailyStreak") ?: 0L).toInt(),
+                            bestDailyStreak = (doc.getLong("bestDailyStreak") ?: 0L).toInt(),
+                            lastPlayedEpochDay = doc.getLong("lastPlayedEpochDay") ?: -1L,
+                            lastUpdatedEpochMs = doc.getLong("lastUpdatedEpochMs") ?: 0L
+                        )
+                        val local = storage.getPlayerStats(uid)
+                        if (local == null || remote.gamesPlayed > local.gamesPlayed) {
+                            storage.savePlayerStats(remote)
+                            localRepo.notifyStatsUpdated()
+                        }
+                    }
+                }
+            }
+        }
+        collectorJob.join()
+    }
 
     override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> =
         localRepo.observeMatchHistory()
@@ -35,15 +80,15 @@ class FirebaseStatsRepository(
         displayName: String,
         finalState: MatchState,
         localPlayerId: String
-    ) {
-        localRepo.recordCompletedMatch(uid, displayName, finalState, localPlayerId)
+    ): MatchXpBreakdown {
+        val xpBreakdown = localRepo.recordCompletedMatch(uid, displayName, finalState, localPlayerId)
         cachedRemoteLeaderboard = null
 
-        if (!FirebaseAvailability.isConfigured(context)) return
-        val firebaseUser = FirebaseAuth.getInstance().currentUser ?: return
+        if (!FirebaseAvailability.isConfigured(context)) return xpBreakdown
+        val firebaseUser = FirebaseAuth.getInstance().currentUser ?: return xpBreakdown
 
         runCatching {
-            val latest = storage.getPlayerStats(uid) ?: return
+            val latest = storage.getPlayerStats(uid) ?: return xpBreakdown
             val cloudUid = firebaseUser.uid
             val docData = mapOf(
                 "uid" to cloudUid,
@@ -59,6 +104,9 @@ class FirebaseStatsRepository(
                 "experiencePoints" to latest.experiencePoints,
                 "currentWinStreak" to latest.currentWinStreak,
                 "bestWinStreak" to latest.bestWinStreak,
+                "currentDailyStreak" to latest.currentDailyStreak,
+                "bestDailyStreak" to latest.bestDailyStreak,
+                "lastPlayedEpochDay" to latest.lastPlayedEpochDay,
                 "lastUpdatedEpochMs" to latest.lastUpdatedEpochMs
             )
             FirebaseFirestore.getInstance()
@@ -67,6 +115,7 @@ class FirebaseStatsRepository(
                 .set(docData, SetOptions.merge())
                 .await()
         }
+        return xpBreakdown
     }
 
     override suspend fun syncDisplayName(uid: String, displayName: String) {

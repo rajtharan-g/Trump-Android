@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -10,28 +12,106 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.firebase.crashlytics")
 }
 
+val versionProps = Properties().apply {
+    val file = rootProject.file("version.properties")
+    if (file.exists()) {
+        file.inputStream().use(::load)
+    }
+}
+
+val versionMajor = (versionProps.getProperty("VERSION_MAJOR") ?: "1").toInt()
+val versionMinor = (versionProps.getProperty("VERSION_MINOR") ?: "0").toInt()
+val versionPatch = (versionProps.getProperty("VERSION_PATCH") ?: "0").toInt()
+val versionBuild = (versionProps.getProperty("VERSION_BUILD") ?: "1").toInt()
+
+val computedVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+    ?: (versionMajor * 1_000_000 + versionMinor * 10_000 + versionPatch * 100 + versionBuild)
+val computedVersionName = (project.findProperty("versionName") as String?)
+    ?: "$versionMajor.$versionMinor.$versionPatch"
+
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) {
+        file.inputStream().use(::load)
+    }
+}
+
+val releaseStorePath = System.getenv("TRUMP_KEYSTORE_PATH")
+    ?: keystoreProps.getProperty("storeFile")
+val releaseStorePassword = System.getenv("TRUMP_KEYSTORE_PASSWORD")
+    ?: keystoreProps.getProperty("storePassword")
+val releaseKeyAlias = System.getenv("TRUMP_KEY_ALIAS")
+    ?: keystoreProps.getProperty("keyAlias")
+val releaseKeyPassword = System.getenv("TRUMP_KEY_PASSWORD")
+    ?: keystoreProps.getProperty("keyPassword")
+
+val releaseKeystoreFile = releaseStorePath?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+val hasReleaseSigning = releaseKeystoreFile?.exists() == true &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.r2vstudios.trump"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.r2vstudios.trump"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = computedVersionCode
+        versionName = computedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            isDebuggable = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    bundle {
+        language {
+            enableSplit = true
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
 
@@ -47,6 +127,18 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val runningReleasePackage = allTasks.any { task ->
+        task.name in setOf("bundleRelease", "assembleRelease", "packageReleaseBundle", "signReleaseBundle")
+    }
+    if (runningReleasePackage && !hasReleaseSigning) {
+        throw GradleException(
+            "Release signing is not configured. Add keystore.properties (see keystore.properties.template) " +
+                "or set TRUMP_KEYSTORE_PATH, TRUMP_KEYSTORE_PASSWORD, TRUMP_KEY_ALIAS, and TRUMP_KEY_PASSWORD."
+        )
     }
 }
 
@@ -76,11 +168,18 @@ dependencies {
     implementation(libs.firebase.config.ktx)
     implementation(libs.firebase.messaging.ktx)
     implementation(libs.firebase.crashlytics.ktx)
+    implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.firebase.analytics.ktx)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
     implementation(libs.play.services.games.v2)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.sceneview)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

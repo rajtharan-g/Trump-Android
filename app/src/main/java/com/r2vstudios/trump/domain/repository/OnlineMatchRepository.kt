@@ -21,9 +21,12 @@ interface OnlineMatchRepository {
     fun observeRoom(roomCode: String): Flow<OnlineRoom?>
     fun observeMatchState(roomCode: String): Flow<MatchState?>
     fun observeOnlinePlayersCount(uid: String?): Flow<Int>
+    fun observeAwayPlayerIds(roomCode: String): Flow<Set<String>>
 
-    suspend fun submitOnlineBid(roomCode: String, playerId: String, bid: Int): Result<Unit>
-    suspend fun playOnlineCard(roomCode: String, playerId: String, card: Card): Result<Unit>
+    suspend fun setPlayerAwayStatus(roomCode: String, playerId: String, isAway: Boolean)
+    suspend fun reclaimOnlineSeat(roomCode: String, playerId: String): Result<Unit>
+    suspend fun submitOnlineBid(roomCode: String, playerId: String, bid: Int, isAutoBotTurn: Boolean = false): Result<Unit>
+    suspend fun playOnlineCard(roomCode: String, playerId: String, card: Card, isAutoBotTurn: Boolean = false): Result<Unit>
     suspend fun advanceOnlineTrick(roomCode: String): Result<Unit>
     suspend fun startNextOnlineRound(roomCode: String): Result<Unit>
     suspend fun sendTableEmote(roomCode: String, emote: TableEmote): Result<Unit>

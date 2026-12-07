@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -61,19 +63,9 @@ import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
-import com.r2vstudios.trump.ui.theme.CreamBorder
-import com.r2vstudios.trump.ui.theme.CreamSurface
-import com.r2vstudios.trump.ui.theme.DangerCoral
-import com.r2vstudios.trump.ui.theme.EspressoBtnText
-import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.GoldPrimary
-import com.r2vstudios.trump.ui.theme.RoyalNavy
-import com.r2vstudios.trump.ui.theme.RoyalObsidian
-import com.r2vstudios.trump.ui.theme.RoyalVelvet
-import com.r2vstudios.trump.ui.theme.SurfaceCard
-import com.r2vstudios.trump.ui.theme.TextPrimary
-import com.r2vstudios.trump.ui.theme.TextSecondary
+import com.r2vstudios.trump.ui.components.UserAvatarContent
+import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import kotlinx.coroutines.launch
 
@@ -98,17 +90,19 @@ fun AuthScreen(
         }
     }
 
+    val tc = TrumpTheme.colors
     var displayName by remember(user?.displayName) { mutableStateOf(user?.displayName ?: GuestNameGenerator.next()) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isRegisterMode by remember(user?.isGuest) { mutableStateOf(user?.isGuest == true) }
     var showEmailForm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(RoyalNavy, RoyalObsidian)))
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .verticalScroll(rememberScrollState())
@@ -121,12 +115,12 @@ fun AuthScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = TextPrimary
+                        tint = tc.textPrimary
                     )
                 }
                 Text(
                     text = "Account",
-                    color = EspressoPrimary,
+                    color = tc.textPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -141,14 +135,15 @@ fun AuthScreen(
                 RoyalSpadeCrest(size = 78.dp)
                 Text(
                     text = "TRUMP",
-                    color = EspressoPrimary,
+                    color = tc.textPrimary,
+                    fontFamily = TrumpDisplayFontFamily,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 4.sp
                 )
                 Text(
                     text = "Royal Spades • Online Multiplayer",
-                    color = TextSecondary,
+                    color = tc.textSecondary,
                     fontSize = 13.sp
                 )
             }
@@ -157,27 +152,94 @@ fun AuthScreen(
         statusMessage?.let { msg ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = SurfaceCard,
-                border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.6f)),
+                color = tc.surface,
+                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.6f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(msg, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                Text(msg, color = tc.textPrimary, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             }
         }
 
-        // Primary Sign-In Card
+        val isSignedInAccount = user != null && user?.isGuest == false && !isWelcomeMode
+
+        // Primary Account / Sign-In Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = RoyalVelvet,
-            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f)),
-            shadowElevation = 8.dp,
+            color = tc.surface,
+            border = BorderStroke(1.2.dp, tc.border),
+            shadowElevation = 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (SHOW_GOOGLE_SIGN_IN && viewModel.isFirebaseConfigured) {
+                if (isSignedInAccount) {
+                    val activeUser = user!!
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = tc.ctaTop,
+                            border = BorderStroke(1.5.dp, tc.gold),
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        ) {
+                            UserAvatarContent(
+                                photoUrl = activeUser.photoUrl,
+                                fallbackText = activeUser.displayName.trim().take(1).uppercase().ifEmpty { "P" },
+                                fallbackColor = tc.ctaText,
+                                fallbackFontSize = 20.sp
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = activeUser.displayName,
+                                color = tc.textPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = activeUser.email ?: "Play Games / Online Account",
+                                color = tc.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = tc.exactGreen.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = tc.exactGreen,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Synced",
+                                    color = tc.exactGreen,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
+                } else if (SHOW_GOOGLE_SIGN_IN && viewModel.isFirebaseConfigured) {
                     OutlinedButton(
                         onClick = {
                             scope.launch {
@@ -249,9 +311,9 @@ fun AuthScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        HorizontalDivider(color = CreamBorder.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
-                        Text("OR", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        HorizontalDivider(color = CreamBorder.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
+                        HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
+                        Text("OR", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
                     }
                 }
 
@@ -261,10 +323,12 @@ fun AuthScreen(
                     label = { Text("Display Name") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = GoldPrimary,
-                        focusedLabelColor = GoldPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedTextColor = TextPrimary
+                        focusedBorderColor = tc.gold,
+                        unfocusedBorderColor = tc.border,
+                        focusedLabelColor = tc.gold,
+                        unfocusedLabelColor = tc.textSecondary,
+                        unfocusedTextColor = tc.textPrimary,
+                        focusedTextColor = tc.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -278,18 +342,14 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (!isWelcomeMode && viewModel.isFirebaseConfigured) {
+                if (!isWelcomeMode && !isSignedInAccount && viewModel.isFirebaseConfigured) {
                     TextButton(
                         onClick = { showEmailForm = !showEmailForm },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(
-                            text = when {
-                                showEmailForm -> "Hide Email Form"
-                                user?.isGuest == true -> "Link Email to Save Progress"
-                                else -> "Sign in with Email"
-                            },
-                            color = GoldPrimary,
+                            text = if (showEmailForm) "Hide Email Form" else "Link Email to Save Progress",
+                            color = tc.gold,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -301,8 +361,8 @@ fun AuthScreen(
         if (showEmailForm && viewModel.isFirebaseConfigured) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SurfaceCard,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                color = tc.surface,
+                border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -315,7 +375,7 @@ fun AuthScreen(
                             isRegisterMode -> "Create Account"
                             else -> "Email Sign-In"
                         },
-                        color = TextPrimary,
+                        color = tc.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -325,10 +385,12 @@ fun AuthScreen(
                         label = { Text("Email") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = GoldPrimary,
-                            focusedLabelColor = GoldPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedTextColor = TextPrimary
+                            focusedBorderColor = tc.gold,
+                            unfocusedBorderColor = tc.border,
+                            focusedLabelColor = tc.gold,
+                            unfocusedLabelColor = tc.textSecondary,
+                            unfocusedTextColor = tc.textPrimary,
+                            focusedTextColor = tc.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -339,10 +401,12 @@ fun AuthScreen(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = GoldPrimary,
-                            focusedLabelColor = GoldPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedTextColor = TextPrimary
+                            focusedBorderColor = tc.gold,
+                            unfocusedBorderColor = tc.border,
+                            focusedLabelColor = tc.gold,
+                            unfocusedLabelColor = tc.textSecondary,
+                            unfocusedTextColor = tc.textPrimary,
+                            focusedTextColor = tc.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -356,7 +420,7 @@ fun AuthScreen(
                         },
                         enabled = !isBusy && email.isNotBlank() && password.length >= 6,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GoldPrimary,
+                            containerColor = tc.gold,
                             contentColor = Color(0xFF1A1200)
                         ),
                         modifier = Modifier.fillMaxWidth()
@@ -369,7 +433,7 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = if (isRegisterMode) "Already have an account? Sign In" else "New here? Create Account",
-                            color = TextSecondary,
+                            color = tc.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -380,27 +444,63 @@ fun AuthScreen(
         if (user != null && !isWelcomeMode) {
             if (user?.isGuest == false) {
                 OutlinedButton(
-                    onClick = { viewModel.signOut() },
+                    onClick = { showSignOutConfirm = true },
                     enabled = !isBusy,
-                    border = BorderStroke(1.dp, CreamBorder),
+                    border = BorderStroke(1.dp, tc.border),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Log Out", color = EspressoPrimary, fontWeight = FontWeight.Bold)
+                    Text("Log Out", color = tc.textPrimary, fontWeight = FontWeight.Bold)
                 }
             }
 
             OutlinedButton(
                 onClick = { showDeleteConfirm = true },
                 enabled = !isBusy,
-                border = BorderStroke(1.dp, DangerCoral.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.7f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = if (user?.isGuest == true) "Reset Guest Data" else "Delete Account & Data",
-                    color = DangerCoral,
+                    color = tc.dangerCoral,
                     fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    if (showSignOutConfirm) {
+        RoyalGameDialog(
+            title = "Log Out?",
+            subtitle = "End your current session",
+            onDismiss = { showSignOutConfirm = false }
+        ) {
+            Text(
+                text = "Are you sure you want to log out? You can sign back in anytime to restore your synced progress.",
+                color = tc.textSecondary,
+                fontSize = 14.sp
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TactileGameButton(
+                    text = "Cancel",
+                    tone = TactileButtonTone.SECONDARY,
+                    height = 44.dp,
+                    onClick = { showSignOutConfirm = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TactileGameButton(
+                    text = "Log Out",
+                    tone = TactileButtonTone.DANGER,
+                    height = 44.dp,
+                    onClick = {
+                        showSignOutConfirm = false
+                        viewModel.signOut()
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -414,7 +514,7 @@ fun AuthScreen(
         ) {
             Text(
                 text = "This permanently removes your profile, leaderboard entry, and saved stats from this app and Firebase.",
-                color = TextSecondary,
+                color = tc.textSecondary,
                 fontSize = 14.sp
             )
             Row(

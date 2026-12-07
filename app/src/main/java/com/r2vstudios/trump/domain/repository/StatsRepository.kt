@@ -3,6 +3,7 @@ package com.r2vstudios.trump.domain.repository
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import kotlinx.coroutines.flow.Flow
 
@@ -14,7 +15,7 @@ interface StatsRepository {
         displayName: String,
         finalState: MatchState,
         localPlayerId: String
-    )
+    ): MatchXpBreakdown
     suspend fun syncDisplayName(uid: String, displayName: String)
     suspend fun deleteUserData(uid: String)
     suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry>

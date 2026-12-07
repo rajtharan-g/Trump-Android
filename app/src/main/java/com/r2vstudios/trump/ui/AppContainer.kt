@@ -1,6 +1,9 @@
 package com.r2vstudios.trump.ui
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.r2vstudios.trump.data.firebase.FirebaseAuthRepository
 import com.r2vstudios.trump.data.firebase.FirebaseOnlineMatchRepository
 import com.r2vstudios.trump.data.firebase.FirebaseStatsRepository
@@ -19,7 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
-    private val localStorage = LocalStorage(appContext)
+    val localStorage = LocalStorage(appContext)
     private val localAuthRepository = LocalAuthRepository(localStorage)
     private val localStatsRepository = LocalStatsRepository(localStorage)
 
@@ -32,8 +35,43 @@ class AppContainer(context: Context) {
     private val _appPreferences = MutableStateFlow(localStorage.getAppPreferences())
     val appPreferences: StateFlow<AppPreferences> = _appPreferences.asStateFlow()
 
+    private val connectivityManager =
+        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private val _isNetworkOnline = MutableStateFlow(checkNetworkConnected())
+    val isNetworkOnline: StateFlow<Boolean> = _isNetworkOnline.asStateFlow()
+
     init {
         soundEffectsManager.setMuted(!_appPreferences.value.soundEnabled)
+        soundEffectsManager.setMusicEnabled(_appPreferences.value.musicEnabled)
+        registerNetworkMonitor()
+    }
+
+    private fun checkNetworkConnected(): Boolean {
+        val cm = connectivityManager ?: return true
+        val activeNetwork = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun registerNetworkMonitor() {
+        val cm = connectivityManager ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    _isNetworkOnline.value = checkNetworkConnected()
+                }
+
+                override fun onLost(network: Network) {
+                    _isNetworkOnline.value = checkNetworkConnected()
+                }
+
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    _isNetworkOnline.value =
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                }
+            })
+        }
     }
 
     fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
@@ -41,5 +79,6 @@ class AppContainer(context: Context) {
         _appPreferences.value = updated
         localStorage.saveAppPreferences(updated)
         soundEffectsManager.setMuted(!updated.soundEnabled)
+        soundEffectsManager.setMusicEnabled(updated.musicEnabled)
     }
 }

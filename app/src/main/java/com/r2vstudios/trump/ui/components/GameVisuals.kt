@@ -1,7 +1,19 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,19 +42,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,28 +69,38 @@ import androidx.compose.ui.window.DialogProperties
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.BronzeInlay
-import com.r2vstudios.trump.ui.theme.CreamBorder
 import com.r2vstudios.trump.ui.theme.CreamElevated
-import com.r2vstudios.trump.ui.theme.CreamSurface
 import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.EspressoSecondary
 import com.r2vstudios.trump.ui.theme.ExactGreen
+import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Custom-drawn royal Spade Shield + Crown emblem used across launch, loading, and home screens.
+ * Custom-drawn royal Spade Shield emblem used across launch, loading, and auth screens.
  */
 @Composable
 fun RoyalSpadeCrest(
     size: Dp = 76.dp,
     modifier: Modifier = Modifier
 ) {
+    val shimmerTransition = rememberInfiniteTransition(label = "crestShimmer")
+    val shimmerFraction by shimmerTransition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, delayMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerX"
+    )
+
     Surface(
         shape = RoundedCornerShape(size * 0.28f),
         color = EspressoBtnTop,
@@ -89,6 +116,21 @@ fun RoyalSpadeCrest(
             val w = this.size.width
             val h = this.size.height
 
+            // Diagonal gold gleam sweep
+            val gleamStart = Offset(w * (shimmerFraction - 0.35f), 0f)
+            val gleamEnd = Offset(w * shimmerFraction, h)
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        BrassGoldBright.copy(alpha = 0.16f),
+                        Color.Transparent
+                    ),
+                    start = gleamStart,
+                    end = gleamEnd
+                )
+            )
+
             // Subtle inner gold shield frame
             drawRoundRect(
                 color = BrassGold.copy(alpha = 0.25f),
@@ -97,32 +139,16 @@ fun RoyalSpadeCrest(
                 style = Stroke(width = 1.4.dp.toPx())
             )
 
-            // Crown above spade
-            val crownPath = Path().apply {
-                moveTo(w * 0.26f, h * 0.28f)
-                lineTo(w * 0.22f, h * 0.10f)
-                lineTo(w * 0.39f, h * 0.20f)
-                lineTo(w * 0.50f, h * 0.05f)
-                lineTo(w * 0.61f, h * 0.20f)
-                lineTo(w * 0.78f, h * 0.10f)
-                lineTo(w * 0.74f, h * 0.28f)
-                close()
-            }
-            drawPath(
-                path = crownPath,
-                brush = Brush.verticalGradient(listOf(BrassGoldBright, BrassGold))
-            )
-
-            // Vector Spade silhouette
+            // Vector Spade silhouette (centered cleanly)
             val spadePath = Path().apply {
-                moveTo(w * 0.50f, h * 0.31f)
-                cubicTo(w * 0.22f, h * 0.52f, w * 0.16f, h * 0.74f, w * 0.34f, h * 0.80f)
-                cubicTo(w * 0.42f, h * 0.82f, w * 0.47f, h * 0.77f, w * 0.48f, h * 0.74f)
-                lineTo(w * 0.42f, h * 0.94f)
-                lineTo(w * 0.58f, h * 0.94f)
-                lineTo(w * 0.52f, h * 0.74f)
-                cubicTo(w * 0.53f, h * 0.77f, w * 0.58f, h * 0.82f, w * 0.66f, h * 0.80f)
-                cubicTo(w * 0.84f, h * 0.74f, w * 0.78f, h * 0.52f, w * 0.50f, h * 0.31f)
+                moveTo(w * 0.50f, h * 0.14f)
+                cubicTo(w * 0.18f, h * 0.40f, w * 0.14f, h * 0.66f, w * 0.34f, h * 0.72f)
+                cubicTo(w * 0.42f, h * 0.74f, w * 0.47f, h * 0.68f, w * 0.48f, h * 0.65f)
+                lineTo(w * 0.41f, h * 0.87f)
+                lineTo(w * 0.59f, h * 0.87f)
+                lineTo(w * 0.52f, h * 0.65f)
+                cubicTo(w * 0.53f, h * 0.68f, w * 0.58f, h * 0.74f, w * 0.66f, h * 0.72f)
+                cubicTo(w * 0.86f, h * 0.66f, w * 0.82f, h * 0.40f, w * 0.50f, h * 0.14f)
                 close()
             }
             drawPath(
@@ -136,6 +162,119 @@ fun RoyalSpadeCrest(
             )
         }
     }
+}
+
+/**
+ * Animated Espresso & Brass-Gold AI Bot emblem matching the app's tabletop palette.
+ */
+@Composable
+fun RoyalBotAvatar(
+    size: Dp = 32.dp,
+    isThinking: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val botAnim = rememberInfiniteTransition(label = "royalBot")
+    val bobY by botAnim.animateFloat(
+        initialValue = if (isThinking) -2.2f else -1.2f,
+        targetValue = if (isThinking) 2.2f else 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isThinking) 550 else 1300, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "botBob"
+    )
+    val tilt by botAnim.animateFloat(
+        initialValue = if (isThinking) -5f else -2.5f,
+        targetValue = if (isThinking) 5f else 2.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isThinking) 750 else 1800, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "botTilt"
+    )
+    val eyePulse by botAnim.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isThinking) 420 else 1100, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "botEyeGlow"
+    )
+
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                translationY = bobY
+                rotationZ = tilt
+            }
+    ) {
+        drawRoyalBotHead(eyePulse = eyePulse, isThinking = isThinking)
+    }
+}
+
+internal fun DrawScope.drawRoyalBotHead(
+    eyePulse: Float = 0.95f,
+    isThinking: Boolean = false
+) {
+    val w = this.size.width
+    val h = this.size.height
+
+    // Brass antenna stem + glowing gold orb
+    drawLine(
+        color = BrassGold,
+        start = Offset(w * 0.5f, h * 0.25f),
+        end = Offset(w * 0.5f, h * 0.11f),
+        strokeWidth = (w * 0.06f).coerceAtLeast(0.8.dp.toPx())
+    )
+    drawCircle(
+        color = BrassGoldBright.copy(alpha = eyePulse),
+        radius = w * 0.09f,
+        center = Offset(w * 0.5f, h * 0.08f)
+    )
+
+    // Brushed Brass Gold Robot Head
+    val headCorner = CornerRadius(w * 0.18f, w * 0.18f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(BrassGoldBright, BrassGold)),
+        topLeft = Offset(w * 0.12f, h * 0.24f),
+        size = Size(w * 0.76f, h * 0.64f),
+        cornerRadius = headCorner
+    )
+    drawRoundRect(
+        color = EspressoBtnText.copy(alpha = 0.45f),
+        topLeft = Offset(w * 0.12f, h * 0.24f),
+        size = Size(w * 0.76f, h * 0.64f),
+        cornerRadius = headCorner,
+        style = Stroke(width = (w * 0.03f).coerceAtLeast(0.5.dp.toPx()))
+    )
+
+    // Espresso Visor Screen
+    drawRoundRect(
+        color = EspressoBtnBottom,
+        topLeft = Offset(w * 0.21f, h * 0.34f),
+        size = Size(w * 0.58f, h * 0.29f),
+        cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+    )
+
+    // Warm Gold-Ivory Eyes inside Visor (matching app palette)
+    val eyeRadius = w * 0.07f
+    val eyeColor = if (isThinking) {
+        BrassGoldBright.copy(alpha = eyePulse)
+    } else {
+        EspressoBtnText.copy(alpha = eyePulse)
+    }
+    drawCircle(eyeColor, eyeRadius, Offset(w * 0.37f, h * 0.485f))
+    drawCircle(eyeColor, eyeRadius, Offset(w * 0.63f, h * 0.485f))
+
+    // Classic Mouth Line
+    drawLine(
+        color = EspressoPrimary.copy(alpha = 0.78f),
+        start = Offset(w * 0.34f, h * 0.74f),
+        end = Offset(w * 0.66f, h * 0.74f),
+        strokeWidth = (w * 0.05f).coerceAtLeast(0.75.dp.toPx())
+    )
 }
 
 enum class TactileButtonTone {
@@ -163,30 +302,37 @@ fun TactileGameButton(
         animationSpec = tween(70),
         label = "buttonLip"
     )
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "buttonScale"
+    )
 
+    val tc = TrumpTheme.colors
     val topBrush = when (tone) {
-        TactileButtonTone.PRIMARY -> Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom))
-        TactileButtonTone.SECONDARY -> Brush.verticalGradient(listOf(CreamSurface, CreamElevated))
+        TactileButtonTone.PRIMARY -> Brush.verticalGradient(listOf(tc.ctaTop, tc.ctaBottom))
+        TactileButtonTone.SECONDARY -> Brush.verticalGradient(listOf(tc.surface, tc.surfaceElevated))
         TactileButtonTone.DANGER -> Brush.verticalGradient(listOf(DangerCoral, Color(0xFF9F2824)))
     }
     val lipColor = when (tone) {
-        TactileButtonTone.PRIMARY -> Color(0xFF170D06)
-        TactileButtonTone.SECONDARY -> BronzeInlay.copy(alpha = 0.7f)
+        TactileButtonTone.PRIMARY -> if (tc.isDark) Color(0xFF5D3D08) else Color(0xFF170D06)
+        TactileButtonTone.SECONDARY -> if (tc.isDark) Color(0xFF0B0805) else BronzeInlay.copy(alpha = 0.7f)
         TactileButtonTone.DANGER -> Color(0xFF6B1A17)
     }
     val borderColor = when (tone) {
-        TactileButtonTone.PRIMARY -> BrassGold
-        TactileButtonTone.SECONDARY -> CreamBorder
+        TactileButtonTone.PRIMARY -> if (tc.isDark) tc.goldBright else BrassGold
+        TactileButtonTone.SECONDARY -> tc.border
         TactileButtonTone.DANGER -> Color(0xFFE7736F)
     }
     val textColor = when (tone) {
-        TactileButtonTone.PRIMARY -> EspressoBtnText
-        TactileButtonTone.SECONDARY -> EspressoPrimary
+        TactileButtonTone.PRIMARY -> tc.ctaText
+        TactileButtonTone.SECONDARY -> tc.textPrimary
         TactileButtonTone.DANGER -> Color.White
     }
 
     Box(
         modifier = modifier
+            .scale(pressScale)
             .height(height)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(14.dp))
@@ -242,84 +388,105 @@ fun RoyalGameDialog(
             dismissOnClickOutside = dismissible
         )
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = CreamSurface,
-            border = BorderStroke(1.6.dp, BrassGold),
-            shadowElevation = 18.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Header Banner
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(end = if (dismissible) 36.dp else 0.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            color = EspressoBtnText,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        if (!subtitle.isNullOrBlank()) {
-                            Text(
-                                text = subtitle,
-                                color = BrassGoldBright,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+        var entered by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            entered = true
+        }
 
-                    if (dismissible) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.65f)),
+        AnimatedVisibility(
+            visible = entered,
+            enter = scaleIn(
+                initialScale = 0.88f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+            ) + fadeIn(tween(180))
+        ) {
+            val tc = TrumpTheme.colors
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = tc.surface,
+                border = BorderStroke(1.6.dp, tc.gold),
+                shadowElevation = 18.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Header Banner
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onDismiss)
+                                .align(Alignment.CenterStart)
+                                .padding(end = if (dismissible) 36.dp else 0.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Close",
-                                    tint = EspressoBtnText,
-                                    modifier = Modifier.size(16.dp)
+                            Text(
+                                text = title,
+                                color = EspressoBtnText,
+                                fontFamily = TrumpDisplayFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    color = BrassGoldBright,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
+
+                        if (dismissible) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onDismiss)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Close",
+                                        tint = EspressoBtnText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                    // Gold accent line under header
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright, BrassGold)))
+                    )
+
+                    // Dialog Body
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = content
+                    )
                 }
-
-                // Gold accent line under header
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright, BrassGold)))
-                )
-
-                // Dialog Body
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content
-                )
             }
         }
     }
+}
+
+enum class MatchResultTier {
+    WINNER,
+    TOP_HALF,
+    LOWER_HALF
 }
 
 private data class ConfettiPiece(
@@ -329,32 +496,74 @@ private data class ConfettiPiece(
     val wobbleFreq: Float,
     val sizeDp: Float,
     val color: Color,
-    val initialAngle: Float
+    val initialAngle: Float,
+    val isDiamond: Boolean = false
 )
 
 /**
- * Lightweight animated Canvas confetti burst for Match Complete celebration.
+ * Result-tier celebration / mood Canvas animation for Match Complete:
+ * - WINNER (#1): dense multi-tone royal gold & crimson confetti shower
+ * - TOP_HALF (#2): gentle champagne/silver diamond sparkles
+ * - LOWER_HALF (#3-#4): slow subtle muted streaks (restrained defeat ambiance)
  */
 @Composable
-fun GoldConfettiOverlay(modifier: Modifier = Modifier) {
-    val pieces = remember {
-        val rng = Random(777)
-        val palette = listOf(BrassGoldBright, BrassGold, ExactGreen, EspressoBtnText, Color(0xFFC62828))
-        List(44) {
-            ConfettiPiece(
-                xFraction = rng.nextFloat(),
-                startYOffset = rng.nextFloat() * 0.9f,
-                speed = 0.35f + rng.nextFloat() * 0.45f,
-                wobbleFreq = 2f + rng.nextFloat() * 3f,
-                sizeDp = 6f + rng.nextFloat() * 6f,
-                color = palette[it % palette.size],
-                initialAngle = rng.nextFloat() * 360f
-            )
+fun MatchResultAnimationOverlay(
+    tier: MatchResultTier,
+    modifier: Modifier = Modifier
+) {
+    val pieces = remember(tier) {
+        val rng = Random(777 + tier.ordinal)
+        when (tier) {
+            MatchResultTier.WINNER -> {
+                val palette = listOf(BrassGoldBright, BrassGold, ExactGreen, EspressoBtnText, Color(0xFFC62828))
+                List(64) {
+                    ConfettiPiece(
+                        xFraction = rng.nextFloat(),
+                        startYOffset = rng.nextFloat() * 0.9f,
+                        speed = 0.36f + rng.nextFloat() * 0.44f,
+                        wobbleFreq = 2.2f + rng.nextFloat() * 3.2f,
+                        sizeDp = 7f + rng.nextFloat() * 6f,
+                        color = palette[it % palette.size],
+                        initialAngle = rng.nextFloat() * 360f,
+                        isDiamond = it % 4 == 0
+                    )
+                }
+            }
+            MatchResultTier.TOP_HALF -> {
+                val palette = listOf(BrassGoldBright, Color(0xFFD6DDE6), BrassGold, ExactGreen)
+                List(28) {
+                    ConfettiPiece(
+                        xFraction = rng.nextFloat(),
+                        startYOffset = rng.nextFloat() * 0.9f,
+                        speed = 0.16f + rng.nextFloat() * 0.18f,
+                        wobbleFreq = 1.2f + rng.nextFloat() * 1.4f,
+                        sizeDp = 5f + rng.nextFloat() * 4.5f,
+                        color = palette[it % palette.size],
+                        initialAngle = 45f,
+                        isDiamond = true
+                    )
+                }
+            }
+            MatchResultTier.LOWER_HALF -> {
+                val palette = listOf(Color(0xFF7D8590), DangerCoral, Color(0xFF6B5D52))
+                List(18) {
+                    ConfettiPiece(
+                        xFraction = rng.nextFloat(),
+                        startYOffset = rng.nextFloat() * 0.9f,
+                        speed = 0.22f + rng.nextFloat() * 0.16f,
+                        wobbleFreq = 0.35f,
+                        sizeDp = 12f + rng.nextFloat() * 8f,
+                        color = palette[it % palette.size],
+                        initialAngle = 0f,
+                        isDiamond = false
+                    )
+                }
+            }
         }
     }
 
     var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(tier) {
         while (true) {
             delay(16L)
             tick += 16L
@@ -368,16 +577,50 @@ fun GoldConfettiOverlay(modifier: Modifier = Modifier) {
         pieces.forEach { p ->
             val progress = ((seconds * p.speed + p.startYOffset) % 1.25f) - 0.1f
             val y = progress * h
-            val x = (p.xFraction * w) + sin((seconds * p.wobbleFreq + p.xFraction * 10f).toDouble()).toFloat() * 18.dp.toPx()
+            val swayAmplitude = when (tier) {
+                MatchResultTier.WINNER -> 18.dp.toPx()
+                MatchResultTier.TOP_HALF -> 10.dp.toPx()
+                MatchResultTier.LOWER_HALF -> 3.dp.toPx()
+            }
+            val x = (p.xFraction * w) + sin((seconds * p.wobbleFreq + p.xFraction * 10f).toDouble()).toFloat() * swayAmplitude
             val pxSize = p.sizeDp.dp.toPx()
-            val angle = p.initialAngle + seconds * 120f
-            rotate(degrees = angle, pivot = Offset(x, y)) {
-                drawRect(
-                    color = p.color.copy(alpha = 0.85f),
-                    topLeft = Offset(x - pxSize / 2f, y - pxSize / 3f),
-                    size = Size(pxSize, pxSize * 0.55f)
-                )
+            when (tier) {
+                MatchResultTier.WINNER -> {
+                    val angle = p.initialAngle + seconds * 130f
+                    rotate(degrees = angle, pivot = Offset(x, y)) {
+                        drawRect(
+                            color = p.color.copy(alpha = 0.88f),
+                            topLeft = Offset(x - pxSize / 2f, y - pxSize * (if (p.isDiamond) 0.5f else 0.3f)),
+                            size = Size(pxSize, pxSize * (if (p.isDiamond) 1.0f else 0.52f))
+                        )
+                    }
+                }
+                MatchResultTier.TOP_HALF -> {
+                    val twinkle = (0.35f + 0.35f * kotlin.math.abs(sin((seconds * 2.4f + p.xFraction * 8f).toDouble())).toFloat())
+                    val angle = p.initialAngle + seconds * 35f
+                    rotate(degrees = angle, pivot = Offset(x, y)) {
+                        drawRect(
+                            color = p.color.copy(alpha = twinkle),
+                            topLeft = Offset(x - pxSize / 2f, y - pxSize / 2f),
+                            size = Size(pxSize, pxSize)
+                        )
+                    }
+                }
+                MatchResultTier.LOWER_HALF -> {
+                    val streakWidth = 2.dp.toPx()
+                    drawRoundRect(
+                        color = p.color.copy(alpha = 0.38f),
+                        topLeft = Offset(x - streakWidth / 2f, y - pxSize / 2f),
+                        size = Size(streakWidth, pxSize),
+                        cornerRadius = CornerRadius(streakWidth / 2f, streakWidth / 2f)
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+fun GoldConfettiOverlay(modifier: Modifier = Modifier) {
+    MatchResultAnimationOverlay(tier = MatchResultTier.WINNER, modifier = modifier)
 }

@@ -3,10 +3,15 @@ package com.r2vstudios.trump.ui.screens.game
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,6 +38,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,15 +47,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,18 +64,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,10 +93,12 @@ import com.r2vstudios.trump.domain.model.PlayedCard
 import com.r2vstudios.trump.domain.model.Player
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.TableEmote
+import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.ui.components.BidPickerOverlay
 import com.r2vstudios.trump.ui.components.BotBadgeIcon
 import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
-import com.r2vstudios.trump.ui.components.GoldConfettiOverlay
+import com.r2vstudios.trump.ui.components.MatchResultAnimationOverlay
+import com.r2vstudios.trump.ui.components.MatchResultTier
 import com.r2vstudios.trump.ui.components.OpponentCardStack
 import com.r2vstudios.trump.ui.components.PlayerSeatBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
@@ -97,22 +106,16 @@ import com.r2vstudios.trump.ui.components.RoundSummaryOverlay
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
-import com.r2vstudios.trump.ui.theme.BeigeBase
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BronzeInlay
-import com.r2vstudios.trump.ui.theme.CreamBorder
-import com.r2vstudios.trump.ui.theme.CreamElevated
-import com.r2vstudios.trump.ui.theme.CreamSurface
 import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.EspressoSecondary
-import com.r2vstudios.trump.ui.theme.ExactGreen
 import com.r2vstudios.trump.ui.theme.OakDark
 import com.r2vstudios.trump.ui.theme.OakLight
 import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.SuitRed
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -121,11 +124,15 @@ fun GameTableScreen(
     viewModel: GameViewModel,
     preferences: AppPreferences = AppPreferences(),
     localPhotoUrl: String? = null,
+    isNetworkOnline: Boolean = true,
     onExitToMenu: () -> Unit
 ) {
     val state by viewModel.matchState.collectAsState()
     val onlinePlayerId by viewModel.localOnlinePlayerId.collectAsState()
     val isOnlineHost by viewModel.isOnlineHost.collectAsState()
+    val awayPlayerIds by viewModel.awayPlayerIds.collectAsState()
+    val isRemovedForInactivity by viewModel.isRemovedForInactivity.collectAsState()
+    val infoBanner by viewModel.infoBanner.collectAsState()
     val errorBanner by viewModel.errorBanner.collectAsState()
     val isMuted by viewModel.isMuted.collectAsState()
     val bidSecondsRemaining by viewModel.bidSecondsRemaining.collectAsState()
@@ -133,6 +140,7 @@ fun GameTableScreen(
     val nextRoundSecondsRemaining by viewModel.nextRoundSecondsRemaining.collectAsState()
     val suggestedBid by viewModel.suggestedBid.collectAsState()
     val activeEmotes by viewModel.activeEmotes.collectAsState()
+    val lastMatchXpBreakdown by viewModel.lastMatchXpBreakdown.collectAsState()
     val haptics = LocalHapticFeedback.current
 
     var sortByRankOnly by remember { mutableStateOf(false) }
@@ -182,10 +190,25 @@ fun GameTableScreen(
     } else {
         currentState.currentTrick
     }
+    val activeTimerRemaining = when (currentState.phase) {
+        GamePhase.BIDDING -> bidSecondsRemaining
+        GamePhase.PLAYING -> playSecondsRemaining
+        else -> null
+    }
+    val activeTimerTotal = when (currentState.phase) {
+        GamePhase.BIDDING -> 15
+        GamePhase.PLAYING -> 10
+        else -> null
+    }
+
+    val tableTheme = TableThemeOption.fromKey(preferences.tableTheme)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-bleed flat Satin-Oak Wood Table (no oval poker rim)
-        SatinOakWoodBackdrop(modifier = Modifier.fillMaxSize())
+        // Full-bleed themed Table Backdrop
+        SatinOakWoodBackdrop(
+            tableTheme = tableTheme,
+            modifier = Modifier.fillMaxSize()
+        )
 
         Column(
             modifier = Modifier
@@ -197,6 +220,7 @@ fun GameTableScreen(
         ) {
             TopTableBar(
                 state = currentState,
+                tableTheme = tableTheme,
                 isMuted = isMuted,
                 onToggleMute = { viewModel.toggleSoundMute() },
                 onOpenScoreSheet = { showScoreSheet = true },
@@ -208,6 +232,45 @@ fun GameTableScreen(
                     }
                 }
             )
+
+            if (currentState.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = DangerCoral.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                ) {
+                    Text(
+                        text = "Offline — Temp Bot holds your seat while reconnecting…",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            infoBanner?.let { note ->
+                val tc = TrumpTheme.colors
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tc.surface.copy(alpha = 0.95f),
+                    border = BorderStroke(1.dp, tc.gold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .clickable { viewModel.dismissInfoBanner() }
+                ) {
+                    Text(
+                        text = note,
+                        color = tc.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
 
             errorBanner?.let { message ->
                 Surface(
@@ -242,13 +305,17 @@ fun GameTableScreen(
                         isActiveTurn = currentState.activePlayerId == topPlayer.id &&
                             currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                         isTrickLeader = currentState.roundStarterId == topPlayer.id,
-                        isBiddingPhase = currentState.phase == GamePhase.BIDDING
+                        isBiddingPhase = currentState.phase == GamePhase.BIDDING,
+                        cardsLeft = currentState.hands[topPlayer.id]?.size ?: 0,
+                        timerSecondsRemaining = activeTimerRemaining,
+                        timerTotalSeconds = activeTimerTotal,
+                        isAway = topPlayer.id in awayPlayerIds
                     )
                     EmoteBubble(
                         emote = activeEmotes[topPlayer.id],
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .offset(x = 76.dp)
+                            .offset(x = 92.dp)
                     )
                 }
             }
@@ -260,13 +327,12 @@ fun GameTableScreen(
                     .weight(1f)
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // West seat
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.weight(0.25f)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     EmoteBubble(emote = activeEmotes[leftPlayer.id])
                     PlayerSeatBadge(
@@ -277,13 +343,11 @@ fun GameTableScreen(
                         isActiveTurn = currentState.activePlayerId == leftPlayer.id &&
                             currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                         isTrickLeader = currentState.roundStarterId == leftPlayer.id,
-                        isBiddingPhase = currentState.phase == GamePhase.BIDDING
-                    )
-                    Text(
-                        text = "${currentState.hands[leftPlayer.id]?.size ?: 0} cards",
-                        color = EspressoSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
+                        isBiddingPhase = currentState.phase == GamePhase.BIDDING,
+                        cardsLeft = currentState.hands[leftPlayer.id]?.size ?: 0,
+                        timerSecondsRemaining = activeTimerRemaining,
+                        timerTotalSeconds = activeTimerTotal,
+                        isAway = leftPlayer.id in awayPlayerIds
                     )
                 }
 
@@ -295,14 +359,13 @@ fun GameTableScreen(
                     leftId = leftPlayer.id,
                     topId = topPlayer.id,
                     rightId = rightPlayer.id,
-                    modifier = Modifier.weight(0.50f)
+                    modifier = Modifier.weight(1f)
                 )
 
                 // East seat
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.weight(0.25f)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     EmoteBubble(emote = activeEmotes[rightPlayer.id])
                     PlayerSeatBadge(
@@ -313,13 +376,11 @@ fun GameTableScreen(
                         isActiveTurn = currentState.activePlayerId == rightPlayer.id &&
                             currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                         isTrickLeader = currentState.roundStarterId == rightPlayer.id,
-                        isBiddingPhase = currentState.phase == GamePhase.BIDDING
-                    )
-                    Text(
-                        text = "${currentState.hands[rightPlayer.id]?.size ?: 0} cards",
-                        color = EspressoSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
+                        isBiddingPhase = currentState.phase == GamePhase.BIDDING,
+                        cardsLeft = currentState.hands[rightPlayer.id]?.size ?: 0,
+                        timerSecondsRemaining = activeTimerRemaining,
+                        timerTotalSeconds = activeTimerTotal,
+                        isAway = rightPlayer.id in awayPlayerIds
                     )
                 }
             }
@@ -406,8 +467,13 @@ fun GameTableScreen(
                                 currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                             isTrickLeader = currentState.roundStarterId == bottomPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
+                            cardsLeft = bottomHand.size,
+                            timerSecondsRemaining = activeTimerRemaining,
+                            timerTotalSeconds = activeTimerTotal,
                             avatarOverride = preferences.avatarIcon,
-                            photoUrlOverride = localPhotoUrl
+                            photoUrlOverride = if (preferences.useCustomAvatar) null else localPhotoUrl,
+                            countryCodeOverride = preferences.countryCode,
+                            isAway = bottomPlayer.id in awayPlayerIds
                         )
                         EmoteBubble(emote = activeEmotes[bottomPlayer.id])
                     }
@@ -416,11 +482,12 @@ fun GameTableScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val tc = TrumpTheme.colors
                         if (!isPrivacyShieldActive) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (showEmotePicker) EspressoBtnTop else CreamSurface,
-                                border = BorderStroke(1.dp, if (showEmotePicker) BrassGold else CreamBorder),
+                                color = if (showEmotePicker) tc.ctaTop else tc.surface,
+                                border = BorderStroke(1.dp, if (showEmotePicker) tc.gold else tc.border),
                                 shadowElevation = 3.dp,
                                 modifier = Modifier
                                     .size(32.dp)
@@ -430,7 +497,7 @@ fun GameTableScreen(
                                     Icon(
                                         imageVector = Icons.Filled.EmojiEmotions,
                                         contentDescription = "Quick Emote",
-                                        tint = if (showEmotePicker) EspressoBtnText else BrassGold,
+                                        tint = if (showEmotePicker) tc.ctaText else tc.gold,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -440,8 +507,8 @@ fun GameTableScreen(
                         if (!isPrivacyShieldActive && bottomHand.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = CreamSurface,
-                                border = BorderStroke(1.dp, CreamBorder),
+                                color = tc.surface,
+                                border = BorderStroke(1.dp, tc.border),
                                 shadowElevation = 3.dp,
                                 modifier = Modifier.clickable { sortByRankOnly = !sortByRankOnly }
                             ) {
@@ -453,12 +520,12 @@ fun GameTableScreen(
                                     Icon(
                                         imageVector = Icons.Filled.SwapVert,
                                         contentDescription = "Sort cards",
-                                        tint = BrassGold,
+                                        tint = tc.gold,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = if (sortByRankOnly) "Sort: Rank" else "Sort: Suit",
-                                        color = EspressoPrimary,
+                                        color = tc.textPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -497,7 +564,11 @@ fun GameTableScreen(
         }
 
         // Live Score Sheet Modal
-        if (showScoreSheet) {
+        AnimatedVisibility(
+            visible = showScoreSheet,
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(220)),
+            exit = fadeOut(tween(150))
+        ) {
             LiveScoreSheetDialog(
                 state = currentState,
                 localPlayerId = bottomPlayer.id,
@@ -506,17 +577,37 @@ fun GameTableScreen(
         }
 
         // Round Summary / Match Over Overlay
-        if (currentState.phase == GamePhase.ROUND_SUMMARY || currentState.phase == GamePhase.MATCH_OVER) {
-            val latestSummary = currentState.roundHistory.lastOrNull()
+        val latestSummary = currentState.roundHistory.lastOrNull()
+        val showRoundOrMatchSummary =
+            (currentState.phase == GamePhase.ROUND_SUMMARY || currentState.phase == GamePhase.MATCH_OVER) &&
+                latestSummary != null
+        AnimatedVisibility(
+            visible = showRoundOrMatchSummary,
+            enter = fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(180))
+        ) {
             if (latestSummary != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(EspressoPrimary.copy(alpha = 0.55f)),
+                        .background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (currentState.phase == GamePhase.MATCH_OVER) {
-                        GoldConfettiOverlay(modifier = Modifier.fillMaxSize())
+                        val ranked = latestSummary.results.sortedByDescending { it.totalScoreAfter }
+                        val myRank = (ranked.indexOfFirst { it.playerId == bottomPlayer.id } + 1).coerceAtLeast(1)
+                        val resultTier = when {
+                            myRank == 1 -> MatchResultTier.WINNER
+                            myRank <= (ranked.size / 2).coerceAtLeast(1) -> MatchResultTier.TOP_HALF
+                            else -> MatchResultTier.LOWER_HALF
+                        }
+                        MatchResultAnimationOverlay(
+                            tier = resultTier,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                     val exactHitsInMatch = currentState.roundHistory.sumOf { round ->
                         round.results.count { it.playerId == bottomPlayer.id && it.isExactHit }
@@ -529,17 +620,25 @@ fun GameTableScreen(
                         localPlayerId = bottomPlayer.id,
                         botPlayerIds = currentState.players.filter { it.isBot }.map { it.id }.toSet(),
                         totalExactHitsInMatch = exactHitsInMatch,
+                        xpBreakdown = lastMatchXpBreakdown,
                         nextRoundSecondsRemaining = nextRoundSecondsRemaining,
                         canAdvanceOnline = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER || isOnlineHost,
                         onNextRound = { viewModel.startNextRound() },
                         onPlayAgain = { viewModel.playAgain() },
-                        onExitToMenu = onExitToMenu
+                        onExitToMenu = {
+                            if (currentState.phase == GamePhase.MATCH_OVER) {
+                                onExitToMenu()
+                            } else {
+                                showExitConfirmDialog = true
+                            }
+                        }
                     )
                 }
             }
         }
 
         if (showExitConfirmDialog) {
+            val tc = TrumpTheme.colors
             RoyalGameDialog(
                 title = "Leave Match?",
                 subtitle = "Round ${currentState.currentRound} of ${currentState.totalRounds}",
@@ -547,7 +646,7 @@ fun GameTableScreen(
             ) {
                 Text(
                     text = "Are you sure you want to leave the current table? Your match progress will end.",
-                    color = EspressoSecondary,
+                    color = tc.textSecondary,
                     fontSize = 14.sp
                 )
                 Row(
@@ -574,31 +673,72 @@ fun GameTableScreen(
                 }
             }
         }
+
+        if (isRemovedForInactivity) {
+            val tc = TrumpTheme.colors
+            RoyalGameDialog(
+                title = "Removed for Inactivity",
+                subtitle = "Extended Absence",
+                onDismiss = onExitToMenu,
+                dismissible = false
+            ) {
+                Text(
+                    text = "You missed 3 consecutive turns while away or disconnected, so a Bot permanently took over your seat to keep the match moving.",
+                    color = tc.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                TactileGameButton(
+                    text = "Return Home",
+                    tone = TactileButtonTone.PRIMARY,
+                    height = 46.dp,
+                    onClick = onExitToMenu,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun SatinOakWoodBackdrop(modifier: Modifier = Modifier) {
+private fun SatinOakWoodBackdrop(
+    tableTheme: TableThemeOption = TableThemeOption.SATIN_OAK,
+    modifier: Modifier = Modifier
+) {
+    val (gradColors, grainColor, watermarkColor) = when (tableTheme) {
+        TableThemeOption.SATIN_OAK -> Triple(
+            listOf(OakLight, OakMid, OakDark),
+            BronzeInlay,
+            BronzeInlay.copy(alpha = 0.08f)
+        )
+        TableThemeOption.ROYAL_EMERALD -> Triple(
+            listOf(Color(0xFF1A5E46), Color(0xFF114432), Color(0xFF0A2E21)),
+            BrassGold.copy(alpha = 0.65f),
+            BrassGold.copy(alpha = 0.10f)
+        )
+        TableThemeOption.ESPRESSO_LOUNGE -> Triple(
+            listOf(Color(0xFF422C1C), Color(0xFF2D1E13), Color(0xFF1E130B)),
+            BrassGold.copy(alpha = 0.55f),
+            BrassGold.copy(alpha = 0.09f)
+        )
+    }
+
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // Flat Satin-Oak Wood Base Gradient
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(OakLight, OakMid, OakDark)
-                )
-            )
+            // Full-bleed Table Base Gradient
+            drawRect(brush = Brush.verticalGradient(colors = gradColors))
 
-            // Subtle satin-oak wood grain streaks
+            // Subtle surface texture streaks
             val grainCount = 26
             val step = h / grainCount
             for (i in 0 until grainCount) {
                 val y = i * step + (i % 3) * 4f
                 val alpha = if (i % 2 == 0) 0.06f else 0.035f
                 drawLine(
-                    color = BronzeInlay.copy(alpha = alpha),
+                    color = grainColor.copy(alpha = alpha),
                     start = Offset(0f, y),
                     end = Offset(w, y + ((i % 5) - 2) * 5f),
                     strokeWidth = (1.5f + (i % 3)).dp.toPx()
@@ -609,30 +749,20 @@ private fun SatinOakWoodBackdrop(modifier: Modifier = Modifier) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = if (tableTheme == TableThemeOption.SATIN_OAK) 0.20f else 0.10f),
                         Color.Transparent,
-                        EspressoPrimary.copy(alpha = 0.14f)
+                        Color(0xFF0B0704).copy(alpha = if (tableTheme == TableThemeOption.SATIN_OAK) 0.14f else 0.28f)
                     ),
                     center = Offset(w / 2f, h * 0.44f),
                     radius = maxOf(w, h) * 0.72f
                 )
-            )
-
-            // Thin bronze inlaid border
-            val inset = 10.dp.toPx()
-            drawRoundRect(
-                color = BronzeInlay.copy(alpha = 0.48f),
-                topLeft = Offset(inset, inset),
-                size = Size(w - inset * 2, h - inset * 2),
-                cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
-                style = Stroke(width = 1.4.dp.toPx())
             )
         }
 
         // Subtle inlaid brass Spade watermark in table center
         Text(
             text = "♠",
-            color = BronzeInlay.copy(alpha = 0.08f),
+            color = watermarkColor,
             fontSize = 96.sp,
             fontWeight = FontWeight.Black
         )
@@ -642,109 +772,149 @@ private fun SatinOakWoodBackdrop(modifier: Modifier = Modifier) {
 @Composable
 private fun TopTableBar(
     state: MatchState,
+    tableTheme: TableThemeOption,
     isMuted: Boolean,
     onToggleMute: () -> Unit,
     onOpenScoreSheet: () -> Unit,
     onExit: () -> Unit
 ) {
-    Row(
+    val tc = TrumpTheme.colors
+    val subtleBackTint = if (tableTheme == TableThemeOption.SATIN_OAK) {
+        Color(0xFF2B1E14).copy(alpha = 0.55f)
+    } else {
+        Color(0xFFFFF8EC).copy(alpha = 0.65f)
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 2.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = CreamSurface,
-            border = BorderStroke(1.dp, CreamBorder),
-            shadowElevation = 2.dp
+        // Unobtrusive Back button (no heavy box) on top-left
+        IconButton(
+            onClick = onExit,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .size(36.dp)
         ) {
-            IconButton(onClick = onExit, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Exit match",
-                    tint = EspressoPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Exit match",
+                tint = subtleBackTint,
+                modifier = Modifier.size(20.dp)
+            )
         }
 
+        // True Screen-Centered HUD Status Pill with Clear Naming (Round / Hand / Trump / Lead)
         val totalBids = state.bids.values.sum()
         val hasBids = state.bids.isNotEmpty()
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = CreamSurface,
-            border = BorderStroke(1.dp, CreamBorder),
-            shadowElevation = 3.dp
+            shape = RoundedCornerShape(18.dp),
+            color = tc.surface,
+            border = BorderStroke(1.dp, tc.border),
+            shadowElevation = 3.dp,
+            modifier = Modifier.align(Alignment.TopCenter)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (state.totalRounds > 1) {
-                    Text(
-                        text = "R${state.currentRound}/${state.totalRounds}",
-                        color = EspressoPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text("•", color = EspressoSecondary, fontSize = 11.sp)
-                }
-                Text(
-                    text = "${state.trickNumber}/${state.cardsPerHand}",
-                    color = EspressoSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                if (hasBids) {
-                    Text("•", color = EspressoSecondary, fontSize = 11.sp)
-                    val bidTotalColor = when {
-                        totalBids == state.cardsPerHand -> ExactGreen
-                        totalBids > state.cardsPerHand -> DangerCoral
-                        else -> BrassGold
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.totalRounds > 1) {
+                        Text(
+                            text = "Round ${state.currentRound}/${state.totalRounds}",
+                            color = tc.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text("•", color = tc.textSecondary, fontSize = 11.sp)
                     }
                     Text(
-                        text = "Bids $totalBids/${state.cardsPerHand}",
-                        color = bidTotalColor,
+                        text = "Hand ${state.trickNumber}/${state.cardsPerHand}",
+                        color = tc.textSecondary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Text("•", color = EspressoSecondary, fontSize = 11.sp)
-                Text(
-                    text = state.ledSuit?.let { "Led ${it.symbol}" } ?: "♠ Trump",
-                    color = if (state.ledSuit?.isRed == true) SuitRed else BrassGold,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "♠ Trump",
+                        color = tc.gold,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    if (hasBids) {
+                        Text("•", color = tc.textSecondary, fontSize = 10.sp)
+                        val bidTotalColor = when {
+                            totalBids == state.cardsPerHand -> tc.exactGreen
+                            totalBids > state.cardsPerHand -> tc.dangerCoral
+                            else -> tc.gold
+                        }
+                        Text(
+                            text = "Bids $totalBids/${state.cardsPerHand}",
+                            color = bidTotalColor,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    val led = state.ledSuit
+                    if (led != null && (state.phase == GamePhase.PLAYING || state.phase == GamePhase.TRICK_COMPLETE)) {
+                        Text("•", color = tc.textSecondary, fontSize = 10.sp)
+                        Text(
+                            text = "Lead ${led.symbol}",
+                            color = if (led.isRed) SuitRed else tc.textPrimary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Matched Square Icon Buttons: Score & Sound Stacked Vertically on Right Edge
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalAlignment = Alignment.End
+        ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = CreamSurface,
-                border = BorderStroke(1.dp, CreamBorder),
-                shadowElevation = 2.dp
+                shape = RoundedCornerShape(10.dp),
+                color = tc.surface,
+                border = BorderStroke(1.dp, tc.border),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenScoreSheet)
             ) {
-                IconButton(onClick = onOpenScoreSheet, modifier = Modifier.size(38.dp)) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.TableChart,
-                        contentDescription = "Score sheet",
-                        tint = EspressoPrimary,
+                        imageVector = Icons.Filled.Leaderboard,
+                        contentDescription = "Score card",
+                        tint = tc.gold,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = CreamSurface,
-                border = BorderStroke(1.dp, CreamBorder),
-                shadowElevation = 2.dp
+                shape = RoundedCornerShape(10.dp),
+                color = tc.surface,
+                border = BorderStroke(1.dp, tc.border),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleMute)
             ) {
-                IconButton(onClick = onToggleMute, modifier = Modifier.size(38.dp)) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (isMuted) {
                             Icons.AutoMirrored.Filled.VolumeOff
@@ -752,7 +922,7 @@ private fun TopTableBar(
                             Icons.AutoMirrored.Filled.VolumeUp
                         },
                         contentDescription = if (isMuted) "Unmute sound" else "Mute sound",
-                        tint = if (isMuted) EspressoSecondary else BrassGold,
+                        tint = if (isMuted) tc.textSecondary else tc.gold,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -810,6 +980,21 @@ private fun CenterTrickArena(
         label = "sweepAlpha"
     )
 
+    val trickThrowSpring = spring<androidx.compose.ui.unit.IntOffset>(
+        dampingRatio = 0.68f,
+        stiffness = Spring.StiffnessMediumLow
+    )
+    val idleTransition = rememberInfiniteTransition(label = "centerArenaPulse")
+    val idlePulse by idleTransition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "idleScale"
+    )
+
     Box(
         modifier = modifier
             .height(215.dp)
@@ -821,17 +1006,18 @@ private fun CenterTrickArena(
             visible = cardByPlayer[topId] != null,
             enter = slideInVertically(
                 initialOffsetY = { (-it * 2.2f).toInt() },
-                animationSpec = tween(260, easing = FastOutSlowInEasing)
-            ) + scaleIn(initialScale = 0.78f, animationSpec = tween(220)) + fadeIn(tween(150)),
+                animationSpec = trickThrowSpring
+            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             cardByPlayer[topId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 72.dp,
-                    isWinnerGlow = winnerId == topId
+                    width = 46.dp,
+                    height = 68.dp,
+                    isWinnerGlow = winnerId == topId,
+                    modifier = Modifier.graphicsLayer { rotationZ = -3f }
                 )
             }
         }
@@ -840,17 +1026,18 @@ private fun CenterTrickArena(
             visible = cardByPlayer[leftId] != null,
             enter = slideInHorizontally(
                 initialOffsetX = { (-it * 2.4f).toInt() },
-                animationSpec = tween(260, easing = FastOutSlowInEasing)
-            ) + scaleIn(initialScale = 0.78f, animationSpec = tween(220)) + fadeIn(tween(150)),
+                animationSpec = trickThrowSpring
+            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             cardByPlayer[leftId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 72.dp,
-                    isWinnerGlow = winnerId == leftId
+                    width = 46.dp,
+                    height = 68.dp,
+                    isWinnerGlow = winnerId == leftId,
+                    modifier = Modifier.graphicsLayer { rotationZ = -4.5f }
                 )
             }
         }
@@ -859,17 +1046,18 @@ private fun CenterTrickArena(
             visible = cardByPlayer[rightId] != null,
             enter = slideInHorizontally(
                 initialOffsetX = { (it * 2.4f).toInt() },
-                animationSpec = tween(260, easing = FastOutSlowInEasing)
-            ) + scaleIn(initialScale = 0.78f, animationSpec = tween(220)) + fadeIn(tween(150)),
+                animationSpec = trickThrowSpring
+            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             cardByPlayer[rightId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 72.dp,
-                    isWinnerGlow = winnerId == rightId
+                    width = 46.dp,
+                    height = 68.dp,
+                    isWinnerGlow = winnerId == rightId,
+                    modifier = Modifier.graphicsLayer { rotationZ = 4.5f }
                 )
             }
         }
@@ -878,28 +1066,32 @@ private fun CenterTrickArena(
             visible = cardByPlayer[bottomId] != null,
             enter = slideInVertically(
                 initialOffsetY = { (it * 2.2f).toInt() },
-                animationSpec = tween(260, easing = FastOutSlowInEasing)
-            ) + scaleIn(initialScale = 0.78f, animationSpec = tween(220)) + fadeIn(tween(150)),
+                animationSpec = trickThrowSpring
+            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             cardByPlayer[bottomId]?.let { card ->
                 PlayingCardView(
                     card = card,
-                    width = 50.dp,
-                    height = 72.dp,
-                    isWinnerGlow = winnerId == bottomId
+                    width = 46.dp,
+                    height = 68.dp,
+                    isWinnerGlow = winnerId == bottomId,
+                    modifier = Modifier.graphicsLayer { rotationZ = 2.5f }
                 )
             }
         }
 
         if (displayedTrick.isEmpty()) {
+            val tc = TrumpTheme.colors
             val starterName = state.playerById(state.activePlayerId)?.name ?: ""
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = CreamSurface.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, CreamBorder.copy(alpha = 0.7f)),
-                modifier = Modifier.align(Alignment.Center)
+                color = tc.surface.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .scale(idlePulse)
             ) {
                 Text(
                     text = if (state.phase == GamePhase.BIDDING) {
@@ -908,7 +1100,7 @@ private fun CenterTrickArena(
                     } else {
                         "Waiting for\n$starterName"
                     },
-                    color = EspressoPrimary,
+                    color = tc.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
@@ -927,79 +1119,106 @@ private fun TurnPromptBanner(
     bidSecondsRemaining: Int?,
     playSecondsRemaining: Int?
 ) {
-    val activePlaySec = playSecondsRemaining?.let { " • ${it}s" } ?: ""
-    val isUrgent = (playSecondsRemaining != null && playSecondsRemaining <= 3) ||
-        (bidSecondsRemaining != null && bidSecondsRemaining <= 5)
+    val tc = TrumpTheme.colors
+    val activeSec = when {
+        state.phase == GamePhase.PLAYING -> playSecondsRemaining
+        state.phase == GamePhase.BIDDING && !isBottomPlayersTurn -> bidSecondsRemaining
+        else -> null
+    }
+    val isUrgent = isBottomPlayersTurn &&
+        ((playSecondsRemaining != null && playSecondsRemaining <= 3) ||
+            (bidSecondsRemaining != null && bidSecondsRemaining <= 5))
 
-    val message = when (state.phase) {
+    val baseMessage = when (state.phase) {
         GamePhase.TRICK_COMPLETE -> {
             val winnerName = state.lastTrickWinnerId?.let { state.playerById(it)?.name } ?: "Winner"
             "★ $winnerName wins the hand! ★"
         }
         GamePhase.BIDDING -> {
             if (isBottomPlayersTurn) {
-                "Slide to choose your bid"
+                "Choose your bid"
             } else {
                 val activeName = state.playerById(state.activePlayerId)?.name ?: "Player"
-                val secSuffix = bidSecondsRemaining?.let { " (${it}s)" } ?: ""
-                "$activeName is calling…$secSuffix"
+                "$activeName is calling…"
             }
         }
         GamePhase.PLAYING -> {
             if (isBottomPlayersTurn) {
                 val led = state.ledSuit
                 if (led == null) {
-                    "Your lead — tap a card$activePlaySec"
+                    "Your lead — tap a card"
                 } else {
                     val hasLedSuit = state.hands[bottomPlayer.id].orEmpty().any { it.suit == led }
                     if (hasLedSuit) {
-                        "Follow ${led.symbol} ${led.displayName}$activePlaySec"
+                        "Follow ${led.symbol} ${led.displayName}"
                     } else if (led != Suit.SPADES) {
-                        "No ${led.symbol} — play ♠ Trump or discard$activePlaySec"
+                        "No ${led.symbol} — play ♠ Trump or discard"
                     } else {
-                        "No ♠ — discard any card$activePlaySec"
+                        "No ♠ — discard any card"
                     }
                 }
             } else {
                 val activeName = state.playerById(state.activePlayerId)?.name ?: "Player"
-                val secSuffix = playSecondsRemaining?.let { " (${it}s)" } ?: ""
-                "$activeName's turn…$secSuffix"
+                "$activeName's turn…"
             }
         }
         else -> ""
     }
 
     AnimatedContent(
-        targetState = message,
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+        targetState = baseMessage,
+        transitionSpec = {
+            (fadeIn(tween(180)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180))) togetherWith fadeOut(tween(130))
+        },
         label = "turnPrompt"
     ) { text ->
         if (text.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = when {
-                    isUrgent && isBottomPlayersTurn -> DangerCoral.copy(alpha = 0.14f)
-                    isBottomPlayersTurn || state.phase == GamePhase.TRICK_COMPLETE -> CreamSurface
-                    else -> CreamElevated.copy(alpha = 0.88f)
+                color = if (isBottomPlayersTurn || state.phase == GamePhase.TRICK_COMPLETE) {
+                    tc.surface
+                } else {
+                    tc.surfaceElevated.copy(alpha = 0.92f)
                 },
                 border = BorderStroke(
-                    1.dp,
-                    when {
-                        isUrgent && isBottomPlayersTurn -> DangerCoral
-                        isBottomPlayersTurn || state.phase == GamePhase.TRICK_COMPLETE -> BrassGold
-                        else -> CreamBorder
+                    width = 1.dp,
+                    color = when {
+                        isUrgent -> tc.dangerCoral.copy(alpha = 0.75f)
+                        isBottomPlayersTurn || state.phase == GamePhase.TRICK_COMPLETE -> tc.gold
+                        else -> tc.border
                     }
                 ),
                 shadowElevation = 2.dp
             ) {
-                Text(
-                    text = text,
-                    color = if (isUrgent && isBottomPlayersTurn) DangerCoral else EspressoPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = text,
+                        color = tc.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    if (activeSec != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isUrgent) tc.dangerCoral else tc.surfaceElevated,
+                            border = if (isUrgent) null else BorderStroke(1.dp, tc.border.copy(alpha = 0.6f))
+                        ) {
+                            Text(
+                                text = "${activeSec}s",
+                                color = if (isUrgent) Color.White else tc.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1028,25 +1247,48 @@ private fun FannedPlayerHand(
     }
     val centerIndex = (cards.size - 1) / 2f
 
-    AnimatedVisibility(
-        visible = dealtVisible,
-        enter = slideInVertically(
-            initialOffsetY = { it / 2 },
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-        ) + fadeIn(tween(260))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(overlap, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 4.dp)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(overlap, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp)
-        ) {
-            cards.forEachIndexed { index, card ->
+        cards.forEachIndexed { index, card ->
+            key(card) {
+                var cardEntered by remember(dealKey, card) { mutableStateOf(false) }
+                LaunchedEffect(dealKey, dealtVisible) {
+                    if (dealtVisible && !cardEntered) {
+                        delay(index * 24L)
+                        cardEntered = true
+                    }
+                }
+
                 val isLegal = !canPlayNow || card in legalPlays
                 val distFromCenter = index - centerIndex
-                val rotationAngle = (distFromCenter * 1.35f).coerceIn(-8f, 8f)
-                val archOffsetY = (abs(distFromCenter) * abs(distFromCenter) * 0.45f)
+                val targetRotation = (distFromCenter * 1.35f).coerceIn(-8f, 8f)
+                val targetArchY = (abs(distFromCenter) * abs(distFromCenter) * 0.45f)
+
+                val smoothRotation by animateFloatAsState(
+                    targetValue = targetRotation,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                    label = "fanRotation"
+                )
+                val smoothArchY by animateFloatAsState(
+                    targetValue = if (cardEntered) targetArchY else targetArchY + 68f,
+                    animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
+                    label = "fanArchY"
+                )
+                val cardEnterAlpha by animateFloatAsState(
+                    targetValue = if (cardEntered) 1f else 0f,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "fanAlpha"
+                )
+                val cardEnterScale by animateFloatAsState(
+                    targetValue = if (cardEntered) 1f else 0.78f,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
+                    label = "fanScale"
+                )
 
                 PlayingCardView(
                     card = card,
@@ -1060,8 +1302,11 @@ private fun FannedPlayerHand(
                         null
                     },
                     modifier = Modifier.graphicsLayer {
-                        rotationZ = rotationAngle
-                        translationY = archOffsetY
+                        rotationZ = smoothRotation
+                        translationY = smoothArchY
+                        alpha = cardEnterAlpha
+                        scaleX = cardEnterScale
+                        scaleY = cardEnterScale
                     }
                 )
             }
@@ -1075,10 +1320,11 @@ private fun LiveScoreSheetDialog(
     localPlayerId: String,
     onDismiss: () -> Unit
 ) {
+    val tc = TrumpTheme.colors
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(EspressoPrimary.copy(alpha = 0.55f))
+            .background(Color.Black.copy(alpha = 0.55f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center
     ) {
@@ -1088,8 +1334,8 @@ private fun LiveScoreSheetDialog(
                 .padding(20.dp)
                 .clickable(enabled = false) {},
             shape = RoundedCornerShape(22.dp),
-            color = CreamSurface,
-            border = BorderStroke(1.5.dp, CreamBorder),
+            color = tc.surface,
+            border = BorderStroke(1.5.dp, tc.border),
             shadowElevation = 16.dp
         ) {
             Column(
@@ -1098,17 +1344,17 @@ private fun LiveScoreSheetDialog(
             ) {
                 Text(
                     text = "Score Sheet (${state.totalRounds} Rounds)",
-                    color = EspressoPrimary,
+                    color = tc.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                HorizontalDivider(color = CreamBorder.copy(alpha = 0.4f))
+                HorizontalDivider(color = tc.border.copy(alpha = 0.4f))
 
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("Player", color = EspressoSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
-                    Text("Bid", color = EspressoSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                    Text("Won", color = EspressoSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                    Text("Total", color = EspressoSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                    Text("Player", color = tc.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
+                    Text("Bid", color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                    Text("Won", color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                    Text("Total", color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                 }
 
                 state.players.sortedByDescending { state.scores[it.id] ?: 0 }.forEachIndexed { index, player ->
@@ -1118,8 +1364,8 @@ private fun LiveScoreSheetDialog(
                     val total = state.scores[player.id] ?: 0
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isMe) com.r2vstudios.trump.ui.theme.BrassGoldSoft else Color.Transparent,
-                        border = if (isMe) BorderStroke(1.dp, BrassGold) else null,
+                        color = if (isMe) tc.goldSoft else Color.Transparent,
+                        border = if (isMe) BorderStroke(1.dp, tc.gold) else null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1135,7 +1381,7 @@ private fun LiveScoreSheetDialog(
                             ) {
                                 Text(
                                     text = "${index + 1}. ${player.name}" + if (isMe) " (You)" else "",
-                                    color = EspressoPrimary,
+                                    color = tc.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -1144,16 +1390,16 @@ private fun LiveScoreSheetDialog(
                                     BotBadgeIcon(badgeSize = 13.dp)
                                 }
                             }
-                            Text(bid, color = EspressoSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                            Text("$won", color = EspressoPrimary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                            Text("$total pts", color = BrassGold, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                            Text(bid, color = tc.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                            Text("$won", color = tc.textPrimary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                            Text("$total pts", color = tc.gold, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                         }
                     }
                 }
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = EspressoBtnTop, contentColor = EspressoBtnText),
+                    colors = ButtonDefaults.buttonColors(containerColor = tc.ctaTop, contentColor = tc.ctaText),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Back to Table", fontWeight = FontWeight.Bold)
@@ -1168,10 +1414,11 @@ private fun PassDeviceOverlay(
     playerName: String,
     onReveal: () -> Unit
 ) {
+    val tc = TrumpTheme.colors
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BeigeBase),
+            .background(tc.bgBase),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -1179,8 +1426,8 @@ private fun PassDeviceOverlay(
                 .fillMaxWidth()
                 .padding(24.dp),
             shape = RoundedCornerShape(24.dp),
-            color = CreamSurface,
-            border = BorderStroke(1.5.dp, CreamBorder)
+            color = tc.surface,
+            border = BorderStroke(1.5.dp, tc.border)
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -1190,12 +1437,12 @@ private fun PassDeviceOverlay(
                 Icon(
                     imageVector = Icons.Filled.Lock,
                     contentDescription = null,
-                    tint = BrassGold,
+                    tint = tc.gold,
                     modifier = Modifier.size(40.dp)
                 )
                 Text(
                     text = "Pass Device to $playerName",
-                    color = EspressoPrimary,
+                    color = tc.textPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
@@ -1203,8 +1450,8 @@ private fun PassDeviceOverlay(
                 Button(
                     onClick = onReveal,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EspressoBtnTop,
-                        contentColor = EspressoBtnText
+                        containerColor = tc.ctaTop,
+                        contentColor = tc.ctaText
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1282,10 +1529,11 @@ private fun EmoteBubble(
 private fun QuickEmoteStrip(
     onEmoteSelected: (String, String) -> Unit
 ) {
+    val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = CreamSurface,
-        border = BorderStroke(1.2.dp, BrassGold),
+        color = tc.surface,
+        border = BorderStroke(1.2.dp, tc.gold),
         shadowElevation = 8.dp
     ) {
         Row(
@@ -1296,8 +1544,8 @@ private fun QuickEmoteStrip(
             TABLE_EMOTES.forEach { (emoji, label) ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = CreamElevated,
-                    border = BorderStroke(1.dp, CreamBorder.copy(alpha = 0.5f)),
+                    color = tc.surfaceElevated,
+                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.5f)),
                     modifier = Modifier.clickable { onEmoteSelected(emoji, label) }
                 ) {
                     Column(
@@ -1307,7 +1555,7 @@ private fun QuickEmoteStrip(
                         Text(text = emoji, fontSize = 15.sp)
                         Text(
                             text = label,
-                            color = EspressoSecondary,
+                            color = tc.textSecondary,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )

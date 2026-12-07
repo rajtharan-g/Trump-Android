@@ -25,13 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.r2vstudios.trump.data.firebase.AppUpdateStatus
-import com.r2vstudios.trump.ui.theme.BrassGold
-import com.r2vstudios.trump.ui.theme.CreamBorder
-import com.r2vstudios.trump.ui.theme.CreamSurface
-import com.r2vstudios.trump.ui.theme.EspressoBtnText
-import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.EspressoSecondary
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
 fun AppUpdateDialog(
@@ -74,10 +68,11 @@ fun AppUpdateDialog(
             dismissOnClickOutside = !isForce
         )
     ) {
+        val tc = TrumpTheme.colors
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = CreamSurface,
-            border = BorderStroke(1.5.dp, if (isForce) BrassGold else CreamBorder),
+            color = tc.surface,
+            border = BorderStroke(1.5.dp, if (isForce) tc.gold else tc.border),
             shadowElevation = 14.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -87,21 +82,21 @@ fun AppUpdateDialog(
             ) {
                 Text(
                     text = if (isForce) "Required Update" else title,
-                    color = EspressoPrimary,
+                    color = tc.textPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 if (versionTag.isNotBlank()) {
                     Text(
                         text = "Version $versionTag",
-                        color = BrassGold,
+                        color = tc.gold,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
                     text = message,
-                    color = EspressoSecondary,
+                    color = tc.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -112,14 +107,14 @@ fun AppUpdateDialog(
                 ) {
                     if (status is AppUpdateStatus.OptionalUpdate) {
                         TextButton(onClick = { onDismissOptional(status.latestVersionCode) }) {
-                            Text("Later", color = EspressoSecondary, fontWeight = FontWeight.SemiBold)
+                            Text("Later", color = tc.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Button(
                         onClick = { openStoreUrl(context, storeUrl) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EspressoBtnTop,
-                            contentColor = EspressoBtnText
+                            containerColor = tc.ctaTop,
+                            contentColor = tc.ctaText
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {

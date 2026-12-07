@@ -44,6 +44,24 @@ val CardBackTrim = Color(0xFFC6933A)
 val ExactGreen = Color(0xFF1E8E5A)
 val DangerCoral = Color(0xFFC63D38)
 
+// Dark Royal Lounge Palette
+val DarkBgTop = Color(0xFF1A130D)
+val DarkBgBase = Color(0xFF120D09)
+val DarkBgWarm = Color(0xFF231A12)
+val DarkSurface = Color(0xFF211811)
+val DarkSurfaceElevated = Color(0xFF2C2017)
+val DarkBorder = Color(0xFF7D5F38)
+val DarkTextPrimary = Color(0xFFF6EDE0)
+val DarkTextSecondary = Color(0xFFC4AF95)
+val DarkBrassGold = Color(0xFFE2A73E)
+val DarkBrassGoldBright = Color(0xFFF9C85C)
+val DarkBrassGoldSoft = Color(0x33E2A73E)
+val DarkExactGreen = Color(0xFF39C483)
+val DarkDangerCoral = Color(0xFFE8605A)
+val DarkCtaTop = Color(0xFFD19428)
+val DarkCtaBottom = Color(0xFFA67015)
+val DarkCtaText = Color(0xFF1B120A)
+
 // Aliases kept for seamless screen compatibility
 val SurfaceDark = BeigeBase
 val SurfaceCard = CreamSurface

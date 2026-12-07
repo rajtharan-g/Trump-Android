@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.core.graphics.drawable.toBitmap
 import com.google.android.gms.common.images.ImageManager
+import com.r2vstudios.trump.domain.model.ProfileCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -102,13 +103,17 @@ fun UserAvatarContent(
             modifier = modifier.fillMaxSize()
         )
     } else {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = fallbackText,
-                color = fallbackColor,
-                fontSize = fallbackFontSize,
-                fontWeight = FontWeight.ExtraBold
-            )
+        if (fallbackText in ProfileCatalog.ANIMOJI_AVATARS) {
+            AnimojiAvatar(icon = fallbackText, modifier = modifier.fillMaxSize())
+        } else {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = fallbackText,
+                    color = fallbackColor,
+                    fontSize = fallbackFontSize,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
         }
     }
 }

@@ -32,7 +32,12 @@ data class Player(
     val seatIndex: Int,
     val isBot: Boolean = false,
     val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
-    val isLocalHuman: Boolean = !isBot
+    val isLocalHuman: Boolean = !isBot,
+    val avatarIcon: String = "♠",
+    val countryCode: String = "",
+    val isAutoBot: Boolean = false,
+    val consecutiveAutoTurns: Int = 0,
+    val isKickedForInactivity: Boolean = false
 )
 
 @Serializable

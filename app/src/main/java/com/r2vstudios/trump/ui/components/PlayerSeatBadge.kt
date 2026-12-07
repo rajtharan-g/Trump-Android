@@ -1,13 +1,8 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -17,23 +12,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -42,16 +43,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.domain.model.Player
+import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.BrassGold
-import com.r2vstudios.trump.ui.theme.BrassGoldBright
-import com.r2vstudios.trump.ui.theme.CreamBorder
-import com.r2vstudios.trump.ui.theme.CreamElevated
-import com.r2vstudios.trump.ui.theme.CreamSurface
-import com.r2vstudios.trump.ui.theme.DangerCoral
+import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.EspressoSecondary
-import com.r2vstudios.trump.ui.theme.ExactGreen
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
 fun PlayerSeatBadge(
@@ -62,32 +58,46 @@ fun PlayerSeatBadge(
     isActiveTurn: Boolean,
     isTrickLeader: Boolean,
     isBiddingPhase: Boolean = false,
+    cardsLeft: Int? = null,
+    timerSecondsRemaining: Int? = null,
+    timerTotalSeconds: Int? = null,
     avatarOverride: String? = null,
     photoUrlOverride: String? = null,
+    countryCodeOverride: String? = null,
+    isAway: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (isActiveTurn) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "seatPulse"
-    )
+    val tc = TrumpTheme.colors
+    val timerProgressAnim = remember { Animatable(1f) }
+    LaunchedEffect(isActiveTurn, timerSecondsRemaining, timerTotalSeconds) {
+        if (!isActiveTurn || timerSecondsRemaining == null || timerTotalSeconds == null || timerTotalSeconds <= 0) {
+            timerProgressAnim.snapTo(1f)
+            return@LaunchedEffect
+        }
+        val target = (timerSecondsRemaining.toFloat() / timerTotalSeconds.toFloat()).coerceIn(0f, 1f)
+        if (timerSecondsRemaining >= timerTotalSeconds) {
+            timerProgressAnim.snapTo(1f)
+        } else {
+            timerProgressAnim.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = 950, easing = LinearEasing)
+            )
+        }
+    }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "turnRing")
-    val ringRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringAngle"
+    val isTimerUrgent = isActiveTurn && timerSecondsRemaining != null && timerSecondsRemaining <= 4
+    val pipeColor by animateColorAsState(
+        targetValue = if (isTimerUrgent) tc.dangerCoral else tc.gold,
+        animationSpec = tween(durationMillis = 250),
+        label = "timerPipeColor"
     )
+    val pipeTrackColor = tc.gold.copy(alpha = 0.22f)
 
     val bidColor = when {
-        bid == null -> EspressoSecondary
-        tricksWon == bid -> ExactGreen
-        tricksWon > bid -> DangerCoral
-        else -> BrassGold
+        bid == null -> tc.textSecondary
+        tricksWon == bid -> tc.exactGreen
+        tricksWon > bid -> tc.dangerCoral
+        else -> tc.gold
     }
 
     val avatarColors = listOf(
@@ -97,124 +107,217 @@ fun PlayerSeatBadge(
         Color(0xFF1E6A52)
     )
     val avatarColor = avatarColors[player.seatIndex.coerceIn(0, avatarColors.lastIndex)]
+    val avatarShape = RoundedCornerShape(9.dp)
 
-    Column(
-        modifier = modifier.scale(scale),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy((-6).dp)
-    ) {
-        // Circular Avatar with animated brass-gold turn ring
-        Box(
-            modifier = Modifier.size(44.dp),
-            contentAlignment = Alignment.Center
+    val resolvedCountry = if (!player.isBot && !player.isAutoBot && !isAway) {
+        ProfileCatalog.countryForCode(countryCodeOverride ?: player.countryCode)
+    } else {
+        null
+    }
+    val headerSymbol = when {
+        player.isBot || player.isAutoBot || isAway -> "🌍"
+        resolvedCountry != null -> resolvedCountry.flag
+        else -> "🌍"
+    }
+    val nameParts = player.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val firstName = when {
+        nameParts.isEmpty() -> player.name
+        nameParts.size >= 2 && nameParts[1].all { it.isDigit() } -> "${nameParts[0]} ${nameParts[1]}"
+        else -> nameParts[0]
+    }
+    val headerTitle = when {
+        player.isAutoBot -> "$firstName (${player.consecutiveAutoTurns}/3)"
+        isAway && !player.isBot -> "$firstName (Away)"
+        else -> firstName
+    }
+
+    // Unified Gold-Trimmed Player Pod with Whole-Box Clockwise Timer Perimeter
+    Box(modifier = modifier.width(108.dp)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (isActiveTurn) tc.seatBadgeBg else tc.surfaceElevated.copy(alpha = 0.96f),
+            border = BorderStroke(
+                width = if (isActiveTurn) 1.dp else 1.2.dp,
+                color = if (isActiveTurn) tc.gold.copy(alpha = 0.25f) else tc.border
+            ),
+            shadowElevation = if (isActiveTurn) 8.dp else 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(1.5.dp)
         ) {
-            if (isActiveTurn) {
-                Canvas(modifier = Modifier.size(44.dp)) {
-                    drawArc(
-                        color = BrassGold,
-                        startAngle = ringRotation,
-                        sweepAngle = 250f,
-                        useCenter = false,
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(avatarColor, avatarColor.copy(alpha = 0.8f))
-                        )
-                    )
-                    .border(1.2.dp, CreamBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (player.isBot) {
-                    Icon(
-                        imageVector = Icons.Filled.SmartToy,
-                        contentDescription = null,
-                        tint = Color(0xFFFFF8EC),
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    UserAvatarContent(
-                        photoUrl = photoUrlOverride,
-                        fallbackText = avatarOverride ?: player.name.trim().take(1).uppercase().ifEmpty { "P" },
-                        fallbackColor = Color(0xFFFFF8EC),
-                        fallbackFontSize = 15.sp
-                    )
-                }
-            }
-            if (isTrickLeader) {
-                Surface(
-                    shape = CircleShape,
-                    color = BrassGoldBright,
-                    border = BorderStroke(1.dp, EspressoBtnTop),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Top Identity Bar: Flag (or Globe for Bots) + Player Name
+                Row(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(16.dp)
+                        .fillMaxWidth()
+                        .background(if (isActiveTurn) EspressoBtnTop else EspressoBtnTop.copy(alpha = 0.88f))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("★", color = EspressoPrimary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        text = headerSymbol,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        text = headerTitle,
+                        color = EspressoBtnText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Body Row: Avatar beside Bid / Points Box
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(avatarShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(avatarColor, avatarColor.copy(alpha = 0.82f))
+                                )
+                            )
+                            .border(1.dp, tc.border, avatarShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (player.isBot || player.isAutoBot) {
+                            RoyalBotAvatar(
+                                size = 28.dp,
+                                isThinking = isActiveTurn
+                            )
+                        } else {
+                            val chosenAvatar = avatarOverride ?: player.avatarIcon.takeIf { it.isNotBlank() }
+                            UserAvatarContent(
+                                photoUrl = photoUrlOverride,
+                                fallbackText = chosenAvatar ?: player.name.trim().take(1).uppercase().ifEmpty { "P" },
+                                fallbackColor = Color(0xFFFFF8EC),
+                                fallbackFontSize = if (chosenAvatar != null) 18.sp else 14.sp
+                            )
+                        }
+                    }
+
+                    // Side Info Panel: Bid / Won-Bid on top + Current Points below
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = tc.surfaceElevated,
+                        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            val isCallingNow = isBiddingPhase && bid == null && isActiveTurn
+                            val isWaitingBid = isBiddingPhase && bid == null && !isActiveTurn
+                            Text(
+                                text = if (isBiddingPhase) "BID" else "WON/BID",
+                                color = tc.textSecondary,
+                                fontSize = 7.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 8.sp
+                            )
+                            Text(
+                                text = when {
+                                    isBiddingPhase && bid != null -> "$bid"
+                                    isCallingNow -> "Calling"
+                                    isWaitingBid -> "Wait"
+                                    bid == null -> "—"
+                                    else -> "$tricksWon/$bid"
+                                },
+                                color = when {
+                                    isBiddingPhase && bid != null -> tc.gold
+                                    isCallingNow -> tc.gold
+                                    isWaitingBid -> tc.textSecondary
+                                    else -> bidColor
+                                },
+                                fontSize = when {
+                                    isCallingNow -> 9.sp
+                                    isWaitingBid -> 10.sp
+                                    else -> 12.5.sp
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                lineHeight = 14.sp,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                            HorizontalDivider(
+                                color = tc.border.copy(alpha = 0.3f),
+                                thickness = 0.6.dp,
+                                modifier = Modifier.padding(horizontal = 3.dp)
+                            )
+                            Text(
+                                text = "${totalScore} pts",
+                                color = if (totalScore >= 0) tc.gold else tc.dangerCoral,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                lineHeight = 10.sp,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Frosted Cream Name + Won/Bid + Score Pill
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = if (isActiveTurn) CreamSurface else CreamElevated.copy(alpha = 0.96f),
-            border = BorderStroke(
-                width = if (isActiveTurn) 1.6.dp else 1.dp,
-                color = if (isActiveTurn) BrassGold else CreamBorder
-            ),
-            shadowElevation = if (isActiveTurn) 7.dp else 3.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = player.name,
-                        color = EspressoPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (player.isBot) {
-                        BotBadgeIcon(badgeSize = 12.dp)
-                    }
+        // Clockwise Animated Timer Perimeter around the ENTIRE Player Pod
+        if (isActiveTurn) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val strokePx = 3.6.dp.toPx()
+                val inset = strokePx / 2f
+                val left = inset
+                val top = inset
+                val right = size.width - inset
+                val bottom = size.height - inset
+                val r = 14.dp.toPx().coerceAtMost(minOf(right - left, bottom - top) / 2f)
+                val midX = (left + right) / 2f
+
+                val fullPath = Path().apply {
+                    moveTo(midX, top)
+                    lineTo(right - r, top)
+                    arcTo(Rect(right - 2 * r, top, right, top + 2 * r), -90f, 90f, false)
+                    lineTo(right, bottom - r)
+                    arcTo(Rect(right - 2 * r, bottom - 2 * r, right, bottom), 0f, 90f, false)
+                    lineTo(left + r, bottom)
+                    arcTo(Rect(left, bottom - 2 * r, left + 2 * r, bottom), 90f, 90f, false)
+                    lineTo(left, top + r)
+                    arcTo(Rect(left, top, left + 2 * r, top + 2 * r), 180f, 90f, false)
+                    lineTo(midX, top)
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = when {
-                            isBiddingPhase && bid != null -> "Bid $bid"
-                            isBiddingPhase && isActiveTurn -> "Calling…"
-                            isBiddingPhase -> "Waiting"
-                            bid == null -> "Bid —"
-                            else -> "$tricksWon/$bid"
-                        },
-                        color = if (isBiddingPhase && bid != null) BrassGold else bidColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold
+
+                drawPath(
+                    path = fullPath,
+                    color = pipeTrackColor,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+
+                val progress = timerProgressAnim.value.coerceIn(0f, 1f)
+                if (progress > 0.005f) {
+                    val measure = PathMeasure().apply { setPath(fullPath, false) }
+                    val totalLength = measure.length
+                    val activePath = Path()
+                    measure.getSegment(
+                        startDistance = totalLength * (1f - progress),
+                        stopDistance = totalLength,
+                        destination = activePath,
+                        startWithMoveTo = true
                     )
-                    Text(
-                        text = "${totalScore}p",
-                        color = EspressoSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
+                    drawPath(
+                        path = activePath,
+                        color = pipeColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
                 }
             }
@@ -229,16 +332,14 @@ fun BotBadgeIcon(
 ) {
     Surface(
         shape = CircleShape,
-        color = Color(0xFF1E3A63),
+        color = EspressoBtnTop,
+        border = BorderStroke(0.9.dp, BrassGold),
         modifier = modifier.size(badgeSize)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Filled.SmartToy,
-                contentDescription = "AI Bot",
-                tint = Color(0xFFFFF8EC),
-                modifier = Modifier.size(badgeSize * 0.62f)
-            )
+            Canvas(modifier = Modifier.size(badgeSize * 0.76f)) {
+                drawRoyalBotHead(eyePulse = 0.96f, isThinking = false)
+            }
         }
     }
 }

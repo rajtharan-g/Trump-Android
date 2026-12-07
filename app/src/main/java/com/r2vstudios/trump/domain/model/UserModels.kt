@@ -1,6 +1,31 @@
 package com.r2vstudios.trump.domain.model
 
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
+
+@Serializable
+enum class AppAppearanceMode(val displayName: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    SYSTEM("System");
+
+    companion object {
+        fun fromKey(key: String?): AppAppearanceMode =
+            entries.firstOrNull { it.name == key } ?: LIGHT
+    }
+}
+
+@Serializable
+enum class TableThemeOption(val displayName: String) {
+    SATIN_OAK("Satin Oak"),
+    ROYAL_EMERALD("Royal Felt"),
+    ESPRESSO_LOUNGE("Dark Walnut");
+
+    companion object {
+        fun fromKey(key: String?): TableThemeOption =
+            entries.firstOrNull { it.name == key } ?: SATIN_OAK
+    }
+}
 
 @Serializable
 data class UserProfile(
@@ -9,8 +34,61 @@ data class UserProfile(
     val email: String? = null,
     val isGuest: Boolean = true,
     val isCloudBacked: Boolean = false,
-    val photoUrl: String? = null
+    val photoUrl: String? = null,
+    val avatarIcon: String = "♠",
+    val countryCode: String = ""
 )
+
+data class CountryOption(
+    val code: String,
+    val name: String,
+    val flag: String
+)
+
+object ProfileCatalog {
+    val ANIMOJI_AVATARS = listOf(
+        "🦁", "🦊", "🐼", "🐯", "🐨", "🐸", "🐍",
+        "🦅", "🐉", "😎", "🤠", "🥷", "👑", "♠"
+    )
+
+    val COUNTRIES = listOf(
+        CountryOption("", "None (Hidden)", "🌍"),
+        CountryOption("IN", "India", "🇮🇳"),
+        CountryOption("US", "United States", "🇺🇸"),
+        CountryOption("GB", "United Kingdom", "🇬🇧"),
+        CountryOption("CA", "Canada", "🇨🇦"),
+        CountryOption("AU", "Australia", "🇦🇺"),
+        CountryOption("AE", "United Arab Emirates", "🇦🇪"),
+        CountryOption("SG", "Singapore", "🇸🇬"),
+        CountryOption("DE", "Germany", "🇩🇪"),
+        CountryOption("FR", "France", "🇫🇷"),
+        CountryOption("JP", "Japan", "🇯🇵"),
+        CountryOption("KR", "South Korea", "🇰🇷"),
+        CountryOption("BR", "Brazil", "🇧🇷"),
+        CountryOption("ID", "Indonesia", "🇮🇩"),
+        CountryOption("MY", "Malaysia", "🇲🇾"),
+        CountryOption("PH", "Philippines", "🇵🇭"),
+        CountryOption("PK", "Pakistan", "🇵🇰"),
+        CountryOption("BD", "Bangladesh", "🇧🇩"),
+        CountryOption("LK", "Sri Lanka", "🇱🇰"),
+        CountryOption("NP", "Nepal", "🇳🇵"),
+        CountryOption("SA", "Saudi Arabia", "🇸🇦"),
+        CountryOption("ZA", "South Africa", "🇿🇦"),
+        CountryOption("NG", "Nigeria", "🇳🇬"),
+        CountryOption("ES", "Spain", "🇪🇸"),
+        CountryOption("IT", "Italy", "🇮🇹"),
+        CountryOption("NL", "Netherlands", "🇳🇱"),
+        CountryOption("NZ", "New Zealand", "🇳🇿")
+    )
+
+    fun countryForCode(code: String?): CountryOption? {
+        val clean = code?.trim()?.uppercase().orEmpty()
+        if (clean.isEmpty()) return null
+        return COUNTRIES.firstOrNull { it.code == clean }
+    }
+
+    fun flagForCode(code: String?): String = countryForCode(code)?.flag.orEmpty()
+}
 
 @Serializable
 data class PlayerStats(
@@ -26,15 +104,81 @@ data class PlayerStats(
     val experiencePoints: Int = 0,
     val currentWinStreak: Int = 0,
     val bestWinStreak: Int = 0,
+    val currentDailyStreak: Int = 0,
+    val bestDailyStreak: Int = 0,
+    val lastPlayedEpochDay: Long = -1L,
     val lastUpdatedEpochMs: Long = 0L
 ) {
-    val level: Int get() = experiencePoints / 100 + 1
-    val levelProgressPercent: Int get() = experiencePoints % 100
     val winRatePercent: Int
         get() = if (gamesPlayed == 0) 0 else ((gamesWon * 100.0) / gamesPlayed).toInt()
 
     val bidAccuracyPercent: Int
         get() = if (roundsPlayed == 0) 0 else ((exactBidsHit * 100.0) / roundsPlayed).toInt()
+}
+
+data class MatchXpBreakdown(
+    val completionXp: Int,
+    val winXp: Int,
+    val exactBidXp: Int,
+    val dailyStreakXp: Int,
+    val dailyStreakDays: Int
+) {
+    val totalXp: Int get() = completionXp + winXp + exactBidXp + dailyStreakXp
+}
+
+object XpCalculator {
+    private const val COMPLETION_XP = 5
+    private const val WIN_XP = 10
+    private const val MAX_EXACT_BID_XP = 8
+    private const val DAILY_STREAK_STEP_XP = 2
+    private const val MAX_DAILY_STREAK_XP = 10
+
+    fun calculateExactBidXp(exactHits: Int, roundsPlayed: Int): Int {
+        if (exactHits <= 0 || roundsPlayed <= 0) return 0
+        val ratio = (exactHits.toDouble() / roundsPlayed).coerceIn(0.0, 1.0)
+        return (ratio * MAX_EXACT_BID_XP).roundToInt().coerceIn(1, MAX_EXACT_BID_XP)
+    }
+
+    fun calculateForMatch(
+        wonMatch: Boolean,
+        exactHits: Int,
+        roundsPlayed: Int,
+        previousDailyStreak: Int,
+        lastPlayedEpochDay: Long,
+        todayEpochDay: Long
+    ): MatchXpBreakdown {
+        val (newDailyStreak, dailyStreakXp) = when {
+            lastPlayedEpochDay == todayEpochDay -> {
+                previousDailyStreak.coerceAtLeast(1) to 0
+            }
+            lastPlayedEpochDay == todayEpochDay - 1L -> {
+                val nextStreak = previousDailyStreak.coerceAtLeast(1) + 1
+                nextStreak to (nextStreak * DAILY_STREAK_STEP_XP).coerceAtMost(MAX_DAILY_STREAK_XP)
+            }
+            else -> {
+                1 to DAILY_STREAK_STEP_XP
+            }
+        }
+        return MatchXpBreakdown(
+            completionXp = COMPLETION_XP,
+            winXp = if (wonMatch) WIN_XP else 0,
+            exactBidXp = calculateExactBidXp(exactHits = exactHits, roundsPlayed = roundsPlayed),
+            dailyStreakXp = dailyStreakXp,
+            dailyStreakDays = newDailyStreak
+        )
+    }
+
+    fun previewWithoutDaily(
+        wonMatch: Boolean,
+        exactHits: Int,
+        roundsPlayed: Int
+    ): MatchXpBreakdown = MatchXpBreakdown(
+        completionXp = COMPLETION_XP,
+        winXp = if (wonMatch) WIN_XP else 0,
+        exactBidXp = calculateExactBidXp(exactHits = exactHits, roundsPlayed = roundsPlayed),
+        dailyStreakXp = 0,
+        dailyStreakDays = 0
+    )
 }
 
 @Serializable
@@ -63,8 +207,6 @@ data class LeaderboardEntry(
     val isCurrentUser: Boolean = false,
     val isBot: Boolean = false
 ) {
-    val level: Int get() = experiencePoints / 100 + 1
-
     val winRatePercent: Int
         get() = if (gamesPlayed == 0) 0 else ((gamesWon * 100.0) / gamesPlayed).toInt()
 

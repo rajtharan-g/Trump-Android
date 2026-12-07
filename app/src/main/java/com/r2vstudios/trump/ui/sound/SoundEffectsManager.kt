@@ -21,13 +21,24 @@ class SoundEffectsManager {
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
 
+    @Volatile
+    private var musicEnabled = false
+
+    @Volatile
+    private var appInForeground = true
+
+    @Volatile
+    private var musicTrack: AudioTrack? = null
+
     private val executor = Executors.newSingleThreadExecutor()
+    private val musicExecutor = Executors.newSingleThreadExecutor()
 
     private val dealBuffer: ShortArray by lazy { buildDealRiffleBuffer() }
     private val cardSnapBuffer: ShortArray by lazy { buildCardSnapBuffer() }
     private val bidTapBuffer: ShortArray by lazy { buildBidTapBuffer() }
     private val trickWinBuffer: ShortArray by lazy { buildChimeBuffer(listOf(523.25, 659.25), 110) }
     private val matchCompleteBuffer: ShortArray by lazy { buildChimeBuffer(listOf(523.25, 659.25, 783.99), 130) }
+    private val ambientMusicLoop: ShortArray by lazy { buildAmbientLoungeLoop() }
 
     fun toggleMute() {
         _isMuted.value = !_isMuted.value
@@ -35,6 +46,59 @@ class SoundEffectsManager {
 
     fun setMuted(muted: Boolean) {
         _isMuted.value = muted
+    }
+
+    fun setMusicEnabled(enabled: Boolean) {
+        musicEnabled = enabled
+        updateMusicPlayback()
+    }
+
+    fun setAppForeground(inForeground: Boolean) {
+        appInForeground = inForeground
+        updateMusicPlayback()
+    }
+
+    private fun updateMusicPlayback() {
+        val shouldPlay = musicEnabled && appInForeground
+        musicExecutor.execute {
+            runCatching {
+                if (shouldPlay) {
+                    if (musicTrack != null) return@execute
+                    val samples = ambientMusicLoop
+                    val track = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(SAMPLE_RATE)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(samples.size * 2)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .build()
+                    track.write(samples, 0, samples.size)
+                    track.setLoopPoints(0, samples.size, -1)
+                    track.play()
+                    musicTrack = track
+                } else {
+                    musicTrack?.let { active ->
+                        runCatching {
+                            active.pause()
+                            active.flush()
+                            active.stop()
+                            active.release()
+                        }
+                    }
+                    musicTrack = null
+                }
+            }
+        }
     }
 
     fun playDealCards() {
@@ -58,7 +122,7 @@ class SoundEffectsManager {
     }
 
     private fun playBuffer(samples: ShortArray) {
-        if (_isMuted.value || samples.isEmpty()) return
+        if (!appInForeground || _isMuted.value || samples.isEmpty()) return
         executor.execute {
             runCatching {
                 val byteSize = samples.size * 2
@@ -169,6 +233,45 @@ class SoundEffectsManager {
                 val tone = sin(2.0 * PI * freq * t) * 0.65 + sin(2.0 * PI * freq * 2.0 * t) * 0.18
                 val sample = (tone * attack * decay * Short.MAX_VALUE * 0.35).toInt()
                 out[target] = (out[target] + sample)
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
+            }
+        }
+        return out
+    }
+
+    private fun buildAmbientLoungeLoop(): ShortArray {
+        val barSec = 2.0
+        val chords = listOf(
+            listOf(261.63, 329.63, 392.00, 493.88), // Cmaj7
+            listOf(220.00, 261.63, 329.63, 392.00), // Am7
+            listOf(174.61, 220.00, 261.63, 329.63), // Fmaj7
+            listOf(196.00, 246.94, 293.66, 329.63)  // G6
+        )
+        val totalSamples = (SAMPLE_RATE * barSec * chords.size).toInt()
+        val out = ShortArray(totalSamples)
+        val barSamples = (SAMPLE_RATE * barSec).toInt()
+
+        chords.forEachIndexed { chordIdx, freqs ->
+            val barStart = chordIdx * barSamples
+            for (i in 0 until barSamples) {
+                val target = barStart + i
+                if (target >= totalSamples) break
+                val t = i.toDouble() / SAMPLE_RATE
+                val fadeIn = (t / 0.25).coerceAtMost(1.0)
+                val fadeOut = ((barSec - t) / 0.35).coerceIn(0.0, 1.0)
+                val env = fadeIn * fadeOut
+                var sum = 0.0
+                freqs.forEachIndexed { noteIdx, f ->
+                    val noteStart = noteIdx * 0.14
+                    if (t >= noteStart) {
+                        val nt = t - noteStart
+                        val noteEnv = (nt / 0.12).coerceAtMost(1.0) * exp(-nt * 0.55)
+                        sum += sin(2.0 * PI * f * t) * noteEnv
+                    }
+                }
+                val sample = (sum / freqs.size) * env * Short.MAX_VALUE * 0.085
+                out[target] = sample.toInt()
                     .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                     .toShort()
             }

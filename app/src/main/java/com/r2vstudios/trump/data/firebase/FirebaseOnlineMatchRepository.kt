@@ -85,6 +85,8 @@ class FirebaseOnlineMatchRepository(
                             seatIndex = nextSeat,
                             playerId = user.uid,
                             displayName = user.displayName,
+                            avatarIcon = user.avatarIcon,
+                            countryCode = user.countryCode,
                             isBot = false,
                             isReady = true,
                             isHost = false
@@ -111,6 +113,8 @@ class FirebaseOnlineMatchRepository(
                         seatIndex = 0,
                         playerId = user.uid,
                         displayName = user.displayName,
+                        avatarIcon = user.avatarIcon,
+                        countryCode = user.countryCode,
                         isBot = false,
                         isReady = true,
                         isHost = true
@@ -141,6 +145,8 @@ class FirebaseOnlineMatchRepository(
                         seatIndex = 0,
                         playerId = host.uid,
                         displayName = host.displayName,
+                        avatarIcon = host.avatarIcon,
+                        countryCode = host.countryCode,
                         isBot = false,
                         isReady = true,
                         isHost = true
@@ -174,6 +180,8 @@ class FirebaseOnlineMatchRepository(
                     seatIndex = nextSeatIndex,
                     playerId = user.uid,
                     displayName = user.displayName,
+                    avatarIcon = user.avatarIcon,
+                    countryCode = user.countryCode,
                     isBot = false,
                     isReady = false,
                     isHost = false
@@ -231,7 +239,9 @@ class FirebaseOnlineMatchRepository(
                     seatIndex = seat.seatIndex,
                     isBot = seat.isBot,
                     botDifficulty = BotDifficulty.MEDIUM,
-                    isLocalHuman = !seat.isBot
+                    isLocalHuman = !seat.isBot,
+                    avatarIcon = seat.avatarIcon,
+                    countryCode = seat.countryCode
                 )
             }
 
@@ -275,8 +285,38 @@ class FirebaseOnlineMatchRepository(
                 }
                 roomNode(roomCode).removeValue().await()
             } else {
-                val updated = room.copy(seats = room.seats.filterNot { it.playerId == playerId })
+                val nextHostId = if (room.hostId == playerId) remaining.first().playerId else room.hostId
+                val updatedSeats = room.seats
+                    .filterNot { it.playerId == playerId }
+                    .map { it.copy(isHost = it.playerId == nextHostId) }
+                val updated = room.copy(
+                    hostId = nextHostId,
+                    seats = updatedSeats
+                )
                 roomNode(roomCode).child("roomJson").setValue(json.encodeToString(updated)).await()
+
+                if (room.status == RoomStatus.IN_GAME) {
+                    updateMatchState(roomCode) { current ->
+                        if (current.phase == com.r2vstudios.trump.domain.model.GamePhase.MATCH_OVER) {
+                            current
+                        } else {
+                            current.copy(
+                                players = current.players.map { p ->
+                                    if (p.id == playerId && !p.isBot) {
+                                        p.copy(
+                                            isBot = true,
+                                            isLocalHuman = false,
+                                            isAutoBot = false,
+                                            name = if (p.name.endsWith(" (Bot)")) p.name else "${p.name} (Bot)"
+                                        )
+                                    } else {
+                                        p
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -354,16 +394,124 @@ class FirebaseOnlineMatchRepository(
         }
     }
 
-    override suspend fun submitOnlineBid(roomCode: String, playerId: String, bid: Int): Result<Unit> {
-        return updateMatchState(roomCode) { current ->
-            RuleEngine.submitBid(current, playerId, bid)
+    override fun observeAwayPlayerIds(roomCode: String): Flow<Set<String>> {
+        if (!isOnlineBackendAvailable) return flowOf(emptySet())
+        return callbackFlow {
+            val ref = roomNode(roomCode).child("away")
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val away = snapshot.children.mapNotNull { child ->
+                        val isAway = child.getValue(Boolean::class.java) == true
+                        val key = child.key
+                        if (isAway && !key.isNullOrBlank()) key else null
+                    }.toSet()
+                    trySend(away)
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    trySend(emptySet())
+                }
+            }
+            ref.addValueEventListener(listener)
+            awaitClose { ref.removeEventListener(listener) }
         }
     }
 
-    override suspend fun playOnlineCard(roomCode: String, playerId: String, card: Card): Result<Unit> {
-        return updateMatchState(roomCode) { current ->
-            RuleEngine.playCard(current, playerId, card)
+    override suspend fun setPlayerAwayStatus(roomCode: String, playerId: String, isAway: Boolean) {
+        if (!isOnlineBackendAvailable || playerId.isBlank()) return
+        runCatching {
+            val awayRef = roomNode(roomCode).child("away").child(playerId)
+            if (isAway) {
+                awayRef.setValue(true).await()
+            } else {
+                awayRef.onDisconnect().setValue(true)
+                awayRef.setValue(false).await()
+            }
         }
+    }
+
+    override suspend fun reclaimOnlineSeat(roomCode: String, playerId: String): Result<Unit> {
+        setPlayerAwayStatus(roomCode, playerId, isAway = false)
+        return updateMatchState(roomCode) { current ->
+            val target = current.playerById(playerId) ?: return@updateMatchState current
+            if (target.isKickedForInactivity) {
+                error("Removed from table after missing $MAX_CONSECUTIVE_AUTO_TURNS consecutive turns.")
+            }
+            if (!target.isAutoBot && target.consecutiveAutoTurns == 0) {
+                return@updateMatchState current
+            }
+            current.copy(
+                players = current.players.map { p ->
+                    if (p.id == playerId) {
+                        p.copy(isAutoBot = false, consecutiveAutoTurns = 0)
+                    } else {
+                        p
+                    }
+                }
+            )
+        }
+    }
+
+    override suspend fun submitOnlineBid(
+        roomCode: String,
+        playerId: String,
+        bid: Int,
+        isAutoBotTurn: Boolean
+    ): Result<Unit> {
+        return updateMatchState(roomCode) { current ->
+            val stepped = RuleEngine.submitBid(current, playerId, bid)
+            applyAutoTurnTracking(stepped, playerId, isAutoBotTurn)
+        }
+    }
+
+    override suspend fun playOnlineCard(
+        roomCode: String,
+        playerId: String,
+        card: Card,
+        isAutoBotTurn: Boolean
+    ): Result<Unit> {
+        return updateMatchState(roomCode) { current ->
+            val stepped = RuleEngine.playCard(current, playerId, card)
+            applyAutoTurnTracking(stepped, playerId, isAutoBotTurn)
+        }
+    }
+
+    private fun applyAutoTurnTracking(
+        state: MatchState,
+        playerId: String,
+        isAutoBotTurn: Boolean
+    ): MatchState {
+        val target = state.playerById(playerId) ?: return state
+        if (target.isBot || target.isKickedForInactivity) return state
+
+        val updatedPlayer = if (isAutoBotTurn) {
+            val nextMissCount = target.consecutiveAutoTurns + 1
+            if (nextMissCount >= MAX_CONSECUTIVE_AUTO_TURNS) {
+                target.copy(
+                    isBot = true,
+                    isLocalHuman = false,
+                    isAutoBot = false,
+                    consecutiveAutoTurns = nextMissCount,
+                    isKickedForInactivity = true,
+                    name = if (target.name.endsWith(" (Bot)")) target.name else "${target.name} (Bot)"
+                )
+            } else {
+                target.copy(
+                    isAutoBot = true,
+                    consecutiveAutoTurns = nextMissCount
+                )
+            }
+        } else {
+            if (!target.isAutoBot && target.consecutiveAutoTurns == 0) return state
+            target.copy(
+                isAutoBot = false,
+                consecutiveAutoTurns = 0
+            )
+        }
+
+        return state.copy(
+            players = state.players.map { if (it.id == playerId) updatedPlayer else it }
+        )
     }
 
     override suspend fun advanceOnlineTrick(roomCode: String): Result<Unit> {
@@ -452,5 +600,6 @@ class FirebaseOnlineMatchRepository(
         const val MATCHMAKING_NODE = "_matchmaking"
         const val PRESENCE_NODE = "_presence"
         const val PUBLIC_ROOM_MAX_AGE_MS = 5 * 60_000L
+        const val MAX_CONSECUTIVE_AUTO_TURNS = 3
     }
 }

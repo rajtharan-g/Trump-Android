@@ -1,19 +1,24 @@
 package com.r2vstudios.trump
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.r2vstudios.trump.domain.model.AppAppearanceMode
 import com.r2vstudios.trump.ui.navigation.TrumpNavGraph
-import com.r2vstudios.trump.ui.theme.SurfaceDark
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,10 +32,31 @@ class MainActivity : ComponentActivity() {
 
         val appContainer = (application as TrumpApplication).container
         setContent {
-            TrumpTheme {
+            val preferences by appContainer.appPreferences.collectAsState()
+            val systemInDark = isSystemInDarkTheme()
+            val useDarkTheme = when (AppAppearanceMode.fromKey(preferences.appearanceMode)) {
+                AppAppearanceMode.SYSTEM -> systemInDark
+                AppAppearanceMode.LIGHT -> false
+                AppAppearanceMode.DARK -> true
+            }
+
+            LaunchedEffect(useDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT
+                    ) { useDarkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT
+                    ) { useDarkTheme }
+                )
+            }
+
+            TrumpTheme(darkTheme = useDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = SurfaceDark
+                    color = TrumpTheme.colors.bgBase
                 ) {
                     TrumpNavGraph(
                         container = appContainer,
@@ -40,6 +66,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as TrumpApplication).container.soundEffectsManager.setAppForeground(true)
+    }
+
+    override fun onStop() {
+        (application as TrumpApplication).container.soundEffectsManager.setAppForeground(false)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
