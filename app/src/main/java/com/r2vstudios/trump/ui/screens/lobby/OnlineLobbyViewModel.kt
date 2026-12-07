@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.lobby
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,8 @@ import com.r2vstudios.trump.domain.model.RoomStatus
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
+import com.r2vstudios.trump.notifications.NotificationCategory
+import com.r2vstudios.trump.notifications.NotificationHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +26,8 @@ import kotlin.random.Random
 class OnlineLobbyViewModel(
     private val authRepository: AuthRepository,
     private val onlineMatchRepository: OnlineMatchRepository,
-    private val appPreferences: StateFlow<AppPreferences>
+    private val appPreferences: StateFlow<AppPreferences>,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     val isOnlineAvailable: Boolean
@@ -225,11 +229,24 @@ class OnlineLobbyViewModel(
         roomListenerJob?.cancel()
         roomListenerJob = viewModelScope.launch {
             onlineMatchRepository.observeRoom(roomCode).collectLatest { room ->
+                val previous = _currentRoom.value
                 _currentRoom.value = room
                 if (room?.status == RoomStatus.IN_GAME) {
                     countdownJob?.cancel()
                     _isMatchingPlayers.value = false
                     _startedRoomCode.value = room.roomCode
+                    val transitionedFromWait = previous == null || previous.status == RoomStatus.WAITING
+                    if (transitionedFromWait && !NotificationHelper.isAppInForeground && appContext != null) {
+                        NotificationHelper.showLocalNotification(
+                            context = appContext,
+                            notificationId = NotificationHelper.NOTIF_ID_LOBBY_READY,
+                            title = "Table Ready · Match Starting",
+                            body = "All players are seated in Room ${room.roomCode} — tap to join your hand.",
+                            roomCode = room.roomCode,
+                            category = NotificationCategory.TABLE_INVITE,
+                            recordInInbox = false
+                        )
+                    }
                 } else if (room != null &&
                     room.isPublicMatchmaking &&
                     room.seats.size >= 4 &&
@@ -251,11 +268,12 @@ class OnlineLobbyViewModel(
     class Factory(
         private val authRepository: AuthRepository,
         private val onlineMatchRepository: OnlineMatchRepository,
-        private val appPreferences: StateFlow<AppPreferences>
+        private val appPreferences: StateFlow<AppPreferences>,
+        private val appContext: Context? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return OnlineLobbyViewModel(authRepository, onlineMatchRepository, appPreferences) as T
+            return OnlineLobbyViewModel(authRepository, onlineMatchRepository, appPreferences, appContext) as T
         }
     }
 

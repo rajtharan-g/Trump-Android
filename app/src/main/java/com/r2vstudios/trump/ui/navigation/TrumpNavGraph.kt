@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -35,6 +36,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.notifications.NotificationCategory
 import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.AppContainer
 import com.r2vstudios.trump.ui.components.AppUpdateDialog
@@ -47,6 +49,7 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardScreen
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
+import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.rules.RulesScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
@@ -62,6 +65,7 @@ private object Routes {
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
     const val PROFILE = "profile"
+    const val NOTIFICATIONS = "notifications"
     const val AUTH = "auth"
     const val RULES = "rules"
     const val TRICK_SCHOOL = "trick_school"
@@ -87,6 +91,7 @@ fun TrumpNavGraph(
     val context = LocalContext.current
     val currentUser by container.authRepository.currentUser.collectAsState(initial = null)
     val preferences by container.appPreferences.collectAsState()
+    val notifications by container.notificationInbox.notifications.collectAsState()
     val isNetworkOnline by container.isNetworkOnline.collectAsState()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsState()
 
@@ -123,11 +128,27 @@ fun TrumpNavGraph(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestUid by rememberUpdatedState(currentUser?.uid ?: "local_guest")
     DisposableEffect(lifecycleOwner, gameViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> gameViewModel.onAppBackgrounded()
-                Lifecycle.Event.ON_START -> gameViewModel.onAppForegrounded()
+                Lifecycle.Event.ON_STOP -> {
+                    NotificationHelper.isAppInForeground = false
+                    gameViewModel.onAppBackgrounded()
+                    val pending = gameViewModel.pendingLocalMatch.value
+                    val stats = container.localStorage.getPlayerStats(latestUid)
+                    NotificationHelper.scheduleBackgroundReminderIfNeeded(
+                        context = context,
+                        pendingMatchSummary = pending?.let { "Round ${it.currentRound}/${it.totalRounds}" },
+                        dailyStreakDays = stats?.currentDailyStreak ?: 0
+                    )
+                }
+                Lifecycle.Event.ON_START -> {
+                    NotificationHelper.isAppInForeground = true
+                    NotificationHelper.cancelActiveMatchNotifications(context)
+                    NotificationHelper.cancelScheduledReminder(context)
+                    gameViewModel.onAppForegrounded()
+                }
                 else -> Unit
             }
         }
@@ -216,18 +237,6 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.HOME) {
-            val permissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission(),
-                onResult = {}
-            )
-            LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    !NotificationHelper.hasNotificationPermission(context)
-                ) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-
             val onlinePlayersCount by container.onlineMatchRepository
                 .observeOnlinePlayersCount(currentUser?.uid)
                 .collectAsStateWithLifecycle(initialValue = 0)
@@ -285,6 +294,8 @@ fun TrumpNavGraph(
                     )
                     navController.navigate(Routes.SOLO_GAME)
                 },
+                unreadNotificationsCount = notifications.count { !it.isRead },
+                onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
                 onRequestAccountDeletion = {
                     scope.launch {
@@ -338,11 +349,26 @@ fun TrumpNavGraph(
             val inviteCode = backStackEntry.arguments?.getString("inviteCode").orEmpty()
             val rounds = backStackEntry.arguments?.getInt("deals") ?: 3
             val create = backStackEntry.arguments?.getBoolean("create") ?: false
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+                onResult = {}
+            )
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    preferences.notificationsEnabled &&
+                    !NotificationHelper.hasNotificationPermission(context) &&
+                    !container.localStorage.hasPromptedNotificationPermission()
+                ) {
+                    container.localStorage.markPromptedNotificationPermission()
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             val lobbyViewModel: OnlineLobbyViewModel = viewModel(
                 factory = OnlineLobbyViewModel.Factory(
                     authRepository = container.authRepository,
                     onlineMatchRepository = container.onlineMatchRepository,
-                    appPreferences = container.appPreferences
+                    appPreferences = container.appPreferences,
+                    appContext = context.applicationContext
                 )
             )
             OnlineLobbyScreen(
@@ -505,11 +531,39 @@ fun TrumpNavGraph(
                 completedLessons = schoolStats.completedLessons,
                 onCompleteLesson = { lesson ->
                     scope.launch {
-                        container.statsRepository.completeTrickSchoolLesson(
+                        val unlockedNew = container.statsRepository.completeTrickSchoolLesson(
                             currentUser?.uid ?: "local_guest", currentUser?.displayName ?: "Player", lesson
                         )
+                        if (unlockedNew) {
+                            val updatedSet = schoolStats.completedLessons + lesson
+                            if (updatedSet == setOf("follow_suit", "use_trump", "make_bid")) {
+                                container.notificationInbox.recordInAppEvent(
+                                    title = "Trick School Graduate",
+                                    body = "All 3 lessons complete — Cobra character & Onyx card back unlocked in your Collection.",
+                                    category = NotificationCategory.REWARD
+                                )
+                            }
+                        }
                     }
                     true
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.NOTIFICATIONS) {
+            NotificationsScreen(
+                notifications = notifications,
+                notificationsEnabled = preferences.notificationsEnabled,
+                onToggleNotifications = { enabled ->
+                    container.updatePreferences { it.copy(notificationsEnabled = enabled) }
+                },
+                onMarkRead = { id -> container.notificationInbox.markAsRead(id) },
+                onMarkAllRead = { container.notificationInbox.markAllRead() },
+                onDismissNotification = { id -> container.notificationInbox.dismiss(id) },
+                onClearAll = { container.notificationInbox.clearAll() },
+                onOpenInviteRoom = { roomCode ->
+                    navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode))
                 },
                 onBack = { navController.popBackStack() }
             )

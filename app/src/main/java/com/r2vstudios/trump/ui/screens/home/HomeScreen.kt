@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Settings
@@ -163,6 +164,8 @@ fun HomeScreen(
     onOpenTrickSchool: () -> Unit = onOpenRules,
     onPlayPracticeMatch: () -> Unit = {},
     onPracticeOffline: (Int) -> Unit = {},
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
     onRequestAccountDeletion: () -> Unit = {},
     onSignOut: () -> Unit = {}
@@ -266,6 +269,11 @@ fun HomeScreen(
                     drawerScope.launch { drawerState.close() }
                     onOpenLeaderboard()
                 },
+                unreadNotificationsCount = unreadNotificationsCount,
+                onOpenNotifications = {
+                    drawerScope.launch { drawerState.close() }
+                    onOpenNotifications()
+                },
                 onOpenRules = {
                     drawerScope.launch { drawerState.close() }
                     onOpenRules()
@@ -319,97 +327,143 @@ fun HomeScreen(
                 }
 
                 // Centered single status/brand pill so the lower grid stays uncluttered
-                when {
-                    !isNetworkOnline -> {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = tc.surface.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.55f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        !isNetworkOnline -> {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = tc.surface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.55f))
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .background(tc.dangerCoral, CircleShape)
-                                )
-                                Text(
-                                    text = "Offline • Bots Ready",
-                                    color = tc.dangerCoral,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
-                    onlinePlayersCount > 1 -> {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = tc.surface.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(12.dp),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(7.dp)
-                                            .scale(pulseScale)
-                                            .alpha(pulseAlpha)
-                                            .background(tc.exactGreen, CircleShape)
+                                            .background(tc.dangerCoral, CircleShape)
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .background(tc.exactGreen, CircleShape)
+                                    Text(
+                                        text = "Offline • Bots Ready",
+                                        color = tc.dangerCoral,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
                                     )
                                 }
-                                Text(
-                                    text = "$onlinePlayersCount Online Now",
-                                    color = tc.exactGreen,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
                             }
                         }
-                    }
-                    else -> {
-                        Text(
-                            text = "♠  TRUMP CLUB",
-                            color = tc.textSecondary.copy(alpha = 0.85f),
-                            fontFamily = TrumpDisplayFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.sp
-                        )
+                        onlinePlayersCount > 1 -> {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = tc.surface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .scale(pulseScale)
+                                                .alpha(pulseAlpha)
+                                                .background(tc.exactGreen, CircleShape)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .background(tc.exactGreen, CircleShape)
+                                        )
+                                    }
+                                    Text(
+                                        text = "$onlinePlayersCount Online Now",
+                                        color = tc.exactGreen,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            Text(
+                                text = "♠  TRUMP CLUB",
+                                color = tc.textSecondary.copy(alpha = 0.85f),
+                                fontFamily = TrumpDisplayFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = tc.ctaTop,
-                    border = BorderStroke(1.4.dp, tc.gold),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable { showProfileDialog = true }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    UserAvatarContent(
-                        photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
-                        fallbackText = preferences.avatarIcon,
-                        fallbackColor = tc.ctaText,
-                        fallbackFontSize = 19.sp
-                    )
+                    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape,
+                            color = tc.surface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, if (unreadNotificationsCount > 0) tc.gold else tc.border.copy(alpha = 0.7f)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenNotifications)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        if (unreadNotificationsCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 3.dp, end = 2.dp)
+                                    .size(9.dp)
+                                    .background(tc.dangerCoral, CircleShape)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = tc.ctaTop,
+                        border = BorderStroke(1.4.dp, tc.gold),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable { showProfileDialog = true }
+                    ) {
+                        UserAvatarContent(
+                            photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
+                            fallbackText = preferences.avatarIcon,
+                            fallbackColor = tc.ctaText,
+                            fallbackFontSize = 19.sp
+                        )
+                    }
                 }
             }
 
@@ -488,7 +542,7 @@ fun HomeScreen(
                                 text = "TRICK-TAKING CLUB",
                                 color = tc.gold,
                                 fontFamily = TrumpUiFontFamily,
-                                fontSize = if (compactLayout) 9.sp else 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.5.sp
                             )
@@ -607,12 +661,14 @@ fun HomeScreen(
                         )
                     }
 
-                    // Secondary Quest strip tucked cleanly below the Mode Grid
-                    HomeClubQuestStrip(
-                        questComplete = questComplete,
-                        compactLayout = compactLayout,
-                        onPlayQuest = onPlayPracticeMatch
-                    )
+                    // Secondary Quest strip tucked below the Mode Grid until completed
+                    if (!questComplete) {
+                        HomeClubQuestStrip(
+                            questComplete = false,
+                            compactLayout = compactLayout,
+                            onPlayQuest = onPlayPracticeMatch
+                        )
+                    }
                 }
         }
     }
@@ -698,34 +754,13 @@ fun HomeScreen(
         )
     }
 
-    // Settings Modal (Audio, BG Music, Vibration, Themes, Tutorial, Leaderboard, Privacy, Delete, Version)
+    // Settings Modal (Preferences only — no duplicate drawer/account flows)
     if (showSettingsDialog) {
         SettingsModalDialog(
             preferences = preferences,
             unlockedTableThemes = playerStats?.unlockedTableThemes ?: setOf("SATIN_OAK"),
             unlockedCardBacks = playerStats?.unlockedCardBacks ?: setOf("CLASSIC"),
-            isGuest = userProfile?.isGuest ?: true,
             onUpdatePreferences = onUpdatePreferences,
-            onOpenTutorial = {
-                showSettingsDialog = false
-                onOpenRules()
-            },
-            onPlayTutorialMatch = {
-                showSettingsDialog = false
-                onPlayPracticeMatch()
-            },
-            onOpenLeaderboard = {
-                showSettingsDialog = false
-                onOpenLeaderboard()
-            },
-            onOpenPrivacy = {
-                showSettingsDialog = false
-                showPrivacyDialog = true
-            },
-            onRequestAccountDeletion = {
-                showSettingsDialog = false
-                onRequestAccountDeletion()
-            },
             onDismiss = { showSettingsDialog = false }
         )
     }
@@ -1677,6 +1712,8 @@ private fun HomeMenuDrawerContent(
     onEditProfile: () -> Unit,
     onOpenFullProfile: () -> Unit,
     onOpenLeaderboard: () -> Unit,
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -1771,6 +1808,30 @@ private fun HomeMenuDrawerContent(
             selected = false,
             onClick = onOpenLeaderboard,
             icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tc.gold) },
+            colors = itemColors,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        NavigationDrawerItem(
+            label = { Text("Notifications", fontWeight = FontWeight.Bold) },
+            selected = false,
+            onClick = onOpenNotifications,
+            icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary) },
+            badge = if (unreadNotificationsCount > 0) {
+                {
+                    Surface(
+                        shape = CircleShape,
+                        color = tc.ctaTop
+                    ) {
+                        Text(
+                            text = unreadNotificationsCount.toString(),
+                            color = tc.ctaText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            } else null,
             colors = itemColors,
             modifier = Modifier.padding(horizontal = 12.dp)
         )

@@ -102,7 +102,7 @@ fun ProfileScreen(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Header Row
         Row(
@@ -164,6 +164,8 @@ fun ProfileScreen(
             }
         }
 
+        ProfileSectionLabel("PLAYER", "Your name, avatar and privacy")
+
         // Player Identity + Country + Edit Profile Card
         Surface(
             shape = RoundedCornerShape(22.dp),
@@ -187,7 +189,6 @@ fun ProfileScreen(
                         modifier = Modifier
                             .size(62.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { showEditProfileDialog = true }
                     ) {
                         UserAvatarContent(
                             photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
@@ -200,10 +201,7 @@ fun ProfileScreen(
                     }
 
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showEditProfileDialog = true },
+                        modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Row(
@@ -218,12 +216,6 @@ fun ProfileScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "Edit display name",
-                                tint = tc.gold,
-                                modifier = Modifier.size(16.dp)
                             )
                         }
                         Text(
@@ -261,7 +253,7 @@ fun ProfileScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = " Edit name, avatar & country",
+                            text = " Edit Profile",
                             color = tc.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -280,6 +272,8 @@ fun ProfileScreen(
             onSelectCardBack = { style -> onUpdatePreferences { it.copy(cardBackStyle = style) } },
             onSelectTableTheme = { theme -> onUpdatePreferences { it.copy(tableTheme = theme.name) } }
         )
+
+        ProfileSectionLabel("STATS", "Your match record and recent form")
 
         if (stats.gamesPlayed == 0) {
             Surface(
@@ -330,13 +324,7 @@ fun ProfileScreen(
                 StatTile("Best Match", "${stats.bestMatchScore} pts", tc.gold, "🏆", Modifier.weight(1f))
             }
 
-            Text(
-                text = "RECENT MATCHES",
-                color = tc.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp
-            )
+            ProfileSectionLabel("MATCH HISTORY", "Your latest tables and results")
 
             if (history.isEmpty()) {
                 Surface(
@@ -462,6 +450,25 @@ fun ProfileScreen(
                 }
                 showEditProfileDialog = false
             }
+        )
+    }
+}
+
+@Composable
+private fun ProfileSectionLabel(title: String, detail: String) {
+    val tc = TrumpTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            color = tc.gold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.1.sp
+        )
+        Text(
+            text = detail,
+            color = tc.textSecondary,
+            fontSize = 12.sp
         )
     }
 }

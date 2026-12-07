@@ -423,11 +423,11 @@ fun OnlineLobbyScreen(
                                 letterSpacing = 1.sp
                             )
                             Text(
-                                text = activeRoom.roomCode,
+                                text = if (activeRoom.isPublicMatchmaking) "Matching online…" else activeRoom.roomCode,
                                 color = tc.textPrimary,
-                                fontSize = 26.sp,
+                                fontSize = if (activeRoom.isPublicMatchmaking) 18.sp else 26.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 3.sp
+                                letterSpacing = if (activeRoom.isPublicMatchmaking) 0.4.sp else 3.sp
                             )
                         }
                         Surface(
@@ -526,11 +526,20 @@ fun OnlineLobbyScreen(
                         onInviteClick = { shareInvite(context, inviteText, preferWhatsApp = false) }
                     )
 
-                    // Share Action Bar
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    if (activeRoom.isPublicMatchmaking) {
+                        Text(
+                            text = "Your match starts automatically when the table is ready. Open seats fill with bots after a short wait.",
+                            color = tc.textSecondary,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        // Invites are only useful for private tables.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                         Button(
                             onClick = { shareInvite(context, inviteText, preferWhatsApp = true) },
                             colors = ButtonDefaults.buttonColors(
@@ -568,15 +577,16 @@ fun OnlineLobbyScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                    }
+                        }
 
-                    if (copiedNotice) {
-                        Text("Invite link & code copied", color = tc.exactGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (copiedNotice) {
+                            Text("Invite link & code copied", color = tc.exactGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    if (isHost) {
+                    if (isHost && !activeRoom.isPublicMatchmaking) {
                         Button(
                             onClick = { viewModel.startMatchWithBotFill() },
                             enabled = !isBusy,

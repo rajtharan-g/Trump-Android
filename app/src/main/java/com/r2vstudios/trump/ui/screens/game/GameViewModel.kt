@@ -17,6 +17,8 @@ import com.r2vstudios.trump.domain.model.TableEmote
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import com.r2vstudios.trump.notifications.NotificationCategory
+import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.sound.SoundEffectsManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -104,6 +106,7 @@ class GameViewModel(
 
     fun onAppForegrounded() {
         isAppInForeground = true
+        NotificationHelper.cancelActiveMatchNotifications(localStorage.appContext)
         val state = _matchState.value ?: return
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             val roomCode = state.config.onlineRoomCode
@@ -357,6 +360,7 @@ class GameViewModel(
                         _isRemovedForInactivity.value = true
                     }
                     emitSoundForTransition(previous, remoteState)
+                    maybeNotifyOnlineTurn(previous, remoteState, roomCode, uid)
                     maybeRecordCompletedMatch(remoteState)
                     scheduleOnlineHumanTimersIfNeeded(roomCode, remoteState)
                     if (_isOnlineHost.value) {
@@ -913,6 +917,41 @@ class GameViewModel(
                 if (attempt < 2) delay(1200L)
             }
         }
+    }
+
+    private fun maybeNotifyOnlineTurn(
+        previous: MatchState?,
+        current: MatchState,
+        roomCode: String,
+        localUid: String?
+    ) {
+        if (isAppInForeground && NotificationHelper.isAppInForeground) return
+        // Notify at most once per background visit so multi-trick turns never spam the player.
+        if (NotificationHelper.notifiedTurnThisBackgroundSession) return
+        val uid = localUid ?: return
+        if (current.activePlayerId != uid) return
+        if (current.phase != GamePhase.BIDDING && current.phase != GamePhase.PLAYING) return
+
+        val turnChangedToMe = previous == null ||
+            previous.activePlayerId != uid ||
+            previous.phase != current.phase ||
+            previous.trickNumber != current.trickNumber
+        if (!turnChangedToMe) return
+
+        val (title, body) = when (current.phase) {
+            GamePhase.BIDDING -> "Your turn to bid" to "Call your tricks now in Room $roomCode."
+            GamePhase.PLAYING -> "Your turn to play" to "Your table in Room $roomCode is waiting."
+            else -> return
+        }
+        NotificationHelper.notifiedTurnThisBackgroundSession = true
+        NotificationHelper.showLocalNotification(
+            context = localStorage.appContext,
+            notificationId = NotificationHelper.NOTIF_ID_ONLINE_TURN,
+            title = title,
+            body = body,
+            category = NotificationCategory.TABLE_INVITE,
+            recordInInbox = false
+        )
     }
 
     private suspend fun maybeRecordCompletedMatch(state: MatchState) {

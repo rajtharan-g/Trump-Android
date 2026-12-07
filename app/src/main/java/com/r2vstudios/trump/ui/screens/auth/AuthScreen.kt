@@ -230,7 +230,7 @@ fun AuthScreen(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "Synced",
+                                    text = "Linked",
                                     color = tc.exactGreen,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
@@ -241,7 +241,7 @@ fun AuthScreen(
 
                     HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
                     Text(
-                        text = "Your matches, XP, badges, and collection are backed up to this account.",
+                        text = "Stats, XP, badges, and unlocks are linked to this account. Match history stays on this device.",
                         color = tc.textSecondary,
                         fontSize = 12.sp
                     )

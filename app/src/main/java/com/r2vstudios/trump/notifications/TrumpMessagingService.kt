@@ -9,6 +9,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.r2vstudios.trump.MainActivity
 import com.r2vstudios.trump.R
+import com.r2vstudios.trump.data.local.LocalStorage
 
 class TrumpMessagingService : FirebaseMessagingService() {
 
@@ -20,7 +21,6 @@ class TrumpMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         NotificationHelper.ensureChannels(applicationContext)
-        if (!NotificationHelper.hasNotificationPermission(applicationContext)) return
 
         val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
         val body = message.notification?.body ?: message.data["body"] ?: return
@@ -28,6 +28,16 @@ class TrumpMessagingService : FirebaseMessagingService() {
             ?.trim()
             ?.uppercase()
             ?.takeIf { it.length in 4..8 }
+
+        // Always persist into the in-app Notifications inbox so alerts remain accessible.
+        NotificationInboxStore.get(applicationContext).recordPushMessage(
+            title = title,
+            body = body,
+            roomCode = roomCode
+        )
+
+        val prefs = LocalStorage(applicationContext).getAppPreferences()
+        if (!prefs.notificationsEnabled || !NotificationHelper.hasNotificationPermission(applicationContext)) return
 
         val launchIntent = if (roomCode != null) {
             Intent(Intent.ACTION_VIEW, Uri.parse("trump52://join/$roomCode"), this, MainActivity::class.java)

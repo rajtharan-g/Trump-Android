@@ -15,6 +15,8 @@ import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import com.r2vstudios.trump.notifications.NotificationHelper
+import com.r2vstudios.trump.notifications.NotificationInboxStore
 import com.r2vstudios.trump.ui.sound.SoundEffectsManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +33,9 @@ class AppContainer(context: Context) {
     val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val remoteConfigManager: RemoteConfigManager = RemoteConfigManager(appContext)
     val soundEffectsManager: SoundEffectsManager = SoundEffectsManager()
+    val notificationInbox: NotificationInboxStore = NotificationInboxStore.get(appContext).apply {
+        seedInitialIfNeeded()
+    }
 
     private val _appPreferences = MutableStateFlow(localStorage.getAppPreferences())
     val appPreferences: StateFlow<AppPreferences> = _appPreferences.asStateFlow()
@@ -80,5 +85,9 @@ class AppContainer(context: Context) {
         localStorage.saveAppPreferences(updated)
         soundEffectsManager.setMuted(!updated.soundEnabled)
         soundEffectsManager.setMusicEnabled(updated.musicEnabled)
+        if (!updated.notificationsEnabled) {
+            NotificationHelper.cancelActiveMatchNotifications(appContext)
+            NotificationHelper.cancelScheduledReminder(appContext)
+        }
     }
 }

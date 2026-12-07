@@ -6,6 +6,7 @@ import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.UserProfile
+import com.r2vstudios.trump.notifications.AppNotification
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -22,10 +23,13 @@ data class AppPreferences(
     val appearanceChosenByUser: Boolean = false,
     val musicEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
-    val vibrateEnabled: Boolean = true
+    val vibrateEnabled: Boolean = true,
+    val notificationsEnabled: Boolean = true
 )
 
 class LocalStorage(context: Context) {
+
+    val appContext: Context = context.applicationContext
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("trump_local_store", Context.MODE_PRIVATE)
@@ -123,11 +127,48 @@ class LocalStorage(context: Context) {
         }.apply()
     }
 
+    fun getNotifications(): List<AppNotification> {
+        val raw = prefs.getString(KEY_NOTIFICATIONS, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<AppNotification>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun saveNotifications(items: List<AppNotification>) {
+        prefs.edit()
+            .putString(KEY_NOTIFICATIONS, json.encodeToString(items.take(50)))
+            .apply()
+    }
+
+    fun hasSeededWelcomeNotification(): Boolean =
+        prefs.getBoolean(KEY_NOTIFICATIONS_SEEDED, false)
+
+    fun markWelcomeNotificationSeeded() {
+        prefs.edit().putBoolean(KEY_NOTIFICATIONS_SEEDED, true).apply()
+    }
+
+    fun getLastReminderShownMs(): Long =
+        prefs.getLong(KEY_LAST_REMINDER_SHOWN_MS, 0L)
+
+    fun markReminderShownNow(nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_REMINDER_SHOWN_MS, nowMs).apply()
+    }
+
+    fun hasPromptedNotificationPermission(): Boolean =
+        prefs.getBoolean(KEY_PROMPTED_NOTIF_PERMISSION, false)
+
+    fun markPromptedNotificationPermission() {
+        prefs.edit().putBoolean(KEY_PROMPTED_NOTIF_PERMISSION, true).apply()
+    }
+
     private companion object {
         const val KEY_PROFILE = "current_profile"
         const val KEY_STATS_PREFIX = "stats_"
         const val KEY_HISTORY = "match_history"
         const val KEY_APP_PREFS = "app_preferences"
         const val KEY_ACTIVE_LOCAL_MATCH = "active_local_match"
+        const val KEY_NOTIFICATIONS = "notifications_inbox"
+        const val KEY_NOTIFICATIONS_SEEDED = "notifications_seeded"
+        const val KEY_LAST_REMINDER_SHOWN_MS = "last_reminder_shown_ms"
+        const val KEY_PROMPTED_NOTIF_PERMISSION = "prompted_notif_permission"
     }
 }
