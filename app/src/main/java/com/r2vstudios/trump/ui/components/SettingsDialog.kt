@@ -46,9 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.AppAppearanceMode
+import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.TableThemeOption
-import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
@@ -212,11 +211,7 @@ fun SettingsModalDialog(
                 ) {
                     TableThemeOption.entries.forEach { option ->
                         val selected = option == activeTheme
-                        val swatchColor = when (option) {
-                            TableThemeOption.SATIN_OAK -> OakMid
-                            TableThemeOption.ROYAL_EMERALD -> Color(0xFF14533D)
-                            TableThemeOption.ESPRESSO_LOUNGE -> EspressoBtnTop
-                        }
+                        val swatchColor = tableThemeSwatchColor(option)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (selected) tc.ctaTop else tc.surfaceElevated,
@@ -257,7 +252,7 @@ fun SettingsModalDialog(
 
             Text("Card backs", color = tc.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("CLASSIC", "RUBY", "EMERALD", "GOLD", "ONYX").forEach { style ->
+                ProfileCatalog.CARD_BACK_STYLES.forEach { (style, _) ->
                     val unlocked = style in unlockedCardBacks
                     Surface(
                         shape = RoundedCornerShape(10.dp),

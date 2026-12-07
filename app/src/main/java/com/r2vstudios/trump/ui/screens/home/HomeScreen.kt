@@ -40,12 +40,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
@@ -54,20 +55,15 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,7 +106,6 @@ import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.UserProfile
-import com.r2vstudios.trump.ui.components.EditProfileDialog
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
@@ -167,10 +162,8 @@ fun HomeScreen(
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
-    onRequestAccountDeletion: () -> Unit = {},
     onSignOut: () -> Unit = {}
 ) {
-    var showProfileDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showOnlineSetupDialog by remember { mutableStateOf(false) }
@@ -191,7 +184,6 @@ fun HomeScreen(
     }
     BackHandler(
         enabled = drawerState.isClosed &&
-            !showProfileDialog &&
             !showSettingsDialog &&
             !showPrivacyDialog &&
             !showOnlineSetupDialog &&
@@ -257,10 +249,6 @@ fun HomeScreen(
                 avatarIcon = preferences.avatarIcon,
                 useCustomAvatar = preferences.useCustomAvatar,
                 countryCode = preferences.countryCode,
-                onEditProfile = {
-                    drawerScope.launch { drawerState.close() }
-                    showProfileDialog = true
-                },
                 onOpenFullProfile = {
                     drawerScope.launch { drawerState.close() }
                     onOpenFullProfile()
@@ -455,7 +443,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .clickable { showProfileDialog = true }
+                            .clickable(onClick = onOpenFullProfile)
                     ) {
                         UserAvatarContent(
                             photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
@@ -722,38 +710,6 @@ fun HomeScreen(
         )
     }
 
-    // Edit Profile Modal (Animoji Picker + Player Name + Country)
-    if (showProfileDialog) {
-        EditProfileDialog(
-            currentName = userProfile?.displayName ?: "Player",
-            currentAvatar = preferences.avatarIcon,
-            useCustomAvatar = preferences.useCustomAvatar,
-            photoUrl = userProfile?.photoUrl,
-            currentCountryCode = preferences.countryCode,
-            currentCountryVisibleInOnline = preferences.showCountryInOnline,
-            unlockedAvatars = playerStats?.unlockedAvatars ?: setOf("🦁"),
-            isGuest = userProfile?.isGuest ?: true,
-            email = userProfile?.email,
-            showNameEditor = false,
-            onDismiss = { showProfileDialog = false },
-            onSave = { _, newAvatar, customMode, newCountryCode, showCountryOnline ->
-                onUpdatePreferences {
-                    it.copy(
-                        avatarIcon = newAvatar,
-                        useCustomAvatar = customMode,
-                        countryCode = newCountryCode,
-                        showCountryInOnline = showCountryOnline
-                    )
-                }
-                showProfileDialog = false
-            },
-            onOpenFullStats = {
-                showProfileDialog = false
-                onOpenFullProfile()
-            }
-        )
-    }
-
     // Settings Modal (Preferences only — no duplicate drawer/account flows)
     if (showSettingsDialog) {
         SettingsModalDialog(
@@ -880,317 +836,6 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun RoundsPickerRow(
-    selectedRounds: Int,
-    onSelect: (Int) -> Unit
-) {
-    val tc = TrumpTheme.colors
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = tc.surfaceElevated,
-        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(3, 5).forEach { count ->
-                val selected = selectedRounds == count
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (selected) tc.ctaTop else Color.Transparent,
-                    border = if (selected) BorderStroke(1.dp, tc.gold) else null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { onSelect(count) }
-                ) {
-                    Text(
-                        text = "$count Rounds",
-                        color = if (selected) tc.ctaText else tc.textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun PlayOnlineSetupDialog(
-    selectedRounds: Int,
-    onlinePlayersCount: Int,
-    isNetworkOnline: Boolean,
-    onSelectRounds: (Int) -> Unit,
-    onPlay: () -> Unit,
-    onPracticeOffline: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val tc = TrumpTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = tc.surface,
-        contentColor = tc.textPrimary,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Play Online", color = tc.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                text = if (onlinePlayersCount > 1) {
-                    "$onlinePlayersCount online now · Bots fill open seats"
-                } else {
-                    "4-player table · Bots fill open seats"
-                },
-                color = tc.textSecondary,
-                fontSize = 13.sp
-            )
-            Text("Match length", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            OnlineRoundsPicker(selectedRounds = selectedRounds, onSelect = onSelectRounds)
-            TactileGameButton(
-                text = "Find Table",
-                tone = TactileButtonTone.PRIMARY,
-                height = 50.dp,
-                enabled = isNetworkOnline,
-                onClick = onPlay,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (!isNetworkOnline) {
-                TactileGameButton(
-                    text = "Practice offline",
-                    tone = TactileButtonTone.SECONDARY,
-                    height = 48.dp,
-                    onClick = onPracticeOffline,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnlineRoundsPicker(
-    selectedRounds: Int,
-    onSelect: (Int) -> Unit
-) {
-    val tc = TrumpTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(3 to "Quick", 5 to "Standard").forEach { (rounds, label) ->
-            val selected = selectedRounds == rounds
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = if (selected) tc.goldSoft else tc.surfaceElevated,
-                border = BorderStroke(1.4.dp, if (selected) tc.gold else tc.border),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onSelect(rounds) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "$label · $rounds rounds",
-                        color = if (selected) tc.textPrimary else tc.textSecondary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (selected) {
-                        Text("✓", color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FriendsSetupDialog(
-    selectedRounds: Int,
-    onSelectRounds: (Int) -> Unit,
-    onCreateRoom: () -> Unit,
-    onJoinRoom: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val tc = TrumpTheme.colors
-    var createTabSelected by remember { mutableStateOf(true) }
-    var codeInput by remember { mutableStateOf("") }
-
-    RoyalGameDialog(
-        title = "Play with Friends",
-        subtitle = "Private Card Table",
-        onDismiss = onDismiss
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = tc.surfaceElevated,
-            border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf(true to "Create", false to "Join").forEach { (isCreate, label) ->
-                    val selected = createTabSelected == isCreate
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = if (selected) tc.ctaTop else Color.Transparent,
-                        border = if (selected) BorderStroke(1.dp, tc.gold) else null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable { createTabSelected = isCreate }
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) tc.ctaText else tc.textSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        if (createTabSelected) {
-            Text("Select Rounds", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            RoundsPickerRow(selectedRounds = selectedRounds, onSelect = onSelectRounds)
-        } else {
-            OutlinedTextField(
-                value = codeInput,
-                onValueChange = { raw ->
-                    codeInput = raw.uppercase().filter { it.isLetterOrDigit() }.take(8)
-                },
-                label = { Text("Enter Table Code") },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = tc.gold,
-                    unfocusedBorderColor = tc.border,
-                    focusedLabelColor = tc.gold,
-                    unfocusedLabelColor = tc.textSecondary,
-                    unfocusedTextColor = tc.textPrimary,
-                    focusedTextColor = tc.textPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TactileGameButton(
-                text = "Cancel",
-                tone = TactileButtonTone.SECONDARY,
-                height = 46.dp,
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
-            )
-            TactileGameButton(
-                text = if (createTabSelected) "Create Room" else "Join Table",
-                enabled = createTabSelected || codeInput.length >= 4,
-                tone = TactileButtonTone.PRIMARY,
-                height = 46.dp,
-                onClick = { if (createTabSelected) onCreateRoom() else onJoinRoom(codeInput) },
-                modifier = Modifier.weight(1.4f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SoloSetupDialog(
-    selectedRounds: Int,
-    selectedDifficulty: BotDifficulty,
-    onSelectRounds: (Int) -> Unit,
-    onSelectDifficulty: (BotDifficulty) -> Unit,
-    onStart: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val tc = TrumpTheme.colors
-    RoyalGameDialog(
-        title = "Vs Computer",
-        subtitle = "Offline Instant Table",
-        onDismiss = onDismiss
-    ) {
-        Text("Match Length", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        RoundsPickerRow(selectedRounds = selectedRounds, onSelect = onSelectRounds)
-
-        Text("Bot Difficulty", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            BotDifficulty.entries.forEach { diff ->
-                val selected = selectedDifficulty == diff
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) tc.ctaTop else tc.surfaceElevated,
-                    border = BorderStroke(1.dp, if (selected) tc.gold else tc.border.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectDifficulty(diff) }
-                ) {
-                    Text(
-                        text = diff.name.lowercase().replaceFirstChar { it.uppercase() },
-                        color = if (selected) tc.ctaText else tc.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TactileGameButton(
-                text = "Cancel",
-                tone = TactileButtonTone.SECONDARY,
-                height = 46.dp,
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
-            )
-            TactileGameButton(
-                text = "Start Match",
-                tone = TactileButtonTone.PRIMARY,
-                height = 46.dp,
-                onClick = onStart,
-                modifier = Modifier.weight(1.4f)
-            )
         }
     }
 }
@@ -1709,7 +1354,6 @@ private fun HomeMenuDrawerContent(
     avatarIcon: String,
     useCustomAvatar: Boolean,
     countryCode: String,
-    onEditProfile: () -> Unit,
     onOpenFullProfile: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     unreadNotificationsCount: Int = 0,
@@ -1727,13 +1371,14 @@ private fun HomeMenuDrawerContent(
         drawerContainerColor = tc.surface,
         drawerContentColor = tc.textPrimary
     ) {
-        // Royal Espresso Header inside Drawer
+        // Royal Espresso Header inside Drawer (tapping opens full Profile)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
+                .clickable(onClick = onOpenFullProfile)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1743,10 +1388,7 @@ private fun HomeMenuDrawerContent(
                     shape = RoundedCornerShape(14.dp),
                     color = tc.surfaceElevated,
                     border = BorderStroke(1.5.dp, BrassGoldBright),
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onEditProfile)
+                    modifier = Modifier.size(52.dp)
                 ) {
                     UserAvatarContent(
                         photoUrl = if (useCustomAvatar) null else userProfile?.photoUrl,
@@ -1755,7 +1397,7 @@ private fun HomeMenuDrawerContent(
                         fallbackFontSize = 24.sp
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val country = ProfileCatalog.countryForCode(countryCode)
                     Text(
                         text = if (country != null) "${country.flag} ${userProfile?.displayName ?: "Player"}" else (userProfile?.displayName ?: "Player"),
@@ -1764,17 +1406,10 @@ private fun HomeMenuDrawerContent(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = userProfile?.email ?: if (isGuest) "Guest Session" else "Play Games Account",
+                        text = if (isGuest) "Guest profile · Tap to view" else (userProfile?.email ?: "Synced account · Tap to view"),
                         color = BrassGoldBright,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium
-                    )
-                }
-                IconButton(onClick = onEditProfile) {
-                    Icon(
-                        imageVector = Icons.Filled.Edit,
-                        contentDescription = "Edit Profile",
-                        tint = BrassGoldBright
                     )
                 }
             }
@@ -1787,7 +1422,7 @@ private fun HomeMenuDrawerContent(
                 .background(Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright, BrassGold)))
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         val itemColors = NavigationDrawerItemDefaults.colors(
             unselectedContainerColor = Color.Transparent,
@@ -1795,84 +1430,135 @@ private fun HomeMenuDrawerContent(
             unselectedTextColor = tc.textPrimary
         )
 
-        NavigationDrawerItem(
-            label = { Text("Profile & Stats", fontWeight = FontWeight.Bold) },
-            selected = false,
-            onClick = onOpenFullProfile,
-            icon = { Icon(Icons.Filled.Person, contentDescription = null) },
-            colors = itemColors,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        NavigationDrawerItem(
-            label = { Text("Leaderboard", fontWeight = FontWeight.Bold) },
-            selected = false,
-            onClick = onOpenLeaderboard,
-            icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tc.gold) },
-            colors = itemColors,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        NavigationDrawerItem(
-            label = { Text("Notifications", fontWeight = FontWeight.Bold) },
-            selected = false,
-            onClick = onOpenNotifications,
-            icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary) },
-            badge = if (unreadNotificationsCount > 0) {
-                {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = "PLAY & CLUB",
+                color = tc.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+            )
+
+            NavigationDrawerItem(
+                label = { Text("Profile & Stats", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenFullProfile,
+                icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text("Leaderboard", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenLeaderboard,
+                icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tc.gold) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text("Notifications", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenNotifications,
+                icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary) },
+                badge = if (unreadNotificationsCount > 0) {
+                    {
+                        Surface(
+                            shape = CircleShape,
+                            color = tc.ctaTop
+                        ) {
+                            Text(
+                                text = unreadNotificationsCount.toString(),
+                                color = tc.ctaText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                } else null,
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text("How to Play", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenRules,
+                icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+
+            HorizontalDivider(
+                color = tc.border.copy(alpha = 0.35f),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+            )
+
+            Text(
+                text = "ACCOUNT & APP",
+                color = tc.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+            )
+
+            NavigationDrawerItem(
+                label = {
+                    Column {
+                        Text("Account", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isGuest) "Sign in, sync or reset guest data" else "Cloud backup & account settings",
+                            color = tc.textSecondary,
+                            fontSize = 10.5.sp
+                        )
+                    }
+                },
+                selected = false,
+                onClick = onOpenAccount,
+                icon = { Icon(Icons.Filled.ManageAccounts, contentDescription = null, tint = tc.gold) },
+                badge = {
                     Surface(
-                        shape = CircleShape,
-                        color = tc.ctaTop
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isGuest) tc.goldSoft else tc.exactGreen.copy(alpha = 0.15f)
                     ) {
                         Text(
-                            text = unreadNotificationsCount.toString(),
-                            color = tc.ctaText,
-                            fontSize = 11.sp,
+                            text = if (isGuest) "Guest" else "Synced",
+                            color = if (isGuest) tc.gold else tc.exactGreen,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
-                }
-            } else null,
-            colors = itemColors,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        NavigationDrawerItem(
-            label = { Text("How to Play", fontWeight = FontWeight.Bold) },
-            selected = false,
-            onClick = onOpenRules,
-            icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
-            colors = itemColors,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        NavigationDrawerItem(
-            label = { Text("Settings", fontWeight = FontWeight.Bold) },
-            selected = false,
-            onClick = onOpenSettings,
-            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-            colors = itemColors,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        NavigationDrawerItem(
-            label = { Text("Privacy Policy", fontWeight = FontWeight.Bold) },
-            selected = false,
-            onClick = onOpenPrivacy,
-            icon = { Icon(Icons.Filled.PrivacyTip, contentDescription = null) },
-            colors = itemColors,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-        HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.padding(horizontal = 16.dp))
-
-        if (isGuest) {
-            NavigationDrawerItem(
-                label = { Text("Sign in / Link Account", fontWeight = FontWeight.ExtraBold) },
-                selected = false,
-                onClick = onOpenAccount,
-                icon = { Icon(Icons.Filled.ManageAccounts, contentDescription = null, tint = tc.gold) },
+                },
                 colors = itemColors,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 12.dp)
             )
-        } else {
+            NavigationDrawerItem(
+                label = { Text("Settings", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenSettings,
+                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text("Privacy Policy", fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenPrivacy,
+                icon = { Icon(Icons.Filled.PrivacyTip, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+
+        if (!isGuest) {
+            HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.padding(horizontal = 16.dp))
             NavigationDrawerItem(
                 label = { Text("Log Out", color = tc.dangerCoral, fontWeight = FontWeight.ExtraBold) },
                 selected = false,

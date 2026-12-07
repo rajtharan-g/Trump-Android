@@ -112,6 +112,12 @@ class LocalStorage(context: Context) {
             .apply()
     }
 
+    fun hasCompletedFirstPlayFlow(): Boolean = prefs.getBoolean(KEY_FIRST_PLAY_COMPLETED, false)
+
+    fun markFirstPlayFlowCompleted() {
+        prefs.edit().putBoolean(KEY_FIRST_PLAY_COMPLETED, true).apply()
+    }
+
     fun getPendingLocalMatch(): MatchState? {
         val raw = prefs.getString(KEY_ACTIVE_LOCAL_MATCH, null) ?: return null
         return runCatching { json.decodeFromString<MatchState>(raw) }.getOrNull()
@@ -165,6 +171,7 @@ class LocalStorage(context: Context) {
         const val KEY_STATS_PREFIX = "stats_"
         const val KEY_HISTORY = "match_history"
         const val KEY_APP_PREFS = "app_preferences"
+        const val KEY_FIRST_PLAY_COMPLETED = "first_play_flow_completed"
         const val KEY_ACTIVE_LOCAL_MATCH = "active_local_match"
         const val KEY_NOTIFICATIONS = "notifications_inbox"
         const val KEY_NOTIFICATIONS_SEEDED = "notifications_seeded"

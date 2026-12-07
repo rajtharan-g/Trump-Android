@@ -50,6 +50,7 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
+import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.rules.RulesScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 private object Routes {
     const val SPLASH = "splash"
     const val WELCOME_AUTH = "welcome_auth"
+    const val FIRST_PLAY = "first_play"
     const val HOME = "home"
     const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}"
     const val ONLINE_GAME = "online_game/{roomCode}"
@@ -156,18 +158,11 @@ fun TrumpNavGraph(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var hasCompletedWelcome by remember {
-        mutableStateOf(container.authRepository.hasSignedInUser())
-    }
     val startDestination = remember {
-        when {
-            pendingInviteRoomCode != null && hasCompletedWelcome -> Routes.HOME
-            else -> Routes.SPLASH
-        }
+        if (pendingInviteRoomCode != null) Routes.HOME else Routes.SPLASH
     }
 
-    LaunchedEffect(pendingInviteRoomCode, hasCompletedWelcome) {
-        if (!hasCompletedWelcome) return@LaunchedEffect
+    LaunchedEffect(pendingInviteRoomCode) {
         val inviteCode = pendingInviteRoomCode ?: return@LaunchedEffect
         onInviteConsumed()
         gameViewModel.leaveCurrentOnlineGame()
@@ -211,9 +206,35 @@ fun TrumpNavGraph(
         ) {
             SplashScreen(
                 onFinished = {
-                    // Launch straight into Home so new players reach Guided Practice without a sign-in gate.
-                    navController.navigate(Routes.HOME) {
+                    val isFirstPlay = !container.localStorage.hasCompletedFirstPlayFlow() && currentUser?.isGuest != false
+                    if (currentUser?.isGuest == false) {
+                        container.localStorage.markFirstPlayFlowCompleted()
+                    }
+                    navController.navigate(if (isFirstPlay) Routes.FIRST_PLAY else Routes.HOME) {
                         popUpTo(Routes.SPLASH) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Routes.FIRST_PLAY) {
+            val firstPlayStats by container.statsRepository.observeLocalStats(currentUser?.uid ?: "local_guest")
+                .collectAsStateWithLifecycle(initialValue = PlayerStats(uid = currentUser?.uid ?: "local_guest", displayName = currentUser?.displayName ?: "Player"))
+            FirstPlayScreen(
+                completedLessons = firstPlayStats.completedLessons.size,
+                onLearnBasics = { navController.navigate(Routes.TRICK_SCHOOL) },
+                onGuidedPractice = {
+                    container.localStorage.markFirstPlayFlowCompleted()
+                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", BotDifficulty.EASY, guidedPractice = true)
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.FIRST_PLAY) { inclusive = true }
+                    }
+                    navController.navigate(Routes.SOLO_GAME)
+                },
+                onSkipToHome = {
+                    container.localStorage.markFirstPlayFlowCompleted()
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.FIRST_PLAY) { inclusive = true }
                     }
                 }
             )
@@ -227,12 +248,15 @@ fun TrumpNavGraph(
                 viewModel = authViewModel,
                 isWelcomeMode = true,
                 onSignedInContinue = {
-                    hasCompletedWelcome = true
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.WELCOME_AUTH) { inclusive = true }
                     }
                 },
-                onBack = {}
+                onBack = {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.WELCOME_AUTH) { inclusive = true }
+                    }
+                }
             )
         }
 
@@ -297,31 +321,9 @@ fun TrumpNavGraph(
                 unreadNotificationsCount = notifications.count { !it.isRead },
                 onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
-                onRequestAccountDeletion = {
-                    scope.launch {
-                        val uid = currentUser?.uid
-                        if (!uid.isNullOrBlank()) {
-                            container.statsRepository.deleteUserData(uid)
-                        }
-                        container.authRepository.deleteAccount()
-                            .onSuccess {
-                                hasCompletedWelcome = false
-                                navController.navigate(Routes.WELCOME_AUTH) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            }
-                            .onFailure {
-                                navController.navigate(Routes.AUTH)
-                            }
-                    }
-                },
                 onSignOut = {
                     scope.launch {
                         container.authRepository.signOut()
-                        hasCompletedWelcome = false
-                        navController.navigate(Routes.WELCOME_AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
                     }
                 }
             )
@@ -470,9 +472,13 @@ fun TrumpNavGraph(
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onSaveDisplayName = { newName ->
                     scope.launch {
-                        container.authRepository.updateDisplayName(newName).onSuccess { updated ->
-                            container.statsRepository.syncDisplayName(updated.uid, updated.displayName)
-                        }
+                        container.authRepository.updateDisplayName(newName)
+                            .onSuccess { updated ->
+                                container.statsRepository.syncDisplayName(updated.uid, updated.displayName)
+                            }
+                            .onFailure {
+                                container.statsRepository.syncDisplayName(uid, newName)
+                            }
                     }
                 },
                 onBack = { navController.popBackStack() },
@@ -493,14 +499,6 @@ fun TrumpNavGraph(
             val authViewModel: AuthViewModel = viewModel(
                 factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
             )
-            LaunchedEffect(currentUser) {
-                if (currentUser == null && container.authRepository.isFirebaseConfigured) {
-                    hasCompletedWelcome = false
-                    navController.navigate(Routes.WELCOME_AUTH) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                }
-            }
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = false,

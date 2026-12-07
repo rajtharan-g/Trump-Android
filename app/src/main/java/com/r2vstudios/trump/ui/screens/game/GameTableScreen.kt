@@ -109,6 +109,7 @@ import com.r2vstudios.trump.ui.components.PlayerSeatBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoundSummaryOverlay
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
+import com.r2vstudios.trump.ui.components.TableSurfaceBackdrop
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.theme.BrassGold
@@ -116,9 +117,6 @@ import com.r2vstudios.trump.ui.theme.BronzeInlay
 import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.OakDark
-import com.r2vstudios.trump.ui.theme.OakLight
-import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
@@ -212,7 +210,7 @@ fun GameTableScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed themed Table Backdrop
-        SatinOakWoodBackdrop(
+        TableSurfaceBackdrop(
             tableTheme = tableTheme,
             modifier = Modifier.fillMaxSize()
         )
@@ -760,75 +758,6 @@ fun GameTableScreen(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SatinOakWoodBackdrop(
-    tableTheme: TableThemeOption = TableThemeOption.SATIN_OAK,
-    modifier: Modifier = Modifier
-) {
-    val (gradColors, grainColor, watermarkColor) = when (tableTheme) {
-        TableThemeOption.SATIN_OAK -> Triple(
-            listOf(OakLight, OakMid, OakDark),
-            BronzeInlay,
-            BronzeInlay.copy(alpha = 0.08f)
-        )
-        TableThemeOption.ROYAL_EMERALD -> Triple(
-            listOf(Color(0xFF1A5E46), Color(0xFF114432), Color(0xFF0A2E21)),
-            BrassGold.copy(alpha = 0.65f),
-            BrassGold.copy(alpha = 0.10f)
-        )
-        TableThemeOption.ESPRESSO_LOUNGE -> Triple(
-            listOf(Color(0xFF422C1C), Color(0xFF2D1E13), Color(0xFF1E130B)),
-            BrassGold.copy(alpha = 0.55f),
-            BrassGold.copy(alpha = 0.09f)
-        )
-    }
-
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // Full-bleed Table Base Gradient
-            drawRect(brush = Brush.verticalGradient(colors = gradColors))
-
-            // Subtle surface texture streaks
-            val grainCount = 26
-            val step = h / grainCount
-            for (i in 0 until grainCount) {
-                val y = i * step + (i % 3) * 4f
-                val alpha = if (i % 2 == 0) 0.06f else 0.035f
-                drawLine(
-                    color = grainColor.copy(alpha = alpha),
-                    start = Offset(0f, y),
-                    end = Offset(w, y + ((i % 5) - 2) * 5f),
-                    strokeWidth = (1.5f + (i % 3)).dp.toPx()
-                )
-            }
-
-            // Soft overhead warm lighting vignette
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (tableTheme == TableThemeOption.SATIN_OAK) 0.20f else 0.10f),
-                        Color.Transparent,
-                        Color(0xFF0B0704).copy(alpha = if (tableTheme == TableThemeOption.SATIN_OAK) 0.14f else 0.28f)
-                    ),
-                    center = Offset(w / 2f, h * 0.44f),
-                    radius = maxOf(w, h) * 0.72f
-                )
-            )
-        }
-
-        // Subtle inlaid brass Spade watermark in table center
-        Text(
-            text = "♠",
-            color = watermarkColor,
-            fontSize = 96.sp,
-            fontWeight = FontWeight.Black
-        )
     }
 }
 

@@ -71,6 +71,17 @@ object ProfileCatalog {
         "🦇", "🐝", "🦄", "🦎", "🦍", "🤖"
     )
 
+    val CARD_BACK_STYLES = listOf(
+        "CLASSIC" to "Classic",
+        "RUBY" to "Ruby",
+        "EMERALD" to "Emerald",
+        "GOLD" to "Gold",
+        "ONYX" to "Onyx"
+    )
+
+    fun cardBackLabelFor(style: String): String =
+        CARD_BACK_STYLES.firstOrNull { it.first == style }?.second ?: "Classic"
+
     fun availableAvatarsFor(unlockedAvatars: Set<String>, currentAvatar: String = ""): List<String> =
         (STARTER_AVATARS + unlockedAvatars.filter { it.isNotBlank() } + listOfNotNull(currentAvatar.takeIf { it.isNotBlank() }))
             .distinct()

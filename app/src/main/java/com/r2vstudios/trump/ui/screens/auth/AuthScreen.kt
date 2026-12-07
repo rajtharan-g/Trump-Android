@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,55 +101,82 @@ fun AuthScreen(
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    val isSignedInAccount = user != null && user?.isGuest == false && !isWelcomeMode
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .verticalScroll(rememberScrollState())
-            .padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (!isWelcomeMode) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = tc.textPrimary
                     )
                 }
-                Text(
-                    text = "Account",
-                    color = tc.textPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
-        } else {
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RoyalSpadeCrest(size = 78.dp)
-                Text(
-                    text = "TRUMP",
-                    color = tc.textPrimary,
-                    fontFamily = TrumpDisplayFontFamily,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 4.sp
-                )
-                Text(
-                    text = "Royal Spades • Online Multiplayer",
-                    color = tc.textSecondary,
-                    fontSize = 13.sp
-                )
+                Column {
+                    Text(
+                        text = "ACCOUNT",
+                        color = tc.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.4.sp
+                    )
+                    Text(
+                        text = if (isSignedInAccount) "Signed in · Cloud progress active" else "Guest account · Local device only",
+                        color = tc.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = if (isWelcomeMode) 22.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (isWelcomeMode) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RoyalSpadeCrest(size = 78.dp)
+                    Text(
+                        text = "TRUMP",
+                        color = tc.textPrimary,
+                        fontFamily = TrumpDisplayFontFamily,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 4.sp
+                    )
+                    Text(
+                        text = "Four players. One trump suit. Every trick counts.",
+                        color = tc.textSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
 
         statusMessage?.let { msg ->
             Surface(
@@ -160,8 +188,6 @@ fun AuthScreen(
                 Text(msg, color = tc.textPrimary, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             }
         }
-
-        val isSignedInAccount = user != null && user?.isGuest == false && !isWelcomeMode
 
         // Primary Account / Sign-In Card
         Surface(
@@ -175,6 +201,23 @@ fun AuthScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (isWelcomeMode && user?.isGuest != false) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("New to Trump? Start here.", color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("No account needed. We’ll guide you through your first round, one move at a time.", color = tc.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("Deal", "Learn", "Play").forEachIndexed { step, label ->
+                                Surface(shape = RoundedCornerShape(10.dp), color = tc.surfaceElevated, border = BorderStroke(1.dp, tc.border), modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.padding(vertical = 8.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(listOf("🂠", "♠", "🏆")[step], fontSize = 17.sp)
+                                        Text(label, color = tc.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (step < 2) Text("›", color = tc.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 if (isSignedInAccount) {
                     val activeUser = user!!
                     Row(
@@ -247,6 +290,47 @@ fun AuthScreen(
                     )
                 } else {
                     if (!isWelcomeMode) {
+                        val activeGuestName = user?.displayName?.takeIf { it.isNotBlank() } ?: "Guest Player"
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = tc.surfaceElevated,
+                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = activeGuestName,
+                                        color = tc.textPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = "Saved on this device only",
+                                        color = tc.textSecondary,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = tc.goldSoft,
+                                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.6f))
+                                ) {
+                                    Text(
+                                        text = "Guest",
+                                        color = tc.gold,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "SAVE YOUR PROGRESS",
@@ -263,7 +347,7 @@ fun AuthScreen(
                         }
                     }
 
-                    if (SHOW_GOOGLE_SIGN_IN && viewModel.isFirebaseConfigured) {
+                    if (SHOW_GOOGLE_SIGN_IN && viewModel.isFirebaseConfigured && !isWelcomeMode) {
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
@@ -360,13 +444,16 @@ fun AuthScreen(
                     )
 
                     TactileGameButton(
-                        text = "Play as Guest",
+                        text = "Start as Guest",
                         enabled = !isBusy,
                         tone = TactileButtonTone.PRIMARY,
                         height = 50.dp,
                         onClick = { viewModel.updateGuestOrDisplayName(displayName) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (isWelcomeMode) {
+                        Text("Progress stays on this device. You can link an account later.", color = tc.textSecondary, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
                 } else if (user?.isGuest == true) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -488,31 +575,32 @@ fun AuthScreen(
             }
         }
 
-        if (user != null && !isWelcomeMode) {
-            if (user?.isGuest == false) {
+            if (!isWelcomeMode) {
+                if (isSignedInAccount) {
+                    OutlinedButton(
+                        onClick = { showSignOutConfirm = true },
+                        enabled = !isBusy,
+                        border = BorderStroke(1.dp, tc.border),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Log Out", color = tc.textPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+
                 OutlinedButton(
-                    onClick = { showSignOutConfirm = true },
+                    onClick = { showDeleteConfirm = true },
                     enabled = !isBusy,
-                    border = BorderStroke(1.dp, tc.border),
+                    border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.7f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Log Out", color = tc.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (!isSignedInAccount) "Reset Guest Data" else "Delete Account & Data",
+                        color = tc.dangerCoral,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-            }
-
-            OutlinedButton(
-                onClick = { showDeleteConfirm = true },
-                enabled = !isBusy,
-                border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.7f)),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (user?.isGuest == true) "Reset Guest Data" else "Delete Account & Data",
-                    color = tc.dangerCoral,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }
@@ -554,7 +642,7 @@ fun AuthScreen(
     }
 
     if (showDeleteConfirm) {
-        val isGuestAccount = user?.isGuest == true
+        val isGuestAccount = !isSignedInAccount
         RoyalGameDialog(
             title = if (isGuestAccount) "Reset Guest Data?" else "Delete Account?",
             subtitle = if (isGuestAccount) "Start fresh on this device" else "This action cannot be undone",

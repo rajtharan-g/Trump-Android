@@ -152,14 +152,22 @@ fun NotificationsScreen(
                         tint = tc.textPrimary
                     )
                 }
-                Text(
-                    text = "NOTIFICATIONS",
-                    color = tc.textPrimary,
-                    fontFamily = TrumpUiFontFamily,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.4.sp
-                )
+                Column {
+                    Text(
+                        text = "NOTIFICATIONS",
+                        color = tc.textPrimary,
+                        fontFamily = TrumpUiFontFamily,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.4.sp
+                    )
+                    Text(
+                        text = if (unreadCount > 0) "$unreadCount unread alert${if (unreadCount == 1) "" else "s"}" else "Invites & club updates",
+                        color = tc.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
 
             if (unreadCount > 0) {

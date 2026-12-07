@@ -189,15 +189,15 @@ class FirebaseAuthRepository(
         if (!isFirebaseConfigured) {
             return localFallback.updateDisplayName(displayName)
         }
+        val clean = displayName.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Display name cannot be empty."))
+        val existingUser = FirebaseAuth.getInstance().currentUser
+            ?: return signInAsGuest(clean)
         return runCatching {
-            val clean = displayName.trim()
-            require(clean.isNotEmpty()) { "Display name cannot be empty." }
-            val user = FirebaseAuth.getInstance().currentUser
-                ?: error("Sign in before updating your display name.")
-            user.updateProfile(
+            existingUser.updateProfile(
                 userProfileChangeRequest { this.displayName = clean }
             ).await()
-            user.toUserProfile(overrideName = clean)
+            existingUser.toUserProfile(overrideName = clean)
         }
     }
 

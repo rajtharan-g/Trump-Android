@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.BronzeInlay
@@ -76,6 +77,9 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.ExactGreen
+import com.r2vstudios.trump.ui.theme.OakDark
+import com.r2vstudios.trump.ui.theme.OakLight
+import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -624,4 +628,82 @@ fun MatchResultAnimationOverlay(
 @Composable
 fun GoldConfettiOverlay(modifier: Modifier = Modifier) {
     MatchResultAnimationOverlay(tier = MatchResultTier.WINNER, modifier = modifier)
+}
+
+fun tableThemeSwatchColor(theme: TableThemeOption): Color = when (theme) {
+    TableThemeOption.SATIN_OAK -> OakMid
+    TableThemeOption.ROYAL_EMERALD -> Color(0xFF14533D)
+    TableThemeOption.ESPRESSO_LOUNGE -> EspressoBtnTop
+}
+
+/**
+ * Shared textured tabletop surface (gradient base, wood/felt grain streaks,
+ * overhead studio vignette, and inlaid center Spade watermark).
+ */
+@Composable
+fun TableSurfaceBackdrop(
+    tableTheme: TableThemeOption = TableThemeOption.SATIN_OAK,
+    modifier: Modifier = Modifier,
+    grainStreaks: Int = 26,
+    watermarkSize: androidx.compose.ui.unit.TextUnit = 96.sp,
+    watermarkAlphaScale: Float = 1f
+) {
+    val (gradColors, grainColor, watermarkColor) = when (tableTheme) {
+        TableThemeOption.SATIN_OAK -> Triple(
+            listOf(OakLight, OakMid, OakDark),
+            BronzeInlay,
+            BronzeInlay.copy(alpha = 0.08f * watermarkAlphaScale)
+        )
+        TableThemeOption.ROYAL_EMERALD -> Triple(
+            listOf(Color(0xFF1A5E46), Color(0xFF114432), Color(0xFF0A2E21)),
+            BrassGold.copy(alpha = 0.65f),
+            BrassGold.copy(alpha = 0.10f * watermarkAlphaScale)
+        )
+        TableThemeOption.ESPRESSO_LOUNGE -> Triple(
+            listOf(Color(0xFF422C1C), Color(0xFF2D1E13), Color(0xFF1E130B)),
+            BrassGold.copy(alpha = 0.55f),
+            BrassGold.copy(alpha = 0.09f * watermarkAlphaScale)
+        )
+    }
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            drawRect(brush = Brush.verticalGradient(colors = gradColors))
+
+            val streaks = grainStreaks.coerceAtLeast(1)
+            val step = h / streaks
+            for (i in 0 until streaks) {
+                val y = i * step + (i % 3) * 4f
+                val alpha = if (i % 2 == 0) 0.06f else 0.035f
+                drawLine(
+                    color = grainColor.copy(alpha = alpha),
+                    start = Offset(0f, y),
+                    end = Offset(w, y + ((i % 5) - 2) * 5f),
+                    strokeWidth = (1.5f + (i % 3)).dp.toPx()
+                )
+            }
+
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (tableTheme == TableThemeOption.SATIN_OAK) 0.20f else 0.10f),
+                        Color.Transparent,
+                        Color(0xFF0B0704).copy(alpha = if (tableTheme == TableThemeOption.SATIN_OAK) 0.14f else 0.28f)
+                    ),
+                    center = Offset(w / 2f, h * 0.44f),
+                    radius = maxOf(w, h) * 0.72f
+                )
+            )
+        }
+
+        Text(
+            text = "♠",
+            color = watermarkColor,
+            fontSize = watermarkSize,
+            fontWeight = FontWeight.Black
+        )
+    }
 }

@@ -130,13 +130,22 @@ class AuthViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             _statusMessage.value = null
-            val uid = _currentUser.value?.uid
-            if (!uid.isNullOrBlank()) {
-                statsRepository?.deleteUserData(uid)
+            val current = _currentUser.value
+            val uid = current?.uid ?: "local_guest"
+            statsRepository?.deleteUserData(uid)
+            if (current != null) {
+                authRepository.deleteAccount()
+                    .onSuccess {
+                        _statusMessage.value = if (current.isGuest) {
+                            "Guest data cleared."
+                        } else {
+                            "Account and data deleted."
+                        }
+                    }
+                    .onFailure { _statusMessage.value = it.message ?: "Unable to delete account." }
+            } else {
+                _statusMessage.value = "Guest data cleared."
             }
-            authRepository.deleteAccount()
-                .onSuccess { _statusMessage.value = "Account and data deleted." }
-                .onFailure { _statusMessage.value = it.message ?: "Unable to delete account." }
             _isBusy.value = false
         }
     }
