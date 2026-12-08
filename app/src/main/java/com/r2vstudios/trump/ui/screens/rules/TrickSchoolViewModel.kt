@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.domain.repository.AuthRepository
+import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
+import android.content.Context
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import com.r2vstudios.trump.notifications.NotificationCategory
 import com.r2vstudios.trump.notifications.NotificationInboxStore
@@ -18,7 +20,8 @@ import kotlinx.coroutines.launch
 class TrickSchoolViewModel(
     private val authRepository: AuthRepository,
     private val statsRepository: StatsRepository,
-    private val notificationInbox: NotificationInboxStore
+    private val notificationInbox: NotificationInboxStore,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     val completedLessons: StateFlow<Set<String>> = authRepository.currentUser
@@ -32,6 +35,9 @@ class TrickSchoolViewModel(
             val uid = user?.uid ?: "local_guest"
             val displayName = user?.displayName ?: "Player"
             val unlockedNew = statsRepository.completeTrickSchoolLesson(uid, displayName, lessonId)
+            if (unlockedNew) FirebaseAnalyticsEvents.log(appContext, "lesson_completed") {
+                putString("lesson_id", lessonId)
+            }
             if (unlockedNew && completedLessons.value + lessonId == setOf("follow_suit", "use_trump", "make_bid")) {
                 notificationInbox.recordInAppEvent(
                     title = "Trick School Graduate",
@@ -45,10 +51,11 @@ class TrickSchoolViewModel(
     class Factory(
         private val authRepository: AuthRepository,
         private val statsRepository: StatsRepository,
-        private val notificationInbox: NotificationInboxStore
+        private val notificationInbox: NotificationInboxStore,
+        private val appContext: Context? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TrickSchoolViewModel(authRepository, statsRepository, notificationInbox) as T
+            TrickSchoolViewModel(authRepository, statsRepository, notificationInbox, appContext) as T
     }
 }

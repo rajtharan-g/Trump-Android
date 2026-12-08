@@ -13,7 +13,6 @@ class NotificationInboxViewModel(private val store: NotificationInboxStore) : Vi
     fun markAllRead() = store.markAllRead()
     fun dismiss(id: String) = store.dismiss(id)
     fun clearAll() = store.clearAll()
-    fun clearMail() = store.clearMail()
 
     class Factory(private val store: NotificationInboxStore) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

@@ -52,7 +52,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,10 +85,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
-import com.r2vstudios.trump.ui.components.BotBadgeIcon
 import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
+import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
@@ -118,6 +117,7 @@ private data class RankedLeaderboardItem(
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
     isFirebaseConfigured: Boolean,
+    currentCountryCode: String = "",
     showBackButton: Boolean = true,
     applyNavigationBarPadding: Boolean = true,
     onBack: () -> Unit
@@ -128,7 +128,7 @@ fun LeaderboardScreen(
     var currentPage by remember { mutableIntStateOf(0) }
     var sheetVisible by remember { mutableStateOf(false) }
 
-    val sortedEntries = remember(entries, sortMode) {
+    val sortedEntries = remember(entries, sortMode, currentCountryCode) {
         val comparator = when (sortMode) {
             LeaderboardSortMode.POINTS -> compareByDescending<LeaderboardEntry> { it.totalPoints }
                 .thenByDescending { it.gamesWon }
@@ -142,13 +142,18 @@ fun LeaderboardScreen(
             LeaderboardSortMode.RATING -> compareByDescending<LeaderboardEntry> { it.skillRating }
                 .thenByDescending { it.totalPoints }
         }
-        entries.sortedWith(comparator).mapIndexed { index, entry ->
+        entries.map { entry ->
+            if (entry.isCurrentUser && entry.countryCode.isBlank()) entry.copy(countryCode = currentCountryCode) else entry
+        }.sortedWith(comparator).mapIndexed { index, entry ->
             RankedLeaderboardItem(rank = index + 1, entry = entry)
         }
     }
 
     val topThree = remember(sortedEntries) { sortedEntries.take(3) }
-    val restEntries = remember(sortedEntries) { sortedEntries.drop(3) }
+    val restEntries = remember(sortedEntries) { sortedEntries.drop(3).filterNot { it.entry.isCurrentUser } }
+    val pinnedCurrentUser = remember(sortedEntries) {
+        sortedEntries.firstOrNull { it.entry.isCurrentUser && it.rank > 3 }
+    }
     val totalPages = remember(restEntries) {
         if (restEntries.isEmpty()) 1 else ((restEntries.size - 1) / LEADERBOARD_PAGE_SIZE) + 1
     }
@@ -169,14 +174,6 @@ fun LeaderboardScreen(
         if (from < to) restEntries.subList(from, to) else emptyList()
     }
 
-    val currentUserOutsideTop3 = remember(restEntries) {
-        restEntries.firstOrNull { it.entry.isCurrentUser }
-    }
-    val currentUserPage = remember(restEntries, currentUserOutsideTop3) {
-        val idx = restEntries.indexOfFirst { it.entry.isCurrentUser }
-        if (idx >= 0) idx / LEADERBOARD_PAGE_SIZE else null
-    }
-
     val refreshSpin = rememberInfiniteTransition(label = "lbRefresh")
     val refreshAngle by refreshSpin.animateFloat(
         initialValue = 0f,
@@ -194,75 +191,62 @@ fun LeaderboardScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
     ) {
-        // Framed Top Navigation Bar matching Trick School
-        Surface(
-            color = tc.surface.copy(alpha = 0.96f),
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .height(52.dp)
         ) {
-            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .padding(horizontal = 10.dp)
+            if (showBackButton) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.CenterStart).size(48.dp)
                 ) {
-                    if (showBackButton) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = tc.textPrimary
-                            )
-                        }
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.align(Alignment.Center)
-                    ) {
-                        Text(
-                            text = "LEADERBOARD",
-                            color = tc.textPrimary,
-                            fontFamily = TrumpUiFontFamily,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.8.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        if (sortedEntries.isNotEmpty()) {
-                            Text(
-                                text = if (isFirebaseConfigured) "${sortedEntries.size} Global Challengers" else "${sortedEntries.size} Ranked Players",
-                                color = tc.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { viewModel.refresh() },
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh",
-                            tint = tc.gold,
-                            modifier = Modifier.graphicsLayer {
-                                rotationZ = if (isLoading) refreshAngle else 0f
-                            }
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = tc.textPrimary
+                    )
                 }
-                HorizontalDivider(color = tc.border.copy(alpha = 0.38f), thickness = 1.dp)
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Text(
+                    text = "LEADERBOARD",
+                    color = tc.textPrimary,
+                    fontFamily = TrumpUiFontFamily,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.2.sp,
+                    textAlign = TextAlign.Center
+                )
+                if (sortedEntries.isNotEmpty()) {
+                    Text(
+                        text = if (isFirebaseConfigured) "${sortedEntries.size} Global Challengers" else "${sortedEntries.size} Ranked Players",
+                        color = tc.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = { viewModel.refresh() },
+                modifier = Modifier.align(Alignment.CenterEnd).size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = "Refresh",
+                    tint = tc.gold,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = if (isLoading) refreshAngle else 0f
+                    }
+                )
             }
         }
 
@@ -408,47 +392,9 @@ fun LeaderboardScreen(
                             .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Pinned Quick-Jump Banner when User is on another page
-                        if (currentUserOutsideTop3 != null && currentUserPage != null && currentUserPage != safePage) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = tc.goldSoft,
-                                border = BorderStroke(1.2.dp, tc.gold),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { currentPage = currentUserPage }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.MyLocation,
-                                            contentDescription = null,
-                                            tint = tc.gold,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "You are #${currentUserOutsideTop3.rank} (${primaryMetricLabel(currentUserOutsideTop3.entry, sortMode)})",
-                                            color = tc.textPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                    Text(
-                                        text = "Jump Page ${currentUserPage + 1} →",
-                                        color = tc.gold,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            }
+                        // Keep the player's own row fixed while the rankings below scroll or paginate.
+                        pinnedCurrentUser?.let { pinned ->
+                            LeaderboardRow(rank = pinned.rank, item = pinned.entry, sortMode = sortMode)
                         }
 
                         if (restEntries.isEmpty()) {
@@ -767,10 +713,11 @@ private fun PodiumAvatarColumn(
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             )
-            if (item.isBot) {
-                BotBadgeIcon(badgeSize = 13.dp)
+                        val flag = ProfileCatalog.flagForCode(item.countryCode)
+                        if (flag.isNotEmpty()) {
+                            Text(flag, fontSize = 12.sp)
             }
         }
 
@@ -1024,10 +971,11 @@ private fun LeaderboardRow(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = if (isMe) "${item.displayName} (You)" else item.displayName,
@@ -1036,10 +984,11 @@ private fun LeaderboardRow(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f)
                         )
-                        if (item.isBot) {
-                            BotBadgeIcon(badgeSize = 14.dp)
+                        val flag = ProfileCatalog.flagForCode(item.countryCode)
+                        if (flag.isNotEmpty()) {
+                            Text(flag, fontSize = 13.sp)
                         }
                     }
                     Text(

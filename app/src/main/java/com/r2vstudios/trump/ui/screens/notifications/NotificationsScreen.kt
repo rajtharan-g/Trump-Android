@@ -77,6 +77,7 @@ private enum class NotificationFilter(val label: String) {
     ALL("All"),
     UNREAD("Unread"),
     INVITES("Invites"),
+    REWARDS("Rewards"),
     UPDATES("Updates")
 }
 
@@ -90,7 +91,9 @@ fun NotificationsScreen(
     onDismissNotification: (String) -> Unit,
     onClearAll: () -> Unit,
     onOpenInviteRoom: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    showBackButton: Boolean = true,
+    applyNavigationBarPadding: Boolean = true
 ) {
     val tc = TrumpTheme.colors
     val context = LocalContext.current
@@ -125,8 +128,41 @@ fun NotificationsScreen(
             NotificationFilter.ALL -> notifications
             NotificationFilter.UNREAD -> notifications.filter { !it.isRead }
             NotificationFilter.INVITES -> notifications.filter { it.category == NotificationCategory.TABLE_INVITE }
-            NotificationFilter.UPDATES -> notifications.filter { it.category != NotificationCategory.TABLE_INVITE }
+            NotificationFilter.REWARDS -> notifications.filter { it.category == NotificationCategory.REWARD }
+            NotificationFilter.UPDATES -> notifications.filter { it.category == NotificationCategory.ANNOUNCEMENT }
         }
+    }
+    val (emptyIcon, emptyTitle, emptyDescription) = when {
+        notifications.isEmpty() && activeFilter == NotificationFilter.ALL -> Triple(
+            "📥",
+            "Your inbox is clear",
+            "Invites, rewards, and club updates will show up here."
+        )
+        activeFilter == NotificationFilter.UNREAD -> Triple(
+            "✅",
+            "You’re all caught up",
+            "There are no unread notifications right now."
+        )
+        activeFilter == NotificationFilter.INVITES -> Triple(
+            "🎴",
+            "No invites yet",
+            "Invitations to join a friend’s table will appear here."
+        )
+        activeFilter == NotificationFilter.REWARDS -> Triple(
+            "🏆",
+            "No rewards yet",
+            "Play matches to earn rewards and unlock badges."
+        )
+        activeFilter == NotificationFilter.UPDATES -> Triple(
+            "📣",
+            "No updates yet",
+            "Trump Club news and announcements will appear here."
+        )
+        else -> Triple(
+            "📥",
+            "Nothing in All",
+            "Invites, rewards, and club updates will show up here."
+        )
     }
 
     Column(
@@ -134,56 +170,45 @@ fun NotificationsScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
             .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            .then(if (applyNavigationBarPadding) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = tc.textPrimary
-                    )
-                }
-                Column {
-                    Text(
-                        text = "NOTIFICATIONS",
-                        color = tc.textPrimary,
-                        fontFamily = TrumpUiFontFamily,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.4.sp
-                    )
-                    Text(
-                        text = if (unreadCount > 0) "$unreadCount unread alert${if (unreadCount == 1) "" else "s"}" else "Invites & club updates",
-                        color = tc.textSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+        Box(modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            if (showBackButton) {
+                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = tc.textPrimary)
                 }
             }
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = "INBOX",
+                    color = tc.textPrimary,
+                    fontFamily = TrumpUiFontFamily,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.2.sp
+                )
+                Text(
+                    text = if (unreadCount > 0) "$unreadCount unread inbox item${if (unreadCount == 1) "" else "s"}" else "Invites, rewards, and club updates",
+                    color = tc.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
 
-            if (unreadCount > 0) {
+        if (unreadCount > 0) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = tc.surface,
                     border = BorderStroke(1.dp, tc.gold),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onMarkAllRead)
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onMarkAllRead)
                 ) {
                     Text(
                         text = "Mark all read",
@@ -234,16 +259,16 @@ fun NotificationsScreen(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "Game & Table Alerts",
+                                text = "Push notifications",
                                 color = tc.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = when {
-                                    !notificationsEnabled -> "Push banners muted in app"
-                                    !hasSystemPermission -> "Phone permission needed for push banners"
-                                    else -> "Ready for room invites & club updates"
+                                    !notificationsEnabled -> "Room invites and game alerts are muted"
+                                    !hasSystemPermission -> "Allow notifications in Android settings"
+                                    else -> "Room invites and game alerts can reach your phone"
                                 },
                                 color = tc.textSecondary,
                                 fontSize = 11.sp,
@@ -370,16 +395,16 @@ fun NotificationsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(text = "🔔", fontSize = 32.sp)
+                        Text(text = emptyIcon, fontSize = 32.sp)
                         Text(
-                            text = if (notifications.isEmpty()) "You’re all caught up" else "Nothing in ${activeFilter.label}",
+                            text = emptyTitle,
                             color = tc.textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Friend table invites, milestone rewards, and Trump Club notices will appear here.",
+                            text = emptyDescription,
                             color = tc.textSecondary,
                             fontSize = 12.5.sp,
                             textAlign = TextAlign.Center
@@ -409,7 +434,7 @@ fun NotificationsScreen(
 
             if (notifications.isNotEmpty()) {
                 TactileGameButton(
-                    text = "Clear all notifications",
+                    text = "Clear inbox",
                     tone = TactileButtonTone.SECONDARY,
                     height = 42.dp,
                     onClick = onClearAll,

@@ -1,5 +1,8 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -31,7 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -179,6 +184,12 @@ fun RoundSummaryOverlay(
                         add("🔥 +${breakdown.dailyStreakXp} Daily (${breakdown.dailyStreakDays}d)")
                     }
                 }
+                val coinBreakdownParts = buildList {
+                    if (breakdown.completionCoins > 0) add("+${breakdown.completionCoins} Match")
+                    if (breakdown.winCoins > 0) add("+${breakdown.winCoins} Win")
+                    if (breakdown.exactBidCoins > 0) add("+${breakdown.exactBidCoins} Exact")
+                    if (breakdown.dailyQuestCoins > 0) add("+${breakdown.dailyQuestCoins} Daily quest")
+                }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -200,24 +211,7 @@ fun RoundSummaryOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AnimatedXpRewardPill(xpEarned = breakdown.totalXp)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (totalExactHitsInMatch > 0) tc.exactGreen.copy(alpha = 0.14f) else tc.surfaceElevated,
-                            border = BorderStroke(
-                                1.dp,
-                                if (totalExactHitsInMatch > 0) tc.exactGreen.copy(alpha = 0.7f) else tc.border.copy(alpha = 0.6f)
-                            )
-                        ) {
-                            Text(
-                                text = "🎯 $totalExactHitsInMatch of $totalRounds Exact Bids",
-                                color = tc.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
+                        AnimatedCoinRewardPill(coinsEarned = breakdown.totalCoins)
                     }
                     Text(
                         text = breakdownParts.joinToString("  •  "),
@@ -226,31 +220,90 @@ fun RoundSummaryOverlay(
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
+                    if (coinBreakdownParts.isNotEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            GoldCoinBadge(size = 15.dp)
+                            Text(
+                                text = coinBreakdownParts.joinToString("  •  "),
+                                color = tc.textSecondary,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    Text(
+                        text = "🎯 $totalExactHitsInMatch of $totalRounds exact bids",
+                        color = if (totalExactHitsInMatch > 0) tc.exactGreen else tc.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                     if (breakdown.unlockedBadges.isNotEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = tc.goldSoft,
-                            border = BorderStroke(1.2.dp, tc.gold),
+                            shape = RoundedCornerShape(16.dp),
+                            color = tc.surface,
+                            border = BorderStroke(1.4.dp, tc.gold),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "🏅 Unlocked:",
+                                    text = if (breakdown.unlockedBadges.size == 1) "NEW ACHIEVEMENT" else "NEW ACHIEVEMENTS",
                                     color = tc.gold,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.sp
                                 )
-                                Text(
-                                    text = breakdown.unlockedBadges.joinToString("  •  ") { "${it.symbol} ${it.label}" },
-                                    color = tc.textPrimary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
+                                breakdown.unlockedBadges.forEachIndexed { index, badge ->
+                                    var revealed by remember(badge.label) { mutableStateOf(false) }
+                                    LaunchedEffect(badge.label) {
+                                        delay(index * 120L + 40L)
+                                        revealed = true
+                                    }
+                                    AnimatedVisibility(
+                                        visible = revealed,
+                                        enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.78f, animationSpec = spring(dampingRatio = 0.55f))
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(13.dp),
+                                            color = tc.surfaceElevated,
+                                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                AchievementBadgeArtwork(
+                                                    type = AchievementBadgeType.fromLabel(badge.label),
+                                                    earned = true,
+                                                    size = 52.dp
+                                                )
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(
+                                                        text = badge.label,
+                                                        color = tc.textPrimary,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                    Text(
+                                                        text = "You earned this badge",
+                                                        color = tc.gold,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -591,6 +644,39 @@ private fun AnimatedXpRewardPill(
                     softWrap = false
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedCoinRewardPill(coinsEarned: Int) {
+    val tc = TrumpTheme.colors
+    val count = remember(coinsEarned) { Animatable(0f) }
+    LaunchedEffect(coinsEarned) {
+        count.animateTo(
+            targetValue = coinsEarned.toFloat(),
+            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = tc.goldSoft,
+        border = BorderStroke(1.2.dp, tc.gold)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            GoldCoinBadge(size = 15.dp)
+            Text(
+                text = "+${count.value.roundToInt().coerceAtLeast(0)} Coins",
+                color = tc.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

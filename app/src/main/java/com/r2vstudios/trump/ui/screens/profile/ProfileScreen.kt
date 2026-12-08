@@ -1,8 +1,8 @@
 package com.r2vstudios.trump.ui.screens.profile
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,13 +34,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,16 +81,31 @@ import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.ui.components.CardBackView
+import com.r2vstudios.trump.ui.components.AnimojiAvatar
+import com.r2vstudios.trump.ui.components.AchievementBadgeArtwork
+import com.r2vstudios.trump.ui.components.AchievementBadgeType
+import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.EditProfileDialog
+import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.TableSurfaceBackdrop
 import com.r2vstudios.trump.ui.components.UserAvatarContent
 import com.r2vstudios.trump.ui.theme.BrassGold
+import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.CreamSurface
+import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
+import com.r2vstudios.trump.ui.theme.EspressoBtnText
+import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import java.time.LocalDate
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
+import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
+import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
+import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun ProfileScreen(
@@ -96,186 +114,210 @@ fun ProfileScreen(
     preferences: AppPreferences,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onSaveDisplayName: (String) -> Unit,
-    onPlayPracticeMatch: () -> Unit,
+    onGoogleSignIn: (GoogleSignInResult) -> Unit = {},
+    isFirebaseConfigured: Boolean = false,
+    isAccountBusy: Boolean = false,
+    accountStatusMessage: String? = null,
+    onOpenAccount: () -> Unit = {},
+    popupMode: Boolean = false,
     showBackButton: Boolean = true,
     applyNavigationBarPadding: Boolean = true,
-    unreadNotificationsCount: Int = 0,
-    mailCount: Int = 0,
-    onOpenNotifications: (() -> Unit)? = null,
-    onOpenMail: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val tc = TrumpTheme.colors
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showAccountDialog by remember { mutableStateOf(false) }
+    var isRequestingGoogle by remember { mutableStateOf(false) }
+    var googleError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val selectedCountry = ProfileCatalog.countryForCode(preferences.countryCode)
     val displayName = userProfile?.displayName ?: stats.displayName.ifBlank { "Player" }
-    var activeSection by remember { mutableStateOf(ProfileSection.INFO) }
-    var activeInfoTab by remember { mutableStateOf(ProfileInfoTab.BASIC_INFO) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
-    ) {
-        // Framed Top Navigation Bar matching Leaderboard & Trick School
-        Surface(
-            color = tc.surface.copy(alpha = 0.98f),
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+    val rootModifier = if (popupMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+    Column(modifier = rootModifier.background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))) {
+        if (popupMode) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(82.dp)
-                        .padding(horizontal = 10.dp)
+                        .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
+                        .height(66.dp)
+                        .padding(horizontal = 18.dp)
                 ) {
-                    if (showBackButton) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = tc.textPrimary
-                            )
-                        }
-                    }
-
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.align(Alignment.Center)
+                        modifier = Modifier.align(Alignment.CenterStart).padding(end = 48.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
-                            text = "PROFILE",
-                            color = tc.textPrimary,
+                            text = "Profile",
+                            color = EspressoBtnText,
                             fontFamily = TrumpUiFontFamily,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 2.2.sp,
-                            textAlign = TextAlign.Center
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = if (userProfile?.isGuest != false) "Guest profile" else "Cloud synced",
-                            color = tc.textSecondary,
+                            color = BrassGoldBright,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-
-                    if (onOpenNotifications != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            IconButton(
-                                onClick = onOpenNotifications,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary
-                                )
-                            }
-                            if (unreadNotificationsCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 10.dp, end = 10.dp)
-                                        .size(8.dp)
-                                        .background(tc.dangerCoral, CircleShape)
-                                )
-                            }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.65f)),
+                        modifier = Modifier.align(Alignment.CenterEnd).size(30.dp).clip(CircleShape)
+                            .clickable(onClick = onBack)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close Profile", tint = EspressoBtnText, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
-                HorizontalDivider(color = tc.border.copy(alpha = 0.55f), thickness = 1.dp)
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(2.dp)
+                        .background(Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright, BrassGold)))
+                )
+            }
+        } else {
+            Surface(
+                color = tc.surface.copy(alpha = 0.98f),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(82.dp).padding(horizontal = 10.dp)) {
+                        if (showBackButton) {
+                            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = tc.textPrimary)
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.Center)) {
+                            Text("PROFILE", color = tc.textPrimary, fontFamily = TrumpUiFontFamily, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp, textAlign = TextAlign.Center)
+                            Text(if (userProfile?.isGuest != false) "Guest profile" else "Cloud synced", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        }
+                    }
+                    HorizontalDivider(color = tc.border.copy(alpha = 0.55f), thickness = 1.dp)
+                }
             }
         }
 
-        BoxWithConstraints(
+        Column(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
+                .then(if (popupMode) Modifier else Modifier.weight(1f))
                 .then(if (applyNavigationBarPadding) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            val wideLayout = maxWidth >= 600.dp
-            Row(Modifier.fillMaxSize()) {
-                if (wideLayout) {
-                    ProfileSectionNavigation(
-                        activeSection = activeSection,
-                        mailCount = mailCount,
-                        onSelect = { section ->
-                            if (section == ProfileSection.MAIL && onOpenMail != null) onOpenMail()
-                            else activeSection = section
-                        },
-                        vertical = true
+            ProfileIdentityCard(
+                displayName = displayName,
+                selectedCountry = selectedCountry,
+                userProfile = userProfile,
+                preferences = preferences,
+                onEdit = { showEditProfileDialog = true }
+            )
+            Text(
+                text = "PROFILE DETAILS",
+                color = tc.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.1.sp,
+                modifier = Modifier.padding(start = 2.dp, top = 2.dp)
+            )
+            ProfileHubAction(
+                icon = Icons.Filled.ManageAccounts,
+                title = "Account & sync",
+                subtitle = if (userProfile?.isGuest == false) {
+                    userProfile.email ?: "Progress synced to your account"
+                } else {
+                    "Guest account · progress stays on this device"
+                },
+                onClick = { showAccountDialog = true }
+            )
+        }
+    }
+
+    if (showAccountDialog) {
+        RoyalGameDialog(
+            title = if (userProfile?.isGuest == false) "Account Connected" else "Guest Account",
+            subtitle = "Progress & sync",
+            onDismiss = { showAccountDialog = false }
+        ) {
+            Text(
+                text = if (userProfile?.isGuest == false) {
+                    "Your profile and game progress are connected${userProfile.email?.let { " to $it" } ?: ""}."
+                } else {
+                    "Your progress is saved on this device. Connect an account to keep it across devices."
+                },
+                color = tc.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+            if (userProfile?.isGuest != false) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            isRequestingGoogle = true
+                            googleError = null
+                            GoogleSignInHelper.requestGoogleSignIn(context)
+                                .onSuccess(onGoogleSignIn)
+                                .onFailure { error ->
+                                    val message = error.message.orEmpty()
+                                    if (!message.contains("cancel", ignoreCase = true)) googleError = message
+                                }
+                            isRequestingGoogle = false
+                        }
+                    },
+                    enabled = isFirebaseConfigured && !isAccountBusy && !isRequestingGoogle,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFFDADCE0)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF1F1F1F)
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    GoogleGLogo(modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Sign in with Google",
+                        color = Color(0xFF1F1F1F),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-
-                Column(Modifier.weight(1f).fillMaxSize()) {
-                    if (!wideLayout) {
-                        ProfileSectionNavigation(
-                            activeSection = activeSection,
-                            mailCount = mailCount,
-                            onSelect = { section ->
-                                if (section == ProfileSection.MAIL && onOpenMail != null) onOpenMail()
-                                else activeSection = section
-                            },
-                            vertical = false
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = if (wideLayout) 18.dp else 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (activeSection) {
-                            ProfileSection.INFO -> {
-                                ProfileInfoNavigation(activeInfoTab, onSelect = { activeInfoTab = it })
-                                if (activeInfoTab == ProfileInfoTab.BASIC_INFO) {
-                                    ProfileIdentityCard(
-                                        displayName = displayName,
-                                        stats = stats,
-                                        selectedCountry = selectedCountry,
-                                        userProfile = userProfile,
-                                        preferences = preferences,
-                                        onEdit = { showEditProfileDialog = true }
-                                    )
-                                    ProfileStatsSummary(stats)
-                                } else {
-                                    ProfileBadgeShelf(stats = stats, onPlayPracticeMatch = onPlayPracticeMatch)
-                                }
-                            }
-                            ProfileSection.PERSONALIZE -> CollectionShowcase(
-                                stats = stats,
-                                preferences = preferences,
-                                onSelectCardBack = { style -> onUpdatePreferences { it.copy(cardBackStyle = style) } },
-                                onSelectTableTheme = { theme -> onUpdatePreferences { it.copy(tableTheme = theme.name) } }
-                            )
-                            ProfileSection.MAIL -> {
-                                Text(
-                                    "Your mailbox is quiet. The Trump Club team must be busy at the table.",
-                                    color = tc.textSecondary,
-                                    modifier = Modifier.padding(16.dp)
-                                )
-                            }
-                        }
-                    }
+                if (isRequestingGoogle || isAccountBusy) {
+                    Text("Connecting to Google…", color = tc.textSecondary, fontSize = 10.sp)
                 }
+                if (!isFirebaseConfigured) {
+                    Text("Account connection isn’t available in this build yet.", color = tc.textSecondary, fontSize = 10.sp)
+                }
+                googleError?.let { Text(it, color = tc.dangerCoral, fontSize = 11.sp) }
             }
+            accountStatusMessage?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = tc.textSecondary, fontSize = 11.sp)
+            }
+            TactileGameButton(
+                text = "Manage account & delete data",
+                tone = TactileButtonTone.SECONDARY,
+                height = 42.dp,
+                onClick = {
+                    showAccountDialog = false
+                    onOpenAccount()
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            TactileGameButton(
+                text = "Close",
+                tone = TactileButtonTone.SECONDARY,
+                height = 42.dp,
+                onClick = { showAccountDialog = false },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -309,102 +351,35 @@ fun ProfileScreen(
     }
 }
 
-private enum class ProfileSection(val label: String) {
-    INFO("Info"), PERSONALIZE("Personalize"), MAIL("Mail")
-}
-
-private enum class ProfileInfoTab(val label: String) {
-    BASIC_INFO("Basic info"), BADGES("Badges")
-}
-
 @Composable
-private fun ProfileSectionNavigation(
-    activeSection: ProfileSection,
-    mailCount: Int,
-    onSelect: (ProfileSection) -> Unit,
-    vertical: Boolean
-) {
-    val tc = TrumpTheme.colors
-    if (vertical) {
-        Column(
-            modifier = Modifier.width(122.dp).padding(start = 10.dp, end = 8.dp, top = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            ProfileSection.entries.forEach { section ->
-                ProfileSectionTab(section, activeSection == section, mailCount, Modifier.fillMaxWidth(), onSelect)
-            }
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ProfileSection.entries.forEach { section ->
-                ProfileSectionTab(section, activeSection == section, mailCount, Modifier.weight(1f), onSelect)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileSectionTab(
-    section: ProfileSection,
-    selected: Boolean,
-    mailCount: Int,
-    modifier: Modifier,
-    onSelect: (ProfileSection) -> Unit
+private fun ProfileHubAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
 ) {
     val tc = TrumpTheme.colors
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) tc.ctaTop else tc.surface.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, if (selected) tc.gold.copy(alpha = 0.8f) else tc.border.copy(alpha = 0.62f)),
-        modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable { onSelect(section) }
+        shape = RoundedCornerShape(14.dp),
+        color = tc.surface,
+        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = section.label.uppercase(),
-                color = if (selected) tc.ctaText else tc.textSecondary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.35.sp,
-                maxLines = 1
-            )
-            if (section == ProfileSection.MAIL && mailCount > 0) {
-                Text(" $mailCount", color = if (selected) tc.ctaText else tc.gold, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Surface(shape = CircleShape, color = tc.goldSoft, modifier = Modifier.size(38.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = tc.gold, modifier = Modifier.size(19.dp))
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun ProfileInfoNavigation(activeTab: ProfileInfoTab, onSelect: (ProfileInfoTab) -> Unit) {
-    val tc = TrumpTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        ProfileInfoTab.entries.forEach { tab ->
-            val selected = tab == activeTab
-            Surface(
-                shape = RoundedCornerShape(7.dp),
-                color = if (selected) tc.surfaceElevated else Color.Transparent,
-                border = BorderStroke(1.dp, if (selected) tc.gold.copy(alpha = 0.72f) else tc.border.copy(alpha = 0.5f)),
-                modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable { onSelect(tab) }
-            ) {
-                Text(
-                    tab.label.uppercase(),
-                    color = if (selected) tc.gold else tc.textSecondary,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.65.sp,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text(subtitle, color = tc.textSecondary, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            Text("›", color = tc.gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -412,7 +387,6 @@ private fun ProfileInfoNavigation(activeTab: ProfileInfoTab, onSelect: (ProfileI
 @Composable
 private fun ProfileIdentityCard(
     displayName: String,
-    stats: PlayerStats,
     selectedCountry: CountryOption?,
     userProfile: UserProfile?,
     preferences: AppPreferences,
@@ -420,8 +394,6 @@ private fun ProfileIdentityCard(
 ) {
     val tc = TrumpTheme.colors
     val clipboard = LocalClipboardManager.current
-    val level = (preferences.avatarIcon.length + 1).coerceAtLeast(1)
-    val levelProgress = (stats.experiencePoints % 50) / 50f
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = tc.surface,
@@ -449,14 +421,22 @@ private fun ProfileIdentityCard(
                 Text(displayName, color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 selectedCountry?.let { Text("${it.flag} ${it.name}", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                 userProfile?.uid?.let { uid ->
-                    Text(
-                        text = "ID  ${uid.takeLast(10).uppercase()}  ·  COPY",
-                        color = tc.gold,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.35.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { clipboard.setText(AnnotatedString(uid)) }.padding(vertical = 2.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "ID  ${uid.takeLast(10).uppercase()}",
+                            color = tc.gold,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.35.sp,
+                            maxLines = 1
+                        )
+                        IconButton(
+                            onClick = { clipboard.setText(AnnotatedString(uid)) },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy player ID", tint = tc.gold, modifier = Modifier.size(13.dp))
+                        }
+                    }
                 }
             }
             Surface(
@@ -465,61 +445,132 @@ private fun ProfileIdentityCard(
                 border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.58f)),
                 modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onEdit)
             ) {
-                Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, tint = tc.gold, modifier = Modifier.size(13.dp))
-                    Text("EDIT", color = tc.textPrimary, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = CircleShape,
-                    color = tc.goldSoft,
-                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.75f)),
-                    modifier = Modifier.size(28.dp)
+                Box(
+                    modifier = Modifier.size(34.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(level.toString(), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                    }
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit profile", tint = tc.gold, modifier = Modifier.size(16.dp))
                 }
-                LinearProgressIndicator(
-                    progress = { levelProgress },
-                    color = tc.gold,
-                    trackColor = tc.border.copy(alpha = 0.45f),
-                    strokeCap = StrokeCap.Round,
-                    modifier = Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(4.dp))
-                )
-                Text("XP ${stats.experiencePoints} / ${(level * 50)}", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ProfileStatsSummary(stats: PlayerStats) {
+fun ProgressScreen(
+    stats: PlayerStats,
+    onPlayFirstMatch: () -> Unit
+) {
     val tc = TrumpTheme.colors
-    val items = listOf(
-        "MATCHES" to stats.gamesPlayed.toString(),
-        "WINS" to stats.gamesWon.toString(),
-        "EXACT" to stats.exactBidsHit.toString(),
-        "XP" to stats.experiencePoints.toString()
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("PLAYER RECORD", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-        items.chunked(2).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowItems.forEach { (label, value) ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = tc.surface,
-                        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.68f)),
-                        modifier = Modifier.weight(1f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(58.dp)) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "PROGRESS",
+                    color = tc.textPrimary,
+                    fontFamily = TrumpUiFontFamily,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp
+                )
+                Text(
+                    text = "Your stats and milestones",
+                    color = tc.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        RewardsProgressCard(stats, onPlayFirstMatch)
+
+        PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
+
+        ProfileBadgeShelf(stats = stats, onPlayPracticeMatch = onPlayFirstMatch)
+    }
+}
+
+@Composable
+private fun RewardsProgressCard(stats: PlayerStats, onPlayQuest: () -> Unit) {
+    val tc = TrumpTheme.colors
+    val questComplete = stats.dailyCoinQuestEpochDay == LocalDate.now().toEpochDay()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tc.surface,
+        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.62f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("REWARDS", color = tc.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    Text("Coins and daily goals", color = tc.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = tc.goldSoft,
+                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(label, color = tc.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-                            Text(value, color = tc.gold, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                        }
+                        GoldCoinBadge(size = 17.dp)
+                        Text("${stats.coins}", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
+                }
+            }
+            HorizontalDivider(color = tc.border.copy(alpha = 0.45f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(if (questComplete) "✓" else "🎯", color = if (questComplete) tc.exactGreen else tc.gold, fontSize = 20.sp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (questComplete) "Daily quest complete" else "Daily quest",
+                        color = tc.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (questComplete) "You made an exact bid · +10 coins" else "Make an exact bid in a match · +10 coins",
+                        color = tc.textSecondary,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    )
+                }
+                if (!questComplete) {
+                    TactileGameButton(
+                        text = "Play",
+                        tone = TactileButtonTone.SECONDARY,
+                        height = 44.dp,
+                        onClick = onPlayQuest
+                    )
                 }
             }
         }
@@ -591,45 +642,10 @@ private fun StatsAndHistorySection(
     onToggleShowAllHistory: () -> Unit,
     onPlayFirstMatch: () -> Unit
 ) {
+    PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
+    if (stats.gamesPlayed == 0) return
+
     val tc = TrumpTheme.colors
-
-    if (stats.gamesPlayed == 0) {
-        Surface(
-            shape = RoundedCornerShape(9.dp),
-            color = tc.surface,
-            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.48f)),
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Play your first match to start your record",
-                    color = tc.textPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Your win rate, exact bids, streaks, and match history will appear here.",
-                    color = tc.textSecondary,
-                    fontSize = 12.5.sp
-                )
-                TactileGameButton(
-                    text = "Play Guided Match",
-                    tone = TactileButtonTone.PRIMARY,
-                    height = 46.dp,
-                    onClick = onPlayFirstMatch,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-        return
-    }
-
-    // Unified Stats Card (no fragmented nested stat cards)
-    UnifiedPerformanceCard(stats = stats)
 
     // Recent Matches List
     Row(
@@ -693,6 +709,47 @@ private fun StatsAndHistorySection(
             }
         }
     }
+}
+
+@Composable
+private fun PerformanceStatsSection(stats: PlayerStats, onPlayFirstMatch: () -> Unit) {
+    val tc = TrumpTheme.colors
+    if (stats.gamesPlayed == 0) {
+        Surface(
+            shape = RoundedCornerShape(9.dp),
+            color = tc.surface,
+            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.48f)),
+            shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Play your first match to start your record",
+                    color = tc.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Your win rate, exact bids, streaks, and match history will appear here.",
+                    color = tc.textSecondary,
+                    fontSize = 12.5.sp
+                )
+                TactileGameButton(
+                    text = "Play Guided Match",
+                    tone = TactileButtonTone.PRIMARY,
+                    height = 46.dp,
+                    onClick = onPlayFirstMatch,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        return
+    }
+
+    UnifiedPerformanceCard(stats = stats)
 }
 
 @Composable
@@ -921,9 +978,9 @@ private fun CollectionAndBadgesSection(
 private fun ProfileBadgeShelf(stats: PlayerStats, onPlayPracticeMatch: () -> Unit) {
     val tc = TrumpTheme.colors
     val badges = listOf(
-        ProfileBadge("🏆", "First match", stats.gamesPlayed > 0, stats.gamesPlayed.coerceAtMost(1), 1, "Finish your first match", "Play a match"),
-        ProfileBadge("🎯", "Exact bid", stats.exactBidsHit > 0, stats.exactBidsHit.coerceAtMost(1), 1, "Call and win your bid", "Practice a bid"),
-        ProfileBadge("🔥", "3-win streak", stats.bestWinStreak >= 3, stats.bestWinStreak.coerceAtMost(3), 3, "Win 3 matches in a row", "Play a match")
+        ProfileBadge("First match", stats.gamesPlayed > 0, stats.gamesPlayed.coerceAtMost(1), 1, "Finish your first match", "Play a match", "matches", AchievementBadgeType.FIRST_MATCH, "Your first match is in the books!"),
+        ProfileBadge("Exact bid", stats.exactBidsHit > 0, stats.exactBidsHit.coerceAtMost(1), 1, "Call and win your bid", "Practice a bid", "exact bids", AchievementBadgeType.EXACT_BID, "You called your bid and delivered."),
+        ProfileBadge("3-win streak", stats.bestWinStreak >= 3, stats.bestWinStreak.coerceAtMost(3), 3, "Win 3 matches in a row", "Play a match", "wins", AchievementBadgeType.WIN_STREAK, "Three wins in a row. What a run!")
     )
     var selectedBadgeLabel by remember { mutableStateOf<String?>(null) }
     val selectedBadge = badges.firstOrNull { it.label == selectedBadgeLabel }
@@ -943,121 +1000,103 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayPracticeMatch: () -> Uni
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "BADGES",
+                    text = "Badge collection",
                     color = tc.textPrimary,
-                    fontSize = 11.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.sp
+                    letterSpacing = 0.1.sp
                 )
-                Text(
-                    text = "${badges.count { it.earned }} of ${badges.size} earned",
-                    color = tc.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            val badgeScrollState = rememberScrollState()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(badgeScrollState),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                badges.forEach { badge ->
-                    val selected = selectedBadgeLabel == badge.label
-                    val tileBorderWidth by animateDpAsState(
-                        targetValue = if (selected) 1.7.dp else 1.dp,
-                        animationSpec = tween(180),
-                        label = "badgeTileBorder_${badge.label}"
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (badges.any { it.earned }) tc.goldSoft else tc.surfaceElevated,
+                    border = BorderStroke(1.dp, if (badges.any { it.earned }) tc.gold.copy(alpha = 0.55f) else tc.border),
+                ) {
+                    Text(
+                        text = "${badges.count { it.earned }} / ${badges.size} EARNED",
+                        color = if (badges.any { it.earned }) tc.gold else tc.textSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                     )
-                    Surface(
-                        onClick = { selectedBadgeLabel = if (selected) null else badge.label },
-                        shape = RoundedCornerShape(9.dp),
-                        color = if (badge.earned) tc.goldSoft.copy(alpha = 0.3f) else tc.surface.copy(alpha = 0.9f),
-                        border = BorderStroke(
-                            width = tileBorderWidth,
-                            color = when {
-                                selected -> tc.goldBright
-                                badge.earned -> tc.gold.copy(alpha = 0.95f)
-                                else -> tc.border.copy(alpha = 0.45f)
-                            }
-                        ),
-                        modifier = Modifier.width(148.dp)
+                }
+            }
+            Text(
+                text = "Milestones from your games, with your next goal at a glance.",
+                color = tc.textSecondary,
+                fontSize = 11.sp
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                badges.chunked(2).forEach { rowBadges ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(11.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        rowBadges.forEach { badge ->
+                            val selected = selectedBadgeLabel == badge.label
+                            val progress = if (badge.earned) 1f else (badge.progress.toFloat() / badge.goal).coerceIn(0f, 1f)
+                            Surface(
+                                onClick = { selectedBadgeLabel = if (selected) null else badge.label },
+                                shape = RoundedCornerShape(13.dp),
+                                color = tc.surfaceElevated.copy(alpha = 0.72f),
+                                border = BorderStroke(
+                                    width = if (selected || badge.earned) 1.5.dp else 1.dp,
+                                    color = when {
+                                        selected -> tc.goldBright
+                                        badge.earned -> tc.gold.copy(alpha = 0.9f)
+                                        else -> tc.border.copy(alpha = 0.75f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(158.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(38.dp),
-                                    contentAlignment = Alignment.Center
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (badge.earned) tc.gold.copy(alpha = 0.18f) else tc.surfaceElevated,
-                                        border = BorderStroke(
-                                            if (badge.earned) 1.5.dp else 1.dp,
-                                            if (badge.earned) tc.goldBright else tc.border.copy(alpha = 0.45f)
-                                        ),
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(text = badge.symbol, fontSize = 22.sp)
-                                        }
-                                    }
-                                    if (!badge.earned) {
-                                        Text(
-                                            text = "🔒",
-                                            fontSize = 9.sp,
-                                            modifier = Modifier.align(Alignment.BottomEnd)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = if (badge.earned) "OWNED" else "${badge.progress} / ${badge.goal}",
-                                    color = if (badge.earned) tc.goldBright else tc.textSecondary,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            Text(
-                                text = badge.label,
-                                color = tc.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (!badge.earned) {
-                                LinearProgressIndicator(
-                                    progress = { (badge.progress.toFloat() / badge.goal).coerceIn(0f, 1f) },
-                                    color = tc.gold,
-                                    trackColor = tc.border.copy(alpha = 0.45f),
-                                    strokeCap = StrokeCap.Round,
-                                    drawStopIndicator = {},
-                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
-                                )
-                            } else {
-                                Surface(
-                                    shape = RoundedCornerShape(5.dp),
-                                    color = tc.gold.copy(alpha = 0.2f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
+                                    AchievementBadgeArtwork(
+                                        type = badge.artwork,
+                                        earned = badge.earned,
+                                        size = 52.dp
+                                    )
                                     Text(
-                                        text = "IN YOUR COLLECTION",
-                                        color = tc.goldBright,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 0.8.sp,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                        text = badge.label,
+                                        color = tc.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (badge.earned) badge.earnedMessage else badge.requirement,
+                                        color = tc.textSecondary,
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.height(25.dp)
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        color = if (badge.earned) tc.exactGreen else tc.gold,
+                                        trackColor = tc.border.copy(alpha = 0.55f),
+                                        strokeCap = StrokeCap.Round,
+                                        drawStopIndicator = {},
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+                                    )
+                                    Text(
+                                        text = if (badge.earned) "✦ Badge earned" else "${badge.progress} / ${badge.goal} ${badge.progressUnit}  →",
+                                        color = if (badge.earned) tc.gold else tc.textSecondary,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
                                     )
                                 }
                             }
+                        }
+                        if (rowBadges.size == 1) {
+                            ComingSoonBadgeCard(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -1075,19 +1114,19 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayPracticeMatch: () -> Uni
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Text(
-                            text = if (badge.earned) "${badge.symbol} ${badge.label} · Collected" else "How to earn ${badge.symbol} ${badge.label}",
+                            text = badge.label,
                             color = tc.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = if (badge.earned) "Great play — keep building your collection." else "${badge.requirement} · Progress: ${badge.progress} of ${badge.goal}",
+                            text = if (badge.earned) badge.earnedMessage else "${badge.requirement} · ${badge.progress} of ${badge.goal} ${badge.progressUnit} so far.",
                             color = tc.textSecondary,
                             fontSize = 11.sp
                         )
                         if (!badge.earned) {
                             TactileGameButton(
-                                text = badge.actionLabel,
+                                text = "${badge.actionLabel}  →",
                                 tone = TactileButtonTone.PRIMARY,
                                 height = 48.dp,
                                 onClick = onPlayPracticeMatch,
@@ -1102,14 +1141,61 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayPracticeMatch: () -> Uni
 }
 
 private data class ProfileBadge(
-    val symbol: String,
     val label: String,
     val earned: Boolean,
     val progress: Int,
     val goal: Int,
     val requirement: String,
-    val actionLabel: String
+    val actionLabel: String,
+    val progressUnit: String,
+    val artwork: AchievementBadgeType,
+    val earnedMessage: String
 )
+
+@Composable
+private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = tc.surfaceElevated.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.38f)),
+        modifier = modifier.height(158.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            AnimojiAvatar(
+                icon = "✨",
+                modifier = Modifier.size(52.dp).clip(CircleShape)
+            )
+            Text(
+                text = "Coming soon",
+                color = tc.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text(
+                text = "More badges are on the way.",
+                color = tc.textSecondary,
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.height(25.dp)
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "STAY TUNED",
+                color = tc.gold,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
 
 @Composable
 private fun CollectionShowcase(

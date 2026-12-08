@@ -150,9 +150,9 @@ fun PlayingCardView(
     )
 
     val borderStroke = when {
-        highlightColor != null -> BorderStroke(2.5.dp, animatedHighlightColor)
+        highlightColor != null -> BorderStroke(if (isSelected) 3.dp else 2.5.dp, animatedHighlightColor)
         isWinnerGlow -> BorderStroke(2.5.dp, BrassGoldBright)
-        isSelected -> BorderStroke(2.dp, BrassGold)
+        isSelected -> BorderStroke(3.dp, BrassGoldBright)
         onClick != null && isPlayable -> BorderStroke(2.dp, BrassGold)
         else -> BorderStroke(1.2.dp, CardBorder)
     }

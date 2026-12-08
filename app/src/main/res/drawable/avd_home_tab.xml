@@ -1,0 +1,6 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_home_tab_vector">
+    <target
+        android:name="homeGroup"
+        android:animation="@animator/home_tab_select" />
+</animated-vector>

@@ -17,6 +17,7 @@ interface StatsRepository {
         localPlayerId: String
     ): MatchXpBreakdown
     suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean
+    suspend fun purchaseCosmetic(uid: String, displayName: String, cosmeticId: String): Boolean = false
     suspend fun syncDisplayName(uid: String, displayName: String)
     suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {}
     suspend fun syncAccountProgress(uid: String) {}

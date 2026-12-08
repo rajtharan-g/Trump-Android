@@ -1,6 +1,8 @@
 package com.r2vstudios.trump.data.local
 
 import com.r2vstudios.trump.domain.model.BadgeReward
+import com.r2vstudios.trump.domain.model.CoinCalculator
+import com.r2vstudios.trump.domain.model.CoinShopCatalog
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
@@ -82,6 +84,9 @@ class LocalStatsRepository(
         ensureLegacyDataMigrated()
         val breakdownAndHistory = database.withTransaction {
         val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+        if ("match_${finalState.matchId}_completion" in current.coinTransactions) {
+            return@withTransaction MatchXpBreakdown(0, 0, 0, 0, current.currentDailyStreak)
+        }
         val todayEpochDay = LocalDate.now().toEpochDay()
         val xpBreakdown = XpCalculator.calculateForMatch(
             wonMatch = wonMatch,
@@ -96,6 +101,18 @@ class LocalStatsRepository(
             .firstOrNull { it.playerId == localPlayerId && it.isExactHit }
         val questXp = if (!current.exactBidQuestCompleted && exactResult != null) 10 else 0
         val questMessage = exactResult?.let { "Exact bid! You called ${it.bid} and won ${it.tricksWon}." }
+        val completionCoins = CoinCalculator.MATCH_COMPLETION
+        val winCoins = if (wonMatch) CoinCalculator.MATCH_WIN_BONUS else 0
+        val exactBidCoins = CoinCalculator.exactBidReward(exactHits)
+        val dailyQuestCoins = if (
+            exactHits > 0 && current.dailyCoinQuestEpochDay != todayEpochDay
+        ) CoinCalculator.DAILY_EXACT_BID_QUEST else 0
+        val coinTransactions = current.coinTransactions.toMutableMap().apply {
+            put("match_${finalState.matchId}_completion", completionCoins)
+            if (winCoins > 0) put("match_${finalState.matchId}_win", winCoins)
+            if (exactBidCoins > 0) put("match_${finalState.matchId}_exact", exactBidCoins)
+            if (dailyQuestCoins > 0) put("daily_exact_bid_$todayEpochDay", dailyQuestCoins)
+        }
         val newWinStreak = if (wonMatch) current.currentWinStreak + 1 else 0
         val newGamesWon = current.gamesWon + if (wonMatch) 1 else 0
         val earnedMatchAvatars = buildSet {
@@ -113,6 +130,8 @@ class LocalStatsRepository(
             totalPoints = current.totalPoints + myScore,
             bestMatchScore = maxOf(current.bestMatchScore, myScore),
             experiencePoints = current.experiencePoints + xpBreakdown.totalXp + questXp,
+            coinTransactions = coinTransactions,
+            dailyCoinQuestEpochDay = if (dailyQuestCoins > 0) todayEpochDay else current.dailyCoinQuestEpochDay,
             exactBidQuestCompleted = current.exactBidQuestCompleted || questXp > 0,
             unlockedAvatars = current.unlockedAvatars + earnedMatchAvatars,
             unlockedCardBacks = current.unlockedCardBacks + if (current.gamesPlayed == 0) setOf("RUBY") else emptySet(),
@@ -154,7 +173,15 @@ class LocalStatsRepository(
                 add(BadgeReward("🔥", "3-win streak"))
             }
         }
-        xpBreakdown.copy(unlockedBadges = unlockedBadges, questXp = questXp, questMessage = if (questXp > 0) questMessage else null)
+        xpBreakdown.copy(
+            unlockedBadges = unlockedBadges,
+            questXp = questXp,
+            questMessage = if (questXp > 0) questMessage else null,
+            completionCoins = completionCoins,
+            winCoins = winCoins,
+            exactBidCoins = exactBidCoins,
+            dailyQuestCoins = dailyQuestCoins
+        )
         }
         return breakdownAndHistory
     }
@@ -174,6 +201,7 @@ class LocalStatsRepository(
             val updated = current.copy(
                 displayName = displayName,
                 experiencePoints = current.experiencePoints + 10,
+                coinTransactions = current.coinTransactions + ("lesson_$lessonId" to CoinCalculator.LESSON_COMPLETION),
                 completedLessons = current.completedLessons + lessonId,
                 unlockedAvatars = current.unlockedAvatars + rewards.first + if (allDone) setOf("🐍") else emptySet(),
                 unlockedCardBacks = current.unlockedCardBacks + rewards.second + if (allDone) setOf("ONYX") else emptySet(),
@@ -184,6 +212,30 @@ class LocalStatsRepository(
             storage.savePlayerStats(updated)
             true
         }
+    }
+
+    override suspend fun purchaseCosmetic(uid: String, displayName: String, cosmeticId: String): Boolean {
+        val item = CoinShopCatalog.items.firstOrNull { it.id == cosmeticId } ?: return false
+        ensureLegacyDataMigrated()
+        val updated = database.withTransaction {
+            val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+            if (CoinShopCatalog.isOwned(item, current) || current.coins < item.price) return@withTransaction null
+            current.copy(
+                displayName = displayName.ifBlank { current.displayName },
+                coinTransactions = current.coinTransactions + ("purchase_${item.id}" to -item.price),
+                unlockedCardBacks = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK) {
+                    current.unlockedCardBacks + item.key
+                } else current.unlockedCardBacks,
+                unlockedTableThemes = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME) {
+                    current.unlockedTableThemes + item.key
+                } else current.unlockedTableThemes,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            ).also { stats ->
+                dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(stats)))
+                storage.savePlayerStats(stats)
+            }
+        }
+        return updated != null
     }
 
     override suspend fun syncDisplayName(uid: String, displayName: String) {
@@ -223,6 +275,8 @@ class LocalStatsRepository(
                 totalPoints = account.totalPoints + guest.totalPoints,
                 bestMatchScore = maxOf(account.bestMatchScore, guest.bestMatchScore),
                 experiencePoints = account.experiencePoints + guest.experiencePoints,
+                coinTransactions = account.coinTransactions + guest.coinTransactions,
+                dailyCoinQuestEpochDay = maxOf(account.dailyCoinQuestEpochDay, guest.dailyCoinQuestEpochDay),
                 currentWinStreak = if (guestIsNewer) guest.currentWinStreak else account.currentWinStreak,
                 bestWinStreak = maxOf(account.bestWinStreak, guest.bestWinStreak),
                 currentDailyStreak = if (guestIsNewer) guest.currentDailyStreak else account.currentDailyStreak,

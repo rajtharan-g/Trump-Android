@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.model.OnlineRoom
 import com.r2vstudios.trump.domain.model.RoomStatus
@@ -72,18 +73,24 @@ class OnlineLobbyViewModel(
         quickMatchJob = viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
+            FirebaseAnalyticsEvents.log(appContext, "matchmaking_started") { putInt("round_count", totalRounds) }
             val user = ensureUser() ?: run {
                 _isBusy.value = false
                 return@launch
             }
             onlineMatchRepository.findOrJoinQuickMatch(user, totalRounds)
                 .onSuccess { room ->
+                    FirebaseAnalyticsEvents.log(appContext, "matchmaking_completed") {
+                        putInt("round_count", totalRounds)
+                        putBoolean("room_reused", room.seats.size > 1)
+                    }
                     observeRoom(room.roomCode)
                     if (room.isPublicMatchmaking) {
                         startPublicMatchmakingTimer(room)
                     }
                 }
                 .onFailure {
+                    FirebaseAnalyticsEvents.log(appContext, "matchmaking_failed") { putInt("round_count", totalRounds) }
                     _errorMessage.value = it.message ?: "Unable to join online matchmaking."
                 }
             _isBusy.value = false
@@ -100,9 +107,11 @@ class OnlineLobbyViewModel(
             }
             onlineMatchRepository.createRoom(user, totalRounds = totalRounds)
                 .onSuccess { room ->
+                    FirebaseAnalyticsEvents.log(appContext, "private_room_created") { putInt("round_count", totalRounds) }
                     observeRoom(room.roomCode)
                 }
                 .onFailure {
+                    FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "create_room") }
                     _errorMessage.value = it.message ?: "Failed to create room."
                 }
             _isBusy.value = false
@@ -119,9 +128,11 @@ class OnlineLobbyViewModel(
             }
             onlineMatchRepository.joinRoom(roomCode, user)
                 .onSuccess { room ->
+                    FirebaseAnalyticsEvents.log(appContext, "private_room_joined") { putString("entry_method", "code") }
                     observeRoom(room.roomCode)
                 }
                 .onFailure {
+                    FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "join_room") }
                     _errorMessage.value = it.message ?: "Failed to join room."
                 }
             _isBusy.value = false

@@ -105,12 +105,16 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.Card
+import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.UserProfile
+import com.r2vstudios.trump.domain.model.CoinShopItem
+import com.r2vstudios.trump.ui.components.CoinWalletDialog
+import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
@@ -175,9 +179,11 @@ fun HomeScreen(
     isAccountBusy: Boolean = false,
     accountStatusMessage: String? = null,
     onGoogleSignIn: (com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult) -> Unit = {},
-    onSignOut: () -> Unit = {}
+    onSignOut: () -> Unit = {},
+    onPurchaseCosmetic: suspend (String) -> Boolean = { false }
 ) {
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showCoinWalletDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showOnlineSetupDialog by remember { mutableStateOf(false) }
     var showFriendsSetupDialog by remember { mutableStateOf(false) }
@@ -253,7 +259,7 @@ fun HomeScreen(
     )
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !showFirstRoundSpotlight,
+        gesturesEnabled = false,
         drawerContent = {
             HomeMenuDrawerContent(
                 userProfile = userProfile,
@@ -333,45 +339,34 @@ fun HomeScreen(
                 verticalArrangement = if (scrollFallback) Arrangement.spacedBy(10.dp) else Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            // Top Row: Clean Menu on left + centered live/club status pill (no cluttered right icons)
+            // Header actions keep account and preferences one tap away without a drawer.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                Box(
+                Surface(
+                    shape = CircleShape,
+                    color = tc.surfaceElevated,
+                    border = BorderStroke(1.5.dp, tc.gold.copy(alpha = 0.72f)),
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .size(48.dp),
-                    contentAlignment = Alignment.Center
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenFullProfile)
                 ) {
-                    IconButton(
-                        onClick = { drawerScope.launch { drawerState.open() } },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Menu,
-                            contentDescription = "Open Menu",
-                            tint = tc.textPrimary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    if (unreadNotificationsCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 10.dp, end = 9.dp)
-                                .size(8.dp)
-                                .background(tc.dangerCoral, CircleShape)
-                        )
-                    }
+                    UserAvatarContent(
+                        photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
+                        fallbackText = preferences.avatarIcon,
+                        fallbackColor = tc.textPrimary,
+                        fallbackFontSize = 19.sp
+                    )
                 }
-
                 // Centered single status/brand pill so the lower grid stays uncluttered
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(horizontal = 54.dp),
+                        .padding(horizontal = 74.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     when {
@@ -412,6 +407,45 @@ fun HomeScreen(
                                 maxLines = 1
                             )
                         }
+                    }
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tc.goldSoft,
+                        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showCoinWalletDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            GoldCoinBadge(size = 20.dp)
+                            Text(
+                                text = (playerStats?.coins ?: 0).toString(),
+                                color = tc.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { showSettingsDialog = true },
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Settings",
+                            tint = tc.textPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -551,8 +585,6 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
                 ) {
-                    val questComplete = playerStats?.exactBidQuestCompleted == true
-
                     // Single Primary Action above the Mode Grid (shown inline once spotlight is dismissed)
                     when {
                         pendingLocalMatch != null -> {
@@ -618,14 +650,6 @@ fun HomeScreen(
                         )
                     }
 
-                    // Secondary Quest strip tucked below the Mode Grid once first round is complete
-                    if (!questComplete && gamesPlayed > 0) {
-                        HomeClubQuestStrip(
-                            questComplete = false,
-                            compactLayout = compactLayout,
-                            onPlayQuest = onPlayPracticeMatch
-                        )
-                    }
                 }
         }
     }
@@ -780,6 +804,28 @@ fun HomeScreen(
                 onOpenAccount()
             },
             onDismiss = { showSettingsDialog = false }
+        )
+    }
+
+    if (showCoinWalletDialog) {
+        CoinWalletDialog(
+            stats = playerStats ?: PlayerStats(
+                uid = userProfile?.uid ?: "local_guest",
+                displayName = userProfile?.displayName ?: "Player"
+            ),
+            onDismiss = { showCoinWalletDialog = false },
+            onPurchase = { item: CoinShopItem ->
+                val purchased = onPurchaseCosmetic(item.id)
+                if (purchased) {
+                    onUpdatePreferences { current ->
+                        when (item.kind) {
+                            CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
+                            CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
+                        }
+                    }
+                }
+                purchased
+            }
         )
     }
 
@@ -1859,66 +1905,6 @@ private fun HomeResumeMatchCard(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeClubQuestStrip(
-    questComplete: Boolean,
-    compactLayout: Boolean,
-    onPlayQuest: () -> Unit
-) {
-    val tc = TrumpTheme.colors
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = tc.surface.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.72f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = !questComplete) { onPlayQuest() }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = if (compactLayout) 6.dp else 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Text(
-                text = if (questComplete) "✓" else "🎯",
-                color = if (questComplete) tc.exactGreen else tc.gold,
-                fontSize = if (compactLayout) 15.sp else 17.sp,
-                fontWeight = FontWeight.Black
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (questComplete) "Club quest complete · +10 XP earned" else "Club quest · Match your bid once",
-                    color = tc.textPrimary,
-                    fontSize = if (compactLayout) 11.sp else 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!compactLayout && !questComplete) {
-                    Text(
-                        text = "Call exact tricks in any guided round",
-                        color = tc.textSecondary,
-                        fontSize = 9.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (!questComplete) {
-                Text(
-                    text = "Go ›",
-                    color = tc.gold,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
             }
         }
     }

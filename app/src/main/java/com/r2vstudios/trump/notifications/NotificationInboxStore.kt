@@ -126,11 +126,6 @@ class NotificationInboxStore private constructor(
         }
     }
 
-    /** Removes club mail while leaving table invitations in the notifications inbox. */
-    fun clearMail() {
-        update { items -> items.filter { it.category == NotificationCategory.TABLE_INVITE } }
-    }
-
     private fun prepend(entry: AppNotification) {
         synchronized(LOCK) {
             val current = storage.getNotifications()

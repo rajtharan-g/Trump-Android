@@ -124,7 +124,9 @@ private val lessons = listOf(
 fun TrickSchoolScreen(
     completedLessons: Set<String>,
     onCompleteLesson: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    applyNavigationBarPadding: Boolean = true,
+    showBackButton: Boolean = true
 ) {
     val tc = TrumpTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -162,53 +164,12 @@ fun TrickSchoolScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = tc.textPrimary
-                    )
-                }
-                Text(
-                    text = "TRICK SCHOOL",
-                    color = tc.textPrimary,
-                    fontFamily = TrumpUiFontFamily,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.6.sp
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = tc.goldSoft,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.35f))
-            ) {
-                Text(
-                    text = "${index + 1} / ${lessons.size}",
-                    color = tc.gold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
-
         // Body & Bottom CTA Container
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .then(if (applyNavigationBarPadding) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
                 .padding(horizontal = if (isShortScreen) 18.dp else 22.dp, vertical = if (isShortScreen) 10.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -219,6 +180,46 @@ fun TrickSchoolScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .height(48.dp)
+                ) {
+                    if (showBackButton) {
+                        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = tc.textPrimary
+                            )
+                        }
+                    }
+                    Text(
+                        text = "TRICK SCHOOL",
+                        color = tc.textPrimary,
+                        fontFamily = TrumpUiFontFamily,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.6.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = tc.goldSoft,
+                        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.35f)),
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    ) {
+                        Text(
+                            text = "${index + 1} / ${lessons.size}",
+                            color = tc.gold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 Spacer(Modifier.height(if (isShortScreen) 2.dp else 8.dp))
                 AnimatedContent(
                     targetState = index,
@@ -337,28 +338,31 @@ fun TrickSchoolScreen(
                         }
 
                         if (lesson.leadCard != null) {
+                            val choiceCardHeight = if (isShortScreen) 82.dp else 94.dp
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 lesson.hand.forEachIndexed { option, card ->
                                     Column(
+                                        modifier = Modifier.height(choiceCardHeight + 18.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         PlayingCardView(
                                             card = card,
                                             width = if (isShortScreen) 56.dp else 64.dp,
-                                            height = if (isShortScreen) 82.dp else 94.dp,
+                                            height = choiceCardHeight,
                                             isPlayable = true,
                                             isSelected = choice == option,
                                             highlightColor = when {
                                                 checked && option == lesson.answer -> tc.exactGreen
                                                 checked && option == choice && !passed -> tc.dangerCoral
+                                                choice == option -> tc.gold
                                                 else -> null
                                             },
                                             onClick = if (checked) null else ({
-                                                choice = option
+                                                choice = if (choice == option) -1 else option
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             })
                                         )
@@ -366,6 +370,7 @@ fun TrickSchoolScreen(
                                             checked && option == choice && passed -> "CORRECT"
                                             checked && option == choice -> "YOUR PLAY"
                                             checked && option == lesson.answer -> "PLAY THIS"
+                                            choice == option -> "SELECTED"
                                             else -> null
                                         }
                                         AnimatedVisibility(
@@ -375,8 +380,9 @@ fun TrickSchoolScreen(
                                             Text(
                                                 text = cardCaption.orEmpty(),
                                                 color = when {
-                                                    passed -> tc.exactGreen
-                                                    option == choice -> tc.dangerCoral
+                                                    checked && passed -> tc.exactGreen
+                                                    checked && option == choice -> tc.dangerCoral
+                                                    option == choice -> tc.gold
                                                     else -> tc.exactGreen
                                                 },
                                                 fontSize = 9.sp,
@@ -419,7 +425,7 @@ fun TrickSchoolScreen(
                                             .width(54.dp)
                                             .heightIn(min = 48.dp)
                                             .clickable(enabled = !checked) {
-                                                choice = option
+                                                choice = if (choice == option) -1 else option
                                             },
                                         shape = RoundedCornerShape(13.dp),
                                         color = selectedColor,
@@ -478,7 +484,8 @@ fun TrickSchoolScreen(
                     passed && index == lessons.lastIndex -> "Finish Trick School"
                     passed -> "Next lesson"
                     checked -> "Try another choice"
-                    choice >= 0 -> "Check my move"
+                    choice >= 0 && lesson.leadCard != null -> "Check selected card"
+                    choice >= 0 -> "Check selected bid"
                     lesson.leadCard == null -> "Choose your bid"
                     else -> "Choose a card"
                 },
@@ -586,7 +593,7 @@ private fun LessonAnswerFeedback(
         )
         if (passed) {
             Text(
-                text = if (completedBefore) "Lesson complete · XP already earned" else "Lesson complete · +10 XP",
+                text = if (completedBefore) "Lesson complete · rewards already earned" else "Lesson complete · +10 XP · +10 coins",
                 color = tc.gold,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold

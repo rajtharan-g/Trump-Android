@@ -685,7 +685,7 @@ fun AuthScreen(
 }
 
 @Composable
-private fun GoogleGLogo(modifier: Modifier = Modifier) {
+fun GoogleGLogo(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val strokeWidth = size.minDimension * 0.21f
         val inset = strokeWidth / 2f

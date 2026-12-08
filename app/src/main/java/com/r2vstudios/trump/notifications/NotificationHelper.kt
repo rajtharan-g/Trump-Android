@@ -49,14 +49,12 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channelId = context.getString(R.string.default_notification_channel_id)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (manager.getNotificationChannel(channelId) != null) return
-
         val channel = NotificationChannel(
             channelId,
-            "Game & Table Alerts",
+            "Push notifications",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Table invites, turn alerts, and Trump updates"
+            description = "Room invites and game alerts"
         }
         manager.createNotificationChannel(channel)
     }

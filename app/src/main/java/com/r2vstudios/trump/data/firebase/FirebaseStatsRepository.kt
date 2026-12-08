@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.r2vstudios.trump.data.local.LocalStatsRepository
+import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
@@ -59,6 +60,8 @@ class FirebaseStatsRepository(
                             bestDailyStreak = (doc.getLong("bestDailyStreak") ?: 0L).toInt(),
                             lastPlayedEpochDay = doc.getLong("lastPlayedEpochDay") ?: -1L,
                             lastUpdatedEpochMs = doc.getLong("lastUpdatedEpochMs") ?: 0L,
+                            coinTransactions = doc.toCoinTransactions(),
+                            dailyCoinQuestEpochDay = doc.getLong("dailyCoinQuestEpochDay") ?: -1L,
                             completedLessons = (doc.get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
                             unlockedAvatars = (doc.get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
                             unlockedCardBacks = (doc.get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC"),
@@ -66,16 +69,10 @@ class FirebaseStatsRepository(
                             exactBidQuestCompleted = doc.getBoolean("exactBidQuestCompleted") ?: false
                         )
                         val local = localRepo.getPlayerStats(uid)
-                        if (local == null || remote.gamesPlayed > local.gamesPlayed) {
-                            localRepo.savePlayerStats(if (local == null) remote else remote.copy(
-                                experiencePoints = maxOf(remote.experiencePoints, local.experiencePoints),
-                                completedLessons = remote.completedLessons + local.completedLessons,
-                                unlockedAvatars = remote.unlockedAvatars + local.unlockedAvatars,
-                                unlockedCardBacks = remote.unlockedCardBacks + local.unlockedCardBacks,
-                                unlockedTableThemes = remote.unlockedTableThemes + local.unlockedTableThemes,
-                                exactBidQuestCompleted = remote.exactBidQuestCompleted || local.exactBidQuestCompleted
-                            ))
-                        }
+                        val merged = local?.let {
+                            mergeMirroredStats(it, remote, uid, it.displayName)
+                        } ?: remote
+                        localRepo.savePlayerStats(merged)
                     }
                 }
             }
@@ -101,11 +98,20 @@ class FirebaseStatsRepository(
                         "unlockedCardBacks" to latest.unlockedCardBacks.toList(),
                         "unlockedTableThemes" to latest.unlockedTableThemes.toList(),
                         "experiencePoints" to latest.experiencePoints,
+                        "countryCode" to leaderboardCountryCode(),
+                        "coinTransactions" to latest.coinTransactions,
+                        "dailyCoinQuestEpochDay" to latest.dailyCoinQuestEpochDay,
                         "lastUpdatedEpochMs" to latest.lastUpdatedEpochMs
                     ), SetOptions.merge()).await()
             }
         }
         return newlyCompleted
+    }
+
+    override suspend fun purchaseCosmetic(uid: String, displayName: String, cosmeticId: String): Boolean {
+        val purchased = localRepo.purchaseCosmetic(uid, displayName, cosmeticId)
+        if (purchased) syncAccountProgress(uid)
+        return purchased
     }
 
     override suspend fun recordCompletedMatch(
@@ -137,6 +143,9 @@ class FirebaseStatsRepository(
                 "bestMatchScore" to latest.bestMatchScore,
                 "bidAccuracyPercent" to latest.bidAccuracyPercent,
                 "experiencePoints" to latest.experiencePoints,
+                "countryCode" to leaderboardCountryCode(),
+                "coinTransactions" to latest.coinTransactions,
+                "dailyCoinQuestEpochDay" to latest.dailyCoinQuestEpochDay,
                 "currentWinStreak" to latest.currentWinStreak,
                 "bestWinStreak" to latest.bestWinStreak,
                 "currentDailyStreak" to latest.currentDailyStreak,
@@ -283,7 +292,8 @@ class FirebaseStatsRepository(
                     roundsPlayed = (doc.getLong("roundsPlayed") ?: 0L).toInt(),
                     exactBidsHit = (doc.getLong("exactBidsHit") ?: 0L).toInt(),
                     experiencePoints = (doc.getLong("experiencePoints") ?: 0L).toInt(),
-                    isCurrentUser = uid == currentUid
+                    isCurrentUser = uid == currentUid,
+                    countryCode = doc.getString("countryCode").orEmpty()
                 )
             }
         }.getOrNull()
@@ -298,6 +308,14 @@ class FirebaseStatsRepository(
             localRepo.getLeaderboard(currentUid)
         }
     }
+
+    private fun com.google.firebase.firestore.DocumentSnapshot.toCoinTransactions(): Map<String, Int> =
+        (get("coinTransactions") as? Map<*, *>)
+            ?.mapNotNull { (id, amount) ->
+                if (id is String && amount is Number) id to amount.toInt() else null
+            }
+            ?.toMap()
+            .orEmpty()
 
     private fun com.google.firebase.firestore.DocumentSnapshot.toPlayerStats(uid: String): PlayerStats? {
         if (!exists()) return null
@@ -318,6 +336,8 @@ class FirebaseStatsRepository(
             bestDailyStreak = (getLong("bestDailyStreak") ?: 0L).toInt(),
             lastPlayedEpochDay = getLong("lastPlayedEpochDay") ?: -1L,
             lastUpdatedEpochMs = getLong("lastUpdatedEpochMs") ?: 0L,
+            coinTransactions = toCoinTransactions(),
+            dailyCoinQuestEpochDay = getLong("dailyCoinQuestEpochDay") ?: -1L,
             completedLessons = (get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
             unlockedAvatars = (get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
             unlockedCardBacks = (get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC"),
@@ -338,6 +358,9 @@ class FirebaseStatsRepository(
         "bestMatchScore" to bestMatchScore,
         "bidAccuracyPercent" to bidAccuracyPercent,
         "experiencePoints" to experiencePoints,
+        "countryCode" to leaderboardCountryCode(),
+        "coinTransactions" to coinTransactions,
+        "dailyCoinQuestEpochDay" to dailyCoinQuestEpochDay,
         "currentWinStreak" to currentWinStreak,
         "bestWinStreak" to bestWinStreak,
         "currentDailyStreak" to currentDailyStreak,
@@ -350,6 +373,11 @@ class FirebaseStatsRepository(
         "unlockedTableThemes" to unlockedTableThemes.toList(),
         "exactBidQuestCompleted" to exactBidQuestCompleted
     )
+
+    private fun leaderboardCountryCode(): String {
+        val preferences = LocalStorage(context).getAppPreferences()
+        return preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty()
+    }
 
     private fun mergeMirroredStats(
         local: PlayerStats,
@@ -369,6 +397,8 @@ class FirebaseStatsRepository(
             totalPoints = maxOf(local.totalPoints, remote.totalPoints),
             bestMatchScore = maxOf(local.bestMatchScore, remote.bestMatchScore),
             experiencePoints = maxOf(local.experiencePoints, remote.experiencePoints),
+            coinTransactions = local.coinTransactions + remote.coinTransactions,
+            dailyCoinQuestEpochDay = maxOf(local.dailyCoinQuestEpochDay, remote.dailyCoinQuestEpochDay),
             currentWinStreak = recent.currentWinStreak,
             bestWinStreak = maxOf(local.bestWinStreak, remote.bestWinStreak),
             currentDailyStreak = recent.currentDailyStreak,

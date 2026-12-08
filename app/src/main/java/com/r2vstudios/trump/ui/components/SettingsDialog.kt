@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +27,8 @@ import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
+import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
 import kotlinx.coroutines.launch
 import com.r2vstudios.trump.BuildConfig
@@ -134,17 +139,29 @@ fun SettingsModalDialog(
                         }
                     }
                     if (isGuest) {
-                        TactileGameButton(
-                            text = when {
-                                isRequestingGoogle || isAccountBusy -> "Connecting…"
-                                else -> "Sign in with Google"
-                            },
-                            tone = TactileButtonTone.PRIMARY,
-                            enabled = isFirebaseConfigured && !isRequestingGoogle && !isAccountBusy,
-                            height = 48.dp,
+                        OutlinedButton(
                             onClick = startGoogleSignIn,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            enabled = isFirebaseConfigured && !isRequestingGoogle && !isAccountBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDADCE0)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF1F1F1F)
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            GoogleGLogo(modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Sign in with Google",
+                                color = Color(0xFF1F1F1F),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (isRequestingGoogle || isAccountBusy) {
+                            Text("Connecting to Google…", color = tc.textSecondary, fontSize = 10.sp)
+                        }
                         if (!isFirebaseConfigured) {
                             Text(
                                 "Google sign-in isn’t available in this build yet.",
@@ -172,7 +189,7 @@ fun SettingsModalDialog(
             )
             SettingToggleRow(
                 icon = Icons.Filled.Notifications,
-                title = "Notifications",
+                title = "Push notifications",
                 checked = preferences.notificationsEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(notificationsEnabled = checked) } }
             )
@@ -287,20 +304,21 @@ fun SettingsModalDialog(
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("R2V Studios", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            }
         }
 
+        SettingsSectionHeading("About & legal")
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             SettingsFooterAction("Privacy\nPolicy", onOpenPrivacy, Modifier.weight(1f))
             SettingsFooterAction("Help", onOpenHelp, Modifier.weight(1f))
-            SettingsFooterAction("Account\nCenter", onOpenAccount, Modifier.weight(1f))
+            SettingsFooterAction("Account &\nData", onOpenAccount, Modifier.weight(1f))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("R2V Studios", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
 
         TactileGameButton(

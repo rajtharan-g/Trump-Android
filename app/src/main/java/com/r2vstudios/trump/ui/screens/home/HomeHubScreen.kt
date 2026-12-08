@@ -2,32 +2,83 @@ package com.r2vstudios.trump.ui.screens.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.UserProfile
+import com.r2vstudios.trump.notifications.AppNotification
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardScreen
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
+import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
+import com.r2vstudios.trump.ui.screens.profile.ProgressScreen
+import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 private enum class HomeHubDestination {
     PLAY,
     RANKS,
-    PROFILE
+    LEARN,
+    PROGRESS,
+    NOTIFICATIONS
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeHubScreen(
     userProfile: UserProfile?,
@@ -35,11 +86,12 @@ fun HomeHubScreen(
     gamesPlayed: Int,
     homePlayerStats: PlayerStats?,
     profileStats: PlayerStats,
+    profileHistory: List<MatchHistoryEntry>,
     onlinePlayersCount: Int,
     isNetworkOnline: Boolean,
     pendingLocalMatch: MatchState?,
-    unreadNotificationsCount: Int,
-    mailCount: Int,
+    notifications: List<AppNotification>,
+    notificationsEnabled: Boolean,
     leaderboardViewModel: LeaderboardViewModel,
     isFirebaseConfigured: Boolean,
     isAccountBusy: Boolean,
@@ -53,30 +105,42 @@ fun HomeHubScreen(
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit,
     onSoloMatch: (Int, BotDifficulty) -> Unit,
-    onOpenStats: () -> Unit,
     onOpenRules: () -> Unit,
-    onOpenTrickSchool: () -> Unit,
     onPlayPracticeMatch: () -> Unit,
     onPracticeOffline: (Int) -> Unit,
-    onOpenNotifications: () -> Unit,
-    onOpenMail: () -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onMarkNotificationRead: (String) -> Unit,
+    onMarkAllNotificationsRead: () -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onClearNotifications: () -> Unit,
+    onOpenInviteRoom: (String) -> Unit,
     onOpenAccount: () -> Unit,
     hasDismissedFirstRoundSpotlight: Boolean,
     onDismissFirstRoundSpotlight: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    completedLessons: Set<String> = emptySet(),
+    onCompleteLesson: (String) -> Unit = {},
+    onPurchaseCosmetic: suspend (String) -> Boolean = { false }
 ) {
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
+    var showProfilePopup by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = destination != HomeHubDestination.PLAY) {
-        destination = HomeHubDestination.PLAY
+    BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
+        if (showProfilePopup) {
+            showProfilePopup = false
+        } else {
+            destination = HomeHubDestination.PLAY
+        }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Crossfade(
-            targetState = destination,
-            animationSpec = tween(180),
-            label = "homeHubDestination"
-        ) { currentDestination ->
+    val unreadCount = notifications.count { !it.isRead }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Crossfade(
+                targetState = destination,
+                animationSpec = tween(180),
+                label = "homeHubDestination"
+            ) { currentDestination ->
             when (currentDestination) {
                 HomeHubDestination.PLAY -> HomeScreen(
                     userProfile = userProfile,
@@ -94,49 +158,213 @@ fun HomeHubScreen(
                     onJoinRoomCode = onJoinRoomCode,
                     onSoloMatch = onSoloMatch,
                     onOpenLeaderboard = { destination = HomeHubDestination.RANKS },
-                    onOpenFullProfile = { destination = HomeHubDestination.PROFILE },
-                    onOpenStats = onOpenStats,
+                    onOpenFullProfile = { showProfilePopup = true },
+                    onOpenStats = { destination = HomeHubDestination.PROGRESS },
                     onOpenRules = onOpenRules,
-                    onOpenTrickSchool = onOpenTrickSchool,
+                    onOpenTrickSchool = { destination = HomeHubDestination.LEARN },
                     onPlayPracticeMatch = onPlayPracticeMatch,
                     onPracticeOffline = onPracticeOffline,
-                    unreadNotificationsCount = unreadNotificationsCount,
-                    applyNavigationBarPadding = true,
+                    unreadNotificationsCount = unreadCount,
+                    applyNavigationBarPadding = false,
                     hasDismissedFirstRoundSpotlight = hasDismissedFirstRoundSpotlight,
                     onDismissFirstRoundSpotlight = onDismissFirstRoundSpotlight,
-                    onOpenNotifications = onOpenNotifications,
+                    onOpenNotifications = { destination = HomeHubDestination.NOTIFICATIONS },
                     onOpenAccount = onOpenAccount,
                     isFirebaseConfigured = isFirebaseConfigured,
                     isAccountBusy = isAccountBusy,
                     accountStatusMessage = accountStatusMessage,
                     onGoogleSignIn = onGoogleSignIn,
-                    onSignOut = onSignOut
+                    onSignOut = onSignOut,
+                    onPurchaseCosmetic = onPurchaseCosmetic
                 )
 
                 HomeHubDestination.RANKS -> LeaderboardScreen(
                     viewModel = leaderboardViewModel,
                     isFirebaseConfigured = isFirebaseConfigured,
-                    showBackButton = true,
-                    applyNavigationBarPadding = true,
+                    currentCountryCode = preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty(),
+                    showBackButton = false,
+                    applyNavigationBarPadding = false,
                     onBack = { destination = HomeHubDestination.PLAY }
                 )
 
-                HomeHubDestination.PROFILE -> ProfileScreen(
+                HomeHubDestination.LEARN -> TrickSchoolScreen(
+                    completedLessons = completedLessons,
+                    onCompleteLesson = onCompleteLesson,
+                    onBack = { destination = HomeHubDestination.PLAY },
+                    applyNavigationBarPadding = false,
+                    showBackButton = false
+                )
+
+                HomeHubDestination.PROGRESS -> ProgressScreen(
+                    stats = profileStats,
+                    onPlayFirstMatch = onPlayPracticeMatch
+                )
+
+                HomeHubDestination.NOTIFICATIONS -> NotificationsScreen(
+                    notifications = notifications,
+                    notificationsEnabled = notificationsEnabled,
+                    onToggleNotifications = onToggleNotifications,
+                    onMarkRead = onMarkNotificationRead,
+                    onMarkAllRead = onMarkAllNotificationsRead,
+                    onDismissNotification = onDismissNotification,
+                    onClearAll = onClearNotifications,
+                    onOpenInviteRoom = onOpenInviteRoom,
+                    onBack = { destination = HomeHubDestination.PLAY },
+                    showBackButton = false,
+                    applyNavigationBarPadding = false
+                )
+
+            }
+        }
+        }
+
+        val tc = TrumpTheme.colors
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            NavigationBar(
+                containerColor = tc.surface,
+                tonalElevation = 0.dp
+            ) {
+                HubNavigationItem(destination == HomeHubDestination.LEARN, "Learn", Icons.AutoMirrored.Filled.MenuBook) { destination = HomeHubDestination.LEARN }
+                HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
+                HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
+                HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
+                HubNavigationItem(destination == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
+                    destination = HomeHubDestination.NOTIFICATIONS
+                }
+            }
+        }
+    }
+
+    if (showProfilePopup) {
+        Dialog(
+            onDismissRequest = { showProfilePopup = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 620.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = TrumpTheme.colors.surface,
+                border = BorderStroke(1.2.dp, TrumpTheme.colors.gold),
+                shadowElevation = 14.dp
+            ) {
+                ProfileScreen(
                     userProfile = userProfile,
                     stats = profileStats,
                     preferences = preferences,
                     onUpdatePreferences = onUpdatePreferences,
                     onSaveDisplayName = onSaveDisplayName,
-                    onPlayPracticeMatch = onPlayPracticeMatch,
-                    showBackButton = true,
-                    applyNavigationBarPadding = true,
-                    unreadNotificationsCount = unreadNotificationsCount,
-                    mailCount = mailCount,
-                    onOpenNotifications = onOpenNotifications,
-                    onOpenMail = onOpenMail,
-                    onBack = { destination = HomeHubDestination.PLAY }
+                    onGoogleSignIn = onGoogleSignIn,
+                    isFirebaseConfigured = isFirebaseConfigured,
+                    isAccountBusy = isAccountBusy,
+                    accountStatusMessage = accountStatusMessage,
+                    onOpenAccount = {
+                        showProfilePopup = false
+                        onOpenAccount()
+                    },
+                    popupMode = true,
+                    showBackButton = false,
+                    applyNavigationBarPadding = false,
+                    onBack = { showProfilePopup = false }
                 )
             }
         }
     }
+}
+
+@Composable
+private fun AnimatedNavigationIcon(
+    selected: Boolean,
+    tapAnimation: Int,
+    content: @Composable () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    val bounce = remember { Animatable(1f) }
+    LaunchedEffect(tapAnimation) {
+        if (tapAnimation > 0) {
+            bounce.snapTo(0.92f)
+            bounce.animateTo(1.12f, tween(durationMillis = 90))
+            bounce.animateTo(
+                1f,
+                spring(dampingRatio = 0.48f, stiffness = 850f)
+            )
+        }
+    }
+    val bubbleColor by animateColorAsState(
+        targetValue = if (selected) tc.goldSoft else Color.Transparent,
+        animationSpec = tween(durationMillis = 140),
+        label = "navigationIconBubble"
+    )
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bubbleColor)
+            .graphicsLayer {
+                scaleX = bounce.value
+                scaleY = bounce.value
+            },
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) { content() }
+}
+
+@OptIn(ExperimentalAnimationGraphicsApi::class)
+@Composable
+private fun PlayTabAnimatedIcon(selected: Boolean, tint: Color) {
+    val image = AnimatedImageVector.animatedVectorResource(R.drawable.avd_home_tab)
+    Icon(
+        painter = rememberAnimatedVectorPainter(image, atEnd = selected),
+        contentDescription = null,
+        modifier = Modifier.size(24.dp),
+        tint = tint
+    )
+}
+
+@Composable
+private fun RowScope.HubNavigationItem(
+    selected: Boolean,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    badgeCount: Int = 0,
+    onClick: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    var tapAnimation by remember { mutableIntStateOf(0) }
+    NavigationBarItem(
+        selected = selected,
+        onClick = {
+            tapAnimation += 1
+            onClick()
+        },
+        icon = {
+            BadgedBox(badge = {
+                if (badgeCount > 0) Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) }
+            }) {
+                AnimatedNavigationIcon(selected, tapAnimation) {
+                    if (label == "Play") {
+                        PlayTabAnimatedIcon(selected, if (selected) tc.gold else tc.textSecondary)
+                    } else {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (selected) tc.gold else tc.textSecondary
+                        )
+                    }
+                }
+            }
+        },
+        label = {
+            Text(
+                label,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+        },
+        colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = tc.gold,
+            selectedTextColor = tc.textPrimary,
+            indicatorColor = Color.Transparent,
+            unselectedIconColor = tc.textSecondary,
+            unselectedTextColor = tc.textSecondary
+        )
+    )
 }

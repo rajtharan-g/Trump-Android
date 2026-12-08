@@ -152,12 +152,17 @@ data class PlayerStats(
     val bestDailyStreak: Int = 0,
     val lastPlayedEpochDay: Long = -1L,
     val lastUpdatedEpochMs: Long = 0L,
+    val coinTransactions: Map<String, Int> = emptyMap(),
+    val dailyCoinQuestEpochDay: Long = -1L,
     val completedLessons: Set<String> = emptySet(),
     val unlockedAvatars: Set<String> = setOf("🦁"),
     val unlockedCardBacks: Set<String> = setOf("CLASSIC"),
     val unlockedTableThemes: Set<String> = setOf("SATIN_OAK"),
     val exactBidQuestCompleted: Boolean = false
 ) {
+    val coins: Int
+        get() = coinTransactions.values.sum().coerceAtLeast(0)
+
     val winRatePercent: Int
         get() = if (gamesPlayed == 0) 0 else ((gamesWon * 100.0) / gamesPlayed).toInt()
 
@@ -178,9 +183,51 @@ data class MatchXpBreakdown(
     val dailyStreakDays: Int,
     val unlockedBadges: List<BadgeReward> = emptyList(),
     val questXp: Int = 0,
-    val questMessage: String? = null
+    val questMessage: String? = null,
+    val completionCoins: Int = 0,
+    val winCoins: Int = 0,
+    val exactBidCoins: Int = 0,
+    val dailyQuestCoins: Int = 0
 ) {
     val totalXp: Int get() = completionXp + winXp + exactBidXp + dailyStreakXp + questXp
+    val totalCoins: Int get() = completionCoins + winCoins + exactBidCoins + dailyQuestCoins
+}
+
+object CoinCalculator {
+    const val MATCH_COMPLETION = 10
+    const val MATCH_WIN_BONUS = 3
+    const val EXACT_BID = 1
+    const val MAX_EXACT_BID_BONUS = 4
+    const val DAILY_EXACT_BID_QUEST = 10
+    const val LESSON_COMPLETION = 10
+
+    fun exactBidReward(exactHits: Int): Int =
+        exactHits.coerceAtLeast(0).coerceAtMost(MAX_EXACT_BID_BONUS) * EXACT_BID
+}
+
+enum class CoinCosmeticKind { CARD_BACK, TABLE_THEME }
+
+data class CoinShopItem(
+    val id: String,
+    val key: String,
+    val name: String,
+    val description: String,
+    val price: Int,
+    val kind: CoinCosmeticKind
+)
+
+object CoinShopCatalog {
+    val items = listOf(
+        CoinShopItem("card_back:EMERALD", "EMERALD", "Emerald Card Back", "A deep green finish for your deck.", 80, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("card_back:GOLD", "GOLD", "Gold Card Back", "A warm brass look for your cards.", 110, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("card_back:ONYX", "ONYX", "Onyx Card Back", "A dark, polished card design.", 160, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("table_theme:ROYAL_EMERALD", "ROYAL_EMERALD", "Royal Felt Table", "A rich green table for your matches.", 180, CoinCosmeticKind.TABLE_THEME)
+    )
+
+    fun isOwned(item: CoinShopItem, stats: PlayerStats): Boolean = when (item.kind) {
+        CoinCosmeticKind.CARD_BACK -> item.key in stats.unlockedCardBacks
+        CoinCosmeticKind.TABLE_THEME -> item.key in stats.unlockedTableThemes
+    }
 }
 
 object XpCalculator {
@@ -234,7 +281,10 @@ object XpCalculator {
         winXp = if (wonMatch) WIN_XP else 0,
         exactBidXp = calculateExactBidXp(exactHits = exactHits, roundsPlayed = roundsPlayed),
         dailyStreakXp = 0,
-        dailyStreakDays = 0
+        dailyStreakDays = 0,
+        completionCoins = CoinCalculator.MATCH_COMPLETION,
+        winCoins = if (wonMatch) CoinCalculator.MATCH_WIN_BONUS else 0,
+        exactBidCoins = CoinCalculator.exactBidReward(exactHits)
     )
 }
 
@@ -262,7 +312,8 @@ data class LeaderboardEntry(
     val exactBidsHit: Int = 0,
     val experiencePoints: Int = 0,
     val isCurrentUser: Boolean = false,
-    val isBot: Boolean = false
+    val isBot: Boolean = false,
+    val countryCode: String = ""
 ) {
     val winRatePercent: Int
         get() = if (gamesPlayed == 0) 0 else ((gamesWon * 100.0) / gamesPlayed).toInt()

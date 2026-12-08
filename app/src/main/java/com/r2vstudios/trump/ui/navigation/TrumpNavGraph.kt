@@ -45,6 +45,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
+import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.notifications.NotificationHelper
@@ -61,7 +62,6 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
-import com.r2vstudios.trump.ui.screens.notifications.MailScreen
 import com.r2vstudios.trump.ui.screens.notifications.NotificationInboxViewModel
 import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
@@ -84,7 +84,6 @@ private object Routes {
     const val PROFILE = "profile"
     const val STATS = "stats"
     const val NOTIFICATIONS = "notifications"
-    const val MAIL = "mail"
     const val AUTH = "auth"
     const val RULES = "rules"
     const val TRICK_SCHOOL = "trick_school"
@@ -310,6 +309,10 @@ fun TrumpNavGraph(
             val profileViewModel: ProfileViewModel = viewModel(
                 factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
             )
+            val trickSchoolViewModel: TrickSchoolViewModel = viewModel(
+                factory = TrickSchoolViewModel.Factory(container.authRepository, container.statsRepository, container.notificationInbox, context.applicationContext)
+            )
+            val completedLessons by trickSchoolViewModel.completedLessons.collectAsStateWithLifecycle()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
             val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsStateWithLifecycle()
@@ -320,13 +323,12 @@ fun TrumpNavGraph(
                 gamesPlayed = homeUiState.playerStats.gamesPlayed,
                 homePlayerStats = homeUiState.playerStats,
                 profileStats = profileUiState.stats,
+                profileHistory = profileUiState.history,
                 onlinePlayersCount = homeUiState.onlinePlayersCount,
                 isNetworkOnline = isNetworkOnline,
                 pendingLocalMatch = pendingLocalMatch,
-                unreadNotificationsCount = notifications.count { !it.isRead },
-                mailCount = notifications.count {
-                    it.category != com.r2vstudios.trump.notifications.NotificationCategory.TABLE_INVITE && it.id != "welcome_trump_club"
-                },
+                notifications = notifications,
+                notificationsEnabled = preferences.notificationsEnabled,
                 leaderboardViewModel = leaderboardViewModel,
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
                 isAccountBusy = authIsBusy,
@@ -340,16 +342,21 @@ fun TrumpNavGraph(
                 onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onSaveDisplayName = profileViewModel::saveDisplayName,
-                onQuickMatch = { rounds -> navController.navigate(Routes.onlineLobby(quick = true, deals = rounds)) },
-                onPrivateRoom = { rounds -> navController.navigate(Routes.onlineLobby(quick = false, deals = rounds, create = true)) },
+                onQuickMatch = { rounds ->
+                    FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "quick_match"); putInt("round_count", rounds) }
+                    navController.navigate(Routes.onlineLobby(quick = true, deals = rounds))
+                },
+                onPrivateRoom = { rounds ->
+                    FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "private_room"); putInt("round_count", rounds) }
+                    navController.navigate(Routes.onlineLobby(quick = false, deals = rounds, create = true))
+                },
                 onJoinRoomCode = { code -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code)) },
                 onSoloMatch = { rounds, difficulty ->
+                    FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "single_player"); putInt("round_count", rounds); putString("bot_difficulty", difficulty.name.lowercase()) }
                     gameViewModel.startSoloMatch(rounds, currentUser?.displayName ?: "You", difficulty)
                     navController.navigate(Routes.SOLO_GAME)
                 },
-                onOpenStats = { navController.navigate(Routes.STATS) },
                 onOpenRules = { navController.navigate(Routes.RULES) },
-                onOpenTrickSchool = { navController.navigate(Routes.TRICK_SCHOOL) },
                 onPlayPracticeMatch = {
                     gameViewModel.startSoloMatch(
                         3,
@@ -368,12 +375,27 @@ fun TrumpNavGraph(
                     )
                     navController.navigate(Routes.SOLO_GAME)
                 },
-                onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
-                onOpenMail = { navController.navigate(Routes.MAIL) },
+                onToggleNotifications = { enabled -> container.updatePreferences { it.copy(notificationsEnabled = enabled) } },
+                onMarkNotificationRead = notificationViewModel::markAsRead,
+                onMarkAllNotificationsRead = notificationViewModel::markAllRead,
+                onDismissNotification = notificationViewModel::dismiss,
+                onClearNotifications = notificationViewModel::clearAll,
+                onOpenInviteRoom = { roomCode -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode)) },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
                 hasDismissedFirstRoundSpotlight = container.localStorage.hasCompletedFirstPlayFlow(),
                 onDismissFirstRoundSpotlight = container.localStorage::markFirstPlayFlowCompleted,
-                onSignOut = authViewModel::signOut
+                onSignOut = authViewModel::signOut,
+                completedLessons = completedLessons,
+                onCompleteLesson = trickSchoolViewModel::completeLesson,
+                onPurchaseCosmetic = { cosmeticId ->
+                    val purchased = container.statsRepository.purchaseCosmetic(
+                        uid = currentUser?.uid ?: "local_guest",
+                        displayName = currentUser?.displayName ?: "Player",
+                        cosmeticId = cosmeticId
+                    )
+                    if (purchased) FirebaseAnalyticsEvents.log(context, "cosmetic_purchased") { putString("item_id", cosmeticId.take(100)) }
+                    purchased
+                }
             )
         }
 
@@ -501,6 +523,7 @@ fun TrumpNavGraph(
             LeaderboardScreen(
                 viewModel = leaderboardViewModel,
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
+                currentCountryCode = preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty(),
                 onBack = { navController.popBackStack() }
             )
         }
@@ -517,15 +540,10 @@ fun TrumpNavGraph(
                 preferences = preferences,
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onSaveDisplayName = profileViewModel::saveDisplayName,
-                mailCount = notifications.count {
-                    it.category != com.r2vstudios.trump.notifications.NotificationCategory.TABLE_INVITE && it.id != "welcome_trump_club"
-                },
-                onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
-                onOpenMail = { navController.navigate(Routes.MAIL) },
-                onPlayPracticeMatch = {
-                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", guidedPractice = true)
-                    navController.navigate(Routes.SOLO_GAME)
-                },
+                onGoogleSignIn = authViewModel::signInWithGoogle,
+                isFirebaseConfigured = authViewModel.isFirebaseConfigured,
+                isAccountBusy = authIsBusy,
+                accountStatusMessage = authStatusMessage,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -578,7 +596,7 @@ fun TrumpNavGraph(
         }
         composable(Routes.TRICK_SCHOOL) {
             val trickSchoolViewModel: TrickSchoolViewModel = viewModel(
-                factory = TrickSchoolViewModel.Factory(container.authRepository, container.statsRepository, container.notificationInbox)
+                factory = TrickSchoolViewModel.Factory(container.authRepository, container.statsRepository, container.notificationInbox, context.applicationContext)
             )
             val completedLessons by trickSchoolViewModel.completedLessons.collectAsStateWithLifecycle()
             TrickSchoolScreen(
@@ -602,14 +620,6 @@ fun TrumpNavGraph(
                 onOpenInviteRoom = { roomCode ->
                     navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode))
                 },
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Routes.MAIL) {
-            MailScreen(
-                notifications = notifications,
-                onMarkRead = notificationViewModel::markAsRead,
-                onDeleteAll = notificationViewModel::clearMail,
                 onBack = { navController.popBackStack() }
             )
         }
