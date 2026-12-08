@@ -466,7 +466,7 @@ fun ProgressScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    GoldCoinBadge(size = 20.dp)
+                    GoldCoinBadge(size = 24.dp)
                     Text("${stats.coins}", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
@@ -571,7 +571,7 @@ private fun RewardsProgressCard(stats: PlayerStats, onPlayQuest: () -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        GoldCoinBadge(size = 22.dp)
+                        GoldCoinBadge(size = 26.dp)
                         RewardShimmerOverlay(
                             enabled = questComplete,
                             modifier = Modifier.size(22.dp),

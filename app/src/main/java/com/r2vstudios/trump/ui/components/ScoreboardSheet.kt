@@ -233,7 +233,7 @@ fun RoundSummaryOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            GoldCoinBadge(size = 18.dp)
+                            GoldCoinBadge(size = 22.dp)
                             Text(
                                 text = coinBreakdownParts.joinToString("  •  "),
                                 color = tc.textSecondary,
@@ -677,7 +677,7 @@ private fun AnimatedCoinRewardPill(coinsEarned: Int) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            GoldCoinBadge(size = 18.dp)
+            GoldCoinBadge(size = 22.dp)
             Text(
                 text = "+${count.value.roundToInt().coerceAtLeast(0)} Coins",
                 color = tc.textPrimary,

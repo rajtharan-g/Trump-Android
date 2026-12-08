@@ -415,7 +415,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            GoldCoinBadge(size = 23.dp)
+                            GoldCoinBadge(size = 27.dp)
                             Text(
                                 text = (playerStats?.coins ?: 0).toString(),
                                 color = tc.textPrimary,
