@@ -64,8 +64,8 @@ class FirebaseStatsRepository(
                             dailyCoinQuestEpochDay = doc.getLong("dailyCoinQuestEpochDay") ?: -1L,
                             completedLessons = (doc.get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
                             unlockedAvatars = (doc.get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
-                            unlockedCardBacks = (doc.get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC"),
-                            unlockedTableThemes = (doc.get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK"),
+                            unlockedCardBacks = (doc.get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
+                            unlockedTableThemes = (doc.get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK", "ROYAL_EMERALD"),
                             exactBidQuestCompleted = doc.getBoolean("exactBidQuestCompleted") ?: false
                         )
                         val local = localRepo.getPlayerStats(uid)
@@ -340,8 +340,8 @@ class FirebaseStatsRepository(
             dailyCoinQuestEpochDay = getLong("dailyCoinQuestEpochDay") ?: -1L,
             completedLessons = (get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
             unlockedAvatars = (get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
-            unlockedCardBacks = (get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC"),
-            unlockedTableThemes = (get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK"),
+            unlockedCardBacks = (get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
+            unlockedTableThemes = (get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK", "ROYAL_EMERALD"),
             exactBidQuestCompleted = getBoolean("exactBidQuestCompleted") ?: false
         )
     }

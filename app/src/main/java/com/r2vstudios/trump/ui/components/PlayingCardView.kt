@@ -31,7 +31,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -60,7 +63,6 @@ import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.CardBackBottom
 import com.r2vstudios.trump.ui.theme.CardBackTop
-import com.r2vstudios.trump.ui.theme.CardBackTrim
 import com.r2vstudios.trump.ui.theme.CardBorder
 import com.r2vstudios.trump.ui.theme.CardIvory
 import com.r2vstudios.trump.ui.theme.CardWhite
@@ -82,9 +84,17 @@ fun PlayingCardView(
     highlightColor: Color? = null,
     playableBorderColor: Color = BrassGold,
     emphasizeSelection: Boolean = false,
+    flatHeartSuit: Boolean = false,
+    showCornerSuitPips: Boolean = true,
+    showCourtCardMedallion: Boolean = true,
+    bottomRightIndexInset: Dp = 5.dp,
     onClick: (() -> Unit)? = null
 ) {
-    val suitColor = if (card.suit.isRed) SuitRed else SuitBlack
+    val suitColor = when {
+        card.suit == Suit.HEARTS && flatHeartSuit -> Color(0xFF9F3132)
+        card.suit.isRed -> SuitRed
+        else -> SuitBlack
+    }
     val isAceOfSpades = card == Card.ACE_OF_SPADES
     val isCourtCard = card.rank in setOf(Rank.JACK, Rank.QUEEN, Rank.KING)
 
@@ -246,12 +256,9 @@ fun PlayingCardView(
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = (width.value * 0.26f).sp
                 )
-                Text(
-                    text = card.suit.symbol,
-                    color = suitColor,
-                    fontSize = (width.value * 0.22f).sp,
-                    lineHeight = (width.value * 0.23f).sp
-                )
+                if (showCornerSuitPips) {
+                    CardSuitGlyph(card.suit, suitColor, width * 0.22f, flatHeartSuit)
+                }
             }
 
             // Center Art: Royal Court Medallion / Ace of Spades Crest / Classic Center Pip
@@ -262,12 +269,13 @@ fun PlayingCardView(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
-                isCourtCard -> {
+                isCourtCard && showCourtCardMedallion -> {
                     CourtCardMedallion(
                         rank = card.rank,
                         suit = card.suit,
                         suitColor = suitColor,
                         width = width,
+                        flatHeartSuit = flatHeartSuit,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -286,11 +294,7 @@ fun PlayingCardView(
                                     CircleShape
                                 )
                         )
-                        Text(
-                            text = card.suit.symbol,
-                            color = suitColor,
-                            fontSize = (width.value * 0.40f).sp
-                        )
+                        CardSuitGlyph(card.suit, suitColor, width * 0.40f, flatHeartSuit)
                     }
                 }
             }
@@ -299,7 +303,7 @@ fun PlayingCardView(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 5.dp, bottom = 4.dp)
+                    .padding(end = bottomRightIndexInset, bottom = 4.dp)
                     .graphicsLayer { rotationZ = 180f },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -311,12 +315,9 @@ fun PlayingCardView(
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = (width.value * 0.21f).sp
                 )
-                Text(
-                    text = card.suit.symbol,
-                    color = suitColor,
-                    fontSize = (width.value * 0.17f).sp,
-                    lineHeight = (width.value * 0.18f).sp
-                )
+                if (showCornerSuitPips) {
+                    CardSuitGlyph(card.suit, suitColor, width * 0.17f, flatHeartSuit)
+                }
             }
         }
     }
@@ -345,6 +346,7 @@ private fun CourtCardMedallion(
     suit: Suit,
     suitColor: Color,
     width: Dp,
+    flatHeartSuit: Boolean,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -365,14 +367,33 @@ private fun CourtCardMedallion(
                     fontWeight = FontWeight.Black,
                     lineHeight = (width.value * 0.25f).sp
                 )
-                Text(
-                    text = suit.symbol,
-                    color = suitColor,
-                    fontSize = (width.value * 0.21f).sp,
-                    lineHeight = (width.value * 0.21f).sp
-                )
+                CardSuitGlyph(suit, suitColor, width * 0.21f, flatHeartSuit)
             }
         }
+    }
+}
+
+@Composable
+private fun CardSuitGlyph(
+    suit: Suit,
+    color: Color,
+    size: Dp,
+    flatHeartSuit: Boolean
+) {
+    if (suit == Suit.HEARTS && flatHeartSuit) {
+        Icon(
+            imageVector = Icons.Filled.Favorite,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(size)
+        )
+    } else {
+        Text(
+            text = suit.symbol,
+            color = color,
+            fontSize = size.value.sp,
+            lineHeight = size.value.sp
+        )
     }
 }
 
@@ -384,11 +405,14 @@ fun CardBackView(
     style: String = "CLASSIC"
 ) {
     val styleColors = when (style) {
-        "RUBY" -> Triple(Color(0xFF9F3132), Color(0xFF541B23), Color(0xFFFFD08A))
-        "EMERALD" -> Triple(Color(0xFF356B50), Color(0xFF183D32), Color(0xFFE0C18A))
-        "GOLD" -> Triple(Color(0xFFD0A84C), Color(0xFF8E6226), Color(0xFFFFE9AA))
-        "ONYX" -> Triple(Color(0xFF48413B), Color(0xFF201D1A), Color(0xFFD8B87A))
-        else -> Triple(CardBackTop, CardBackBottom, CardBackTrim)
+        "RUBY" -> Triple(Color(0xFF9F3132), Color(0xFF541B23), Color(0xFFF3BA44))
+        "EMERALD" -> Triple(Color(0xFF356B50), Color(0xFF183D32), Color(0xFFF3BA44))
+        "GOLD" -> Triple(Color(0xFFD0A84C), Color(0xFF8E6226), Color(0xFFF3BA44))
+        "ONYX" -> Triple(Color(0xFF48413B), Color(0xFF201D1A), Color(0xFFF3BA44))
+        "CRIMSON" -> Triple(Color(0xFF9D2637), Color(0xFF501422), Color(0xFFF3BA44))
+        "SAPPHIRE" -> Triple(Color(0xFF244B83), Color(0xFF142747), Color(0xFFF3BA44))
+        "IMPERIAL" -> Triple(Color(0xFF264A82), Color(0xFF7B1F35), Color(0xFFF3BA44))
+        else -> Triple(CardBackTop, CardBackBottom, Color(0xFFF3BA44))
     }
     Box(
         modifier = modifier
@@ -432,22 +456,31 @@ fun CardBackView(
                 )
                 x += step
             }
-        }
-        Surface(
-            shape = CircleShape,
-            color = styleColors.second.copy(alpha = 0.9f),
-            border = BorderStroke(0.8.dp, styleColors.third.copy(alpha = 0.85f)),
-            modifier = Modifier.size(width * 0.42f)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = "♠",
-                    color = styleColors.third,
-                    fontSize = (width.value * 0.25f).sp,
-                    fontWeight = FontWeight.Bold
-                )
+            val cornerInset = minOf(w, h) * 0.13f
+            val diamondRadius = 2.2.dp.toPx()
+            val corners = listOf(
+                Offset(cornerInset, cornerInset),
+                Offset(w - cornerInset, cornerInset),
+                Offset(cornerInset, h - cornerInset),
+                Offset(w - cornerInset, h - cornerInset)
+            )
+            corners.forEach { center ->
+                val diamond = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x, center.y - diamondRadius)
+                    lineTo(center.x + diamondRadius, center.y)
+                    lineTo(center.x, center.y + diamondRadius)
+                    lineTo(center.x - diamondRadius, center.y)
+                    close()
+                }
+                drawPath(diamond, Color(0xFFF3BA44).copy(alpha = 0.95f), style = Stroke(width = 0.9.dp.toPx()))
             }
         }
+        Text(
+            text = "♠",
+            color = Color(0xFFF3BA44),
+            fontSize = (width.value * 0.33f).sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -76,7 +78,8 @@ private enum class HomeHubDestination {
     RANKS,
     LEARN,
     PROGRESS,
-    NOTIFICATIONS
+    NOTIFICATIONS,
+    STORE
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,7 +180,8 @@ fun HomeHubScreen(
                     accountStatusMessage = accountStatusMessage,
                     onGoogleSignIn = onGoogleSignIn,
                     onSignOut = onSignOut,
-                    onPurchaseCosmetic = onPurchaseCosmetic
+                    onPurchaseCosmetic = onPurchaseCosmetic,
+                    onOpenCoinWallet = { destination = HomeHubDestination.STORE }
                 )
 
                 HomeHubDestination.RANKS -> LeaderboardScreen(
@@ -218,13 +222,29 @@ fun HomeHubScreen(
                     applyNavigationBarPadding = false
                 )
 
+                HomeHubDestination.STORE -> TrumpClubStoreScreen(
+                    stats = profileStats,
+                    activeCardBack = preferences.cardBackStyle,
+                    activeTableTheme = preferences.tableTheme,
+                    onEquip = { item -> onUpdatePreferences { current ->
+                        when (item.kind) {
+                            com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
+                            com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
+                        }
+                    } },
+                    onDismiss = { destination = HomeHubDestination.PLAY },
+                    onOpenProgress = { destination = HomeHubDestination.PROGRESS },
+                    onOpenLearn = { destination = HomeHubDestination.LEARN },
+                    onPurchase = { item -> onPurchaseCosmetic(item.id) }
+                )
+
             }
         }
         }
 
         val tc = TrumpTheme.colors
         CompositionLocalProvider(LocalRippleConfiguration provides null) {
-            NavigationBar(
+            if (destination != HomeHubDestination.STORE) NavigationBar(
                 containerColor = tc.surface,
                 tonalElevation = 0.dp
             ) {
@@ -332,8 +352,9 @@ private fun AnimatedNavigationIcon(
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CircleShape)
             .background(bubbleColor)
+            .then(if (selected) Modifier.border(1.dp, tc.gold, CircleShape) else Modifier)
             .graphicsLayer {
                 scaleX = bounce.value
                 scaleY = bounce.value

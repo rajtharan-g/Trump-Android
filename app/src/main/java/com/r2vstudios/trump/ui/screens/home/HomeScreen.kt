@@ -108,15 +108,12 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.Card
-import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.UserProfile
-import com.r2vstudios.trump.domain.model.CoinShopItem
-import com.r2vstudios.trump.ui.components.CoinWalletDialog
 import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
@@ -184,10 +181,10 @@ fun HomeScreen(
     accountStatusMessage: String? = null,
     onGoogleSignIn: (com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult) -> Unit = {},
     onSignOut: () -> Unit = {},
-    onPurchaseCosmetic: suspend (String) -> Boolean = { false }
+    onPurchaseCosmetic: suspend (String) -> Boolean = { false },
+    onOpenCoinWallet: () -> Unit = {}
 ) {
     var showSettingsDialog by remember { mutableStateOf(false) }
-    var showCoinWalletDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showOnlineSetupDialog by remember { mutableStateOf(false) }
     var showFriendsSetupDialog by remember { mutableStateOf(false) }
@@ -408,7 +405,7 @@ fun HomeScreen(
                         border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { showCoinWalletDialog = true }
+                            .clickable(onClick = onOpenCoinWallet)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -495,6 +492,7 @@ fun HomeScreen(
                                         width = if (veryShortLayout) 44.dp else if (compactLayout) 54.dp else 72.dp,
                                         height = if (veryShortLayout) 64.dp else if (compactLayout) 78.dp else 104.dp,
                                         isWinnerGlow = card == Card.ACE_OF_SPADES,
+                                        bottomRightIndexInset = if (card.suit == Suit.CLUBS && card.rank == Rank.JACK) 8.dp else 5.dp,
                                         modifier = Modifier.graphicsLayer {
                                             rotationZ = angle
                                             translationY = yShift
@@ -741,8 +739,6 @@ fun HomeScreen(
             isFirebaseConfigured = isFirebaseConfigured,
             isAccountBusy = isAccountBusy,
             accountStatusMessage = accountStatusMessage,
-            unlockedTableThemes = playerStats?.unlockedTableThemes ?: setOf("SATIN_OAK"),
-            unlockedCardBacks = playerStats?.unlockedCardBacks ?: setOf("CLASSIC"),
             onUpdatePreferences = onUpdatePreferences,
             onGoogleSignIn = onGoogleSignIn,
             onOpenPrivacy = {
@@ -757,41 +753,14 @@ fun HomeScreen(
                 showSettingsDialog = false
                 onOpenAccount()
             },
+            onOpenStore = {
+                showSettingsDialog = false
+                onOpenCoinWallet()
+            },
             onDismiss = { showSettingsDialog = false }
         )
     }
 
-    if (showCoinWalletDialog) {
-        CoinWalletDialog(
-            stats = playerStats ?: PlayerStats(
-                uid = userProfile?.uid ?: "local_guest",
-                displayName = userProfile?.displayName ?: "Player"
-            ),
-            activeCardBack = preferences.cardBackStyle,
-            activeTableTheme = preferences.tableTheme,
-            onEquip = { item ->
-                onUpdatePreferences { current ->
-                    when (item.kind) {
-                        CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
-                        CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
-                    }
-                }
-            },
-            onDismiss = { showCoinWalletDialog = false },
-            onPurchase = { item: CoinShopItem ->
-                val purchased = onPurchaseCosmetic(item.id)
-                if (purchased) {
-                    onUpdatePreferences { current ->
-                        when (item.kind) {
-                            CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
-                            CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
-                        }
-                    }
-                }
-                purchased
-            }
-        )
-    }
 
     if (showPrivacyDialog) {
         val context = LocalContext.current

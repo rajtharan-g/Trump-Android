@@ -62,8 +62,6 @@ import kotlinx.coroutines.launch
 import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.AppAppearanceMode
-import com.r2vstudios.trump.domain.model.ProfileCatalog
-import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
@@ -73,16 +71,14 @@ fun SettingsModalDialog(
     isFirebaseConfigured: Boolean = false,
     isAccountBusy: Boolean = false,
     accountStatusMessage: String? = null,
-    unlockedTableThemes: Set<String> = setOf("SATIN_OAK"),
-    unlockedCardBacks: Set<String> = setOf("CLASSIC"),
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onGoogleSignIn: (GoogleSignInResult) -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val activeTheme = TableThemeOption.fromKey(preferences.tableTheme)
     val activeAppearance = AppAppearanceMode.fromKey(preferences.appearanceMode)
     val tc = TrumpTheme.colors
     val context = LocalContext.current
@@ -110,7 +106,7 @@ fun SettingsModalDialog(
 
     RoyalGameDialog(
         title = "Settings",
-        subtitle = "General · Sound · Table",
+        subtitle = "General · Sound · Appearance",
         scrollHeaderShadow = true,
         onDismiss = onDismiss
     ) {
@@ -250,89 +246,12 @@ fun SettingsModalDialog(
             }
 
             HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
-            SettingsSectionHeading("Table & cards")
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TableThemeOption.entries.forEach { option ->
-                    val selected = option == activeTheme
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = if (selected) tc.ctaTop else tc.surfaceElevated,
-                        border = BorderStroke(1.dp, if (selected) tc.gold else tc.border.copy(alpha = 0.65f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable(enabled = option.name in unlockedTableThemes) {
-                                onUpdatePreferences { it.copy(tableTheme = option.name) }
-                            }
-                    ) {
-                        Column(
-                            modifier = Modifier.heightIn(min = 58.dp).padding(horizontal = 5.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.size(16.dp).background(tableThemeSwatchColor(option), CircleShape).border(1.dp, tc.gold, CircleShape)
-                            )
-                            Text(
-                                text = if (option.name in unlockedTableThemes) option.displayName else "🔒 ${option.displayName}",
-                                color = if (selected) tc.ctaText else tc.textPrimary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Card back · ${ProfileCatalog.cardBackLabelFor(preferences.cardBackStyle)}",
-                    color = tc.textPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                ProfileCatalog.CARD_BACK_STYLES.forEach { (style, _) ->
-                    val unlocked = style in unlockedCardBacks
-                    val selected = preferences.cardBackStyle == style
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selected) tc.goldSoft else tc.surfaceElevated,
-                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) tc.goldBright else tc.border),
-                        modifier = Modifier
-                            .width(62.dp)
-                            .heightIn(min = 78.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = unlocked) { onUpdatePreferences { it.copy(cardBackStyle = style) } }
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                CardBackView(width = 34.dp, height = 48.dp, style = style, modifier = Modifier.alpha(if (unlocked) 1f else 0.48f))
-                                if (!unlocked) Text("🔒", fontSize = 12.sp)
-                                if (selected) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = tc.goldBright,
-                                        modifier = Modifier.align(Alignment.TopEnd).size(17.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = tc.ctaText, modifier = Modifier.size(12.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
+            SettingsSectionHeading("Personalization")
+            SettingsLinkRow(
+                title = "Trump Club Store",
+                subtitle = "Browse and equip card decks and table felts",
+                onClick = onOpenStore
+            )
         }
 
         SettingsSectionHeading("Account & data")

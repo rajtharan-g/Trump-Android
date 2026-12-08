@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -309,7 +310,10 @@ fun TactileGameButton(
     modifier: Modifier = Modifier,
     tone: TactileButtonTone = TactileButtonTone.PRIMARY,
     enabled: Boolean = true,
-    height: Dp = 48.dp
+    height: Dp = 48.dp,
+    fontSize: TextUnit = 14.sp,
+    maxLines: Int = Int.MAX_VALUE,
+    leadingContent: (@Composable () -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -480,14 +484,19 @@ fun TactileGameButton(
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.3.sp,
-            textAlign = TextAlign.Center
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            leadingContent?.invoke()
+            Text(
+                text = text,
+                color = textColor,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.3.sp,
+                textAlign = TextAlign.Center,
+                maxLines = maxLines,
+                softWrap = maxLines != 1
+            )
+        }
     }
 }
 
@@ -762,6 +771,8 @@ fun tableThemeSwatchColor(theme: TableThemeOption): Color = when (theme) {
     TableThemeOption.SATIN_OAK -> OakMid
     TableThemeOption.ROYAL_EMERALD -> Color(0xFF14533D)
     TableThemeOption.ESPRESSO_LOUNGE -> EspressoBtnTop
+    TableThemeOption.MIDNIGHT_VELVET -> Color(0xFF17253F)
+    TableThemeOption.BURGUNDY_PARLOUR -> Color(0xFF702A37)
 }
 
 /**
@@ -791,6 +802,14 @@ fun TableSurfaceBackdrop(
             listOf(Color(0xFF422C1C), Color(0xFF2D1E13), Color(0xFF1E130B)),
             BrassGold.copy(alpha = 0.55f),
             BrassGold.copy(alpha = 0.09f * watermarkAlphaScale)
+        )
+        TableThemeOption.MIDNIGHT_VELVET -> Triple(
+            listOf(Color(0xFF243A5F), Color(0xFF17253F), Color(0xFF0D1729)),
+            BrassGold.copy(alpha = 0.55f), BrassGold.copy(alpha = 0.09f * watermarkAlphaScale)
+        )
+        TableThemeOption.BURGUNDY_PARLOUR -> Triple(
+            listOf(Color(0xFF8B3541), Color(0xFF702A37), Color(0xFF461923)),
+            BrassGold.copy(alpha = 0.55f), BrassGold.copy(alpha = 0.09f * watermarkAlphaScale)
         )
     }
 

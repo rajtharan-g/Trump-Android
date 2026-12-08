@@ -1016,6 +1016,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
         ProfileBadge("Exact bid", stats.exactBidsHit > 0, stats.exactBidsHit.coerceAtMost(1), 1, "Call and win your bid", "Play a match", "exact bids", AchievementBadgeType.EXACT_BID, "Exact bid landed!"),
         ProfileBadge("3-win streak", stats.bestWinStreak >= 3, stats.bestWinStreak.coerceAtMost(3), 3, "Win 3 matches in a row", "Play a match", "wins", AchievementBadgeType.WIN_STREAK, "Three straight wins!")
     )
+    val displayedBadgeCount = badges.size + 1 // Includes the visible "Coming soon" badge slot.
     var selectedBadgeLabel by remember { mutableStateOf<String?>(null) }
     val selectedBadge = badges.firstOrNull { it.label == selectedBadgeLabel }
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1031,7 +1032,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                 border = BorderStroke(1.dp, if (badges.any { it.earned }) tc.gold.copy(alpha = 0.55f) else tc.border)
             ) {
                 Text(
-                    "${badges.count { it.earned }} / ${badges.size} EARNED",
+                    "${badges.count { it.earned }} / $displayedBadgeCount EARNED",
                     color = if (badges.any { it.earned }) tc.gold else tc.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
@@ -1045,10 +1046,12 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                     rowBadges.forEach { badge ->
                         val selected = selectedBadgeLabel == badge.label
                         val progress = (badge.progress.toFloat() / badge.goal).coerceIn(0f, 1f)
+                        val badgePrimaryText = if (badge.earned) Color(0xFF2B1E14) else tc.textPrimary
+                        val badgeSecondaryText = if (badge.earned) Color(0xFF6E5641) else tc.textSecondary
                         Surface(
                             onClick = { selectedBadgeLabel = if (selected) null else badge.label },
                             shape = RoundedCornerShape(16.dp),
-                            color = tc.surface,
+                            color = if (badge.earned) Color(0xFFFFFBF4) else tc.surfaceElevated,
                             border = BorderStroke(
                                 width = if (selected || badge.earned) 1.6.dp else 1.dp,
                                 color = when {
@@ -1067,7 +1070,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                                 AchievementBadgeArtwork(type = badge.artwork, earned = badge.earned, size = 48.dp)
                                 Text(
                                     badge.label,
-                                    color = tc.textPrimary,
+                                    color = badgePrimaryText,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -1076,7 +1079,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                                 )
                                 Text(
                                     if (badge.earned) badge.earnedMessage else badge.requirement,
-                                    color = tc.textSecondary,
+                                    color = badgeSecondaryText,
                                     fontSize = 11.5.sp,
                                     lineHeight = 14.sp,
                                     maxLines = 1,

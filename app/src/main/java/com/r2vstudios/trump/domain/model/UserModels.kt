@@ -19,11 +19,13 @@ enum class AppAppearanceMode(val displayName: String) {
 enum class TableThemeOption(val displayName: String) {
     SATIN_OAK("Satin Oak"),
     ROYAL_EMERALD("Royal Felt"),
-    ESPRESSO_LOUNGE("Dark Walnut");
+    ESPRESSO_LOUNGE("Dark Walnut"),
+    MIDNIGHT_VELVET("Midnight Velvet"),
+    BURGUNDY_PARLOUR("Burgundy Parlour");
 
     companion object {
         fun fromKey(key: String?): TableThemeOption =
-            entries.firstOrNull { it.name == key } ?: SATIN_OAK
+            entries.firstOrNull { it.name == key } ?: ROYAL_EMERALD
     }
 }
 
@@ -77,7 +79,10 @@ object ProfileCatalog {
         "RUBY" to "Ruby",
         "EMERALD" to "Emerald",
         "GOLD" to "Gold",
-        "ONYX" to "Onyx"
+        "ONYX" to "Onyx",
+        "CRIMSON" to "Crimson Royal",
+        "SAPPHIRE" to "Midnight Sapphire",
+        "IMPERIAL" to "Imperial Grandmaster"
     )
 
     fun cardBackLabelFor(style: String): String =
@@ -156,8 +161,8 @@ data class PlayerStats(
     val dailyCoinQuestEpochDay: Long = -1L,
     val completedLessons: Set<String> = emptySet(),
     val unlockedAvatars: Set<String> = setOf("🦁"),
-    val unlockedCardBacks: Set<String> = setOf("CLASSIC"),
-    val unlockedTableThemes: Set<String> = setOf("SATIN_OAK"),
+    val unlockedCardBacks: Set<String> = setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
+    val unlockedTableThemes: Set<String> = setOf("SATIN_OAK", "ROYAL_EMERALD"),
     val exactBidQuestCompleted: Boolean = false
 ) {
     val coins: Int
@@ -219,15 +224,21 @@ data class CoinShopItem(
 
 object CoinShopCatalog {
     val items = listOf(
-        CoinShopItem("card_back:EMERALD", "EMERALD", "Emerald Card Back", "A deep green finish for your deck.", 80, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("card_back:GOLD", "GOLD", "Gold Card Back", "A warm brass look for your cards.", 110, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("card_back:ONYX", "ONYX", "Onyx Card Back", "A dark, polished card design.", 160, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("table_theme:ROYAL_EMERALD", "ROYAL_EMERALD", "Royal Felt Table", "A rich green table for your matches.", 180, CoinCosmeticKind.TABLE_THEME)
+        CoinShopItem("card_back:CRIMSON", "CRIMSON", "Crimson Royal", "Deep crimson with a gold spade and filigree.", 40, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("card_back:SAPPHIRE", "SAPPHIRE", "Midnight Sapphire", "Royal navy with gold star filigree.", 55, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("table_theme:ESPRESSO_LOUNGE", "ESPRESSO_LOUNGE", "Espresso Mahogany", "Dark walnut with a brass edge.", 50, CoinCosmeticKind.TABLE_THEME),
+        CoinShopItem("table_theme:MIDNIGHT_VELVET", "MIDNIGHT_VELVET", "Midnight Velvet Table", "Deep navy felt framed in gold.", 85, CoinCosmeticKind.TABLE_THEME),
+        CoinShopItem("table_theme:BURGUNDY_PARLOUR", "BURGUNDY_PARLOUR", "Burgundy Parlour Table", "Rich red velvet with gold corner trim.", 110, CoinCosmeticKind.TABLE_THEME),
+        CoinShopItem("card_back:IMPERIAL", "IMPERIAL", "Imperial Master", "Royal blue and crimson with gold filigree.", 120, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("card_back:EMERALD", "EMERALD", "Emerald Deck", "Forest green and gold filigree.", 0, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("card_back:GOLD", "GOLD", "Gold Deck", "Brushed brass and ivory.", 0, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("card_back:ONYX", "ONYX", "Onyx Deck", "Charcoal black with gold detailing.", 0, CoinCosmeticKind.CARD_BACK),
+        CoinShopItem("table_theme:ROYAL_EMERALD", "ROYAL_EMERALD", "Royal Felt Table", "Classic club emerald.", 0, CoinCosmeticKind.TABLE_THEME)
     )
 
     fun isOwned(item: CoinShopItem, stats: PlayerStats): Boolean = when (item.kind) {
-        CoinCosmeticKind.CARD_BACK -> item.key in stats.unlockedCardBacks
-        CoinCosmeticKind.TABLE_THEME -> item.key in stats.unlockedTableThemes
+        CoinCosmeticKind.CARD_BACK -> item.price == 0 || item.key in stats.unlockedCardBacks
+        CoinCosmeticKind.TABLE_THEME -> item.price == 0 || item.key in stats.unlockedTableThemes
     }
 }
 

@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material3.Icon
@@ -220,7 +221,12 @@ fun TrickSchoolScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             when (active) {
-                                0 -> Text("♥", color = SuitRed, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                                0 -> Icon(
+                                    imageVector = Icons.Filled.Favorite,
+                                    contentDescription = null,
+                                    tint = Color(0xFF9F3132),
+                                    modifier = Modifier.size(22.dp)
+                                )
                                 1 -> Text("♠", color = tc.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
                                 else -> Icon(Icons.Filled.Gavel, contentDescription = null, tint = tc.gold, modifier = Modifier.size(20.dp))
                             }
@@ -287,7 +293,12 @@ fun TrickSchoolScreen(
                         if (lesson.leadCard != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(lesson.leadLabel, color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                                Text("♥", color = SuitRed, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                Icon(
+                                    imageVector = Icons.Filled.Favorite,
+                                    contentDescription = null,
+                                    tint = Color(0xFF9F3132),
+                                    modifier = Modifier.size(12.dp)
+                                )
                                 if (lesson.title == "Use trump") {
                                     Text("♠", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Black)
                                 }
@@ -302,7 +313,8 @@ fun TrickSchoolScreen(
                                         card = lesson.leadCard,
                                         width = 48.dp,
                                         height = 70.dp,
-                                        isPlayable = true
+                                        isPlayable = true,
+                                        flatHeartSuit = true
                                     )
                                 }
                             }
@@ -328,7 +340,10 @@ fun TrickSchoolScreen(
                                         card = card,
                                         width = 46.dp,
                                         height = 68.dp,
-                                        isPlayable = false
+                                        isPlayable = false,
+                                        flatHeartSuit = true,
+                                        showCornerSuitPips = card != Card.ACE_OF_SPADES,
+                                        showCourtCardMedallion = card != Card(Suit.HEARTS, Rank.KING)
                                     )
                                 }
                             }
@@ -352,6 +367,9 @@ fun TrickSchoolScreen(
                                             height = choiceCardHeight,
                                             isPlayable = true,
                                             isSelected = choice == option,
+                                            flatHeartSuit = true,
+                                            showCornerSuitPips = card != Card.ACE_OF_SPADES,
+                                            showCourtCardMedallion = card != Card(Suit.HEARTS, Rank.KING),
                                             playableBorderColor = tc.border.copy(alpha = 0.9f),
                                             emphasizeSelection = true,
                                             highlightColor = when {
@@ -432,16 +450,30 @@ fun TrickSchoolScreen(
                                             selectedBorderColor
                                         )
                                     ) {
-                                        Text(
-                                            text = label,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 13.dp),
-                                            color = tc.textPrimary,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.Center
-                                        )
+                                        if (label.endsWith("♥")) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(label.dropLast(1), color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                                Icon(
+                                                    imageVector = Icons.Filled.Favorite,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF9F3132),
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = label,
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                                                color = tc.textPrimary,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
                                 }
                             }

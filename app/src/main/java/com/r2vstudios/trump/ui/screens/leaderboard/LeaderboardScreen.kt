@@ -497,8 +497,7 @@ private fun TopThreeSteppedPodium(
                     ringColor = Color(0xFFD0D7E0),
                     medalPrimary = Color(0xFFE3E9F0),
                     medalSecondary = Color(0xFF8C96A3),
-                    ribbonColor = Color(0xFF28558A),
-                    pedestalHeight = sidePedestal,
+                    pedestalHeight = sidePedestal + if (isShortScreen) 6.dp else 8.dp,
                     pedestalColors = listOf(Color(0xFF94A0AE), Color(0xFF626C78)),
                     entranceDelayMs = 110L
                 )
@@ -513,7 +512,6 @@ private fun TopThreeSteppedPodium(
                     ringColor = BrassGoldBright,
                     medalPrimary = Color(0xFFFFDF78),
                     medalSecondary = BrassGold,
-                    ribbonColor = Color(0xFFC62828),
                     pedestalHeight = centerPedestal,
                     pedestalColors = listOf(BrassGoldBright, BrassGold),
                     showCrown = true,
@@ -530,7 +528,6 @@ private fun TopThreeSteppedPodium(
                     ringColor = Color(0xFFD99559),
                     medalPrimary = Color(0xFFE5A46C),
                     medalSecondary = Color(0xFF9C5E2D),
-                    ribbonColor = Color(0xFF1E7E53),
                     pedestalHeight = sidePedestal,
                     pedestalColors = listOf(Color(0xFFC07F47), Color(0xFF8A5226)),
                     entranceDelayMs = 190L
@@ -548,7 +545,6 @@ private fun PodiumAvatarColumn(
     ringColor: Color,
     medalPrimary: Color,
     medalSecondary: Color,
-    ribbonColor: Color,
     pedestalHeight: Dp,
     pedestalColors: List<Color>,
     showCrown: Boolean = false,
@@ -702,12 +698,11 @@ private fun PodiumAvatarColumn(
                 }
             }
 
-            // Custom Ribbon Medal Badge docked below avatar
-            RibbonMedalBadge(
+            // Matching simple medal coin docked below each avatar.
+            RankMedalBadge(
                 rank = ranked.rank,
                 medalPrimary = medalPrimary,
                 medalSecondary = medalSecondary,
-                ribbonColor = ribbonColor,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .offset(y = 12.dp)
@@ -786,42 +781,21 @@ private fun PodiumAvatarColumn(
 }
 
 @Composable
-private fun RibbonMedalBadge(
+private fun RankMedalBadge(
     rank: Int,
     medalPrimary: Color,
     medalSecondary: Color,
-    ribbonColor: Color,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier.size(width = 26.dp, height = 28.dp),
-        contentAlignment = Alignment.BottomCenter
+        contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-
-            // V-shaped medal ribbon drape
-            val leftRibbon = Path().apply {
-                moveTo(w * 0.24f, 0f)
-                lineTo(w * 0.44f, 0f)
-                lineTo(w * 0.50f, h * 0.42f)
-                lineTo(w * 0.34f, h * 0.42f)
-                close()
-            }
-            val rightRibbon = Path().apply {
-                moveTo(w * 0.56f, 0f)
-                lineTo(w * 0.76f, 0f)
-                lineTo(w * 0.66f, h * 0.42f)
-                lineTo(w * 0.50f, h * 0.42f)
-                close()
-            }
-            drawPath(leftRibbon, color = ribbonColor)
-            drawPath(rightRibbon, color = ribbonColor.copy(alpha = 0.85f))
-
-            // Metallic circular medal coin
-            val coinRadius = w * 0.38f
-            val coinCenter = Offset(w * 0.5f, h - coinRadius - 1.dp.toPx())
+            val coinRadius = minOf(w, h) * 0.40f
+            val coinCenter = Offset(w * 0.5f, h * 0.5f)
             drawCircle(
                 brush = Brush.verticalGradient(listOf(medalPrimary, medalSecondary)),
                 radius = coinRadius,

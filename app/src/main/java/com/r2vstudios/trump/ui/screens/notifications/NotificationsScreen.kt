@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -359,6 +360,7 @@ fun NotificationsScreen(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Spacer(Modifier.width(16.dp))
             NotificationFilter.entries.forEach { filter ->
                 val selected = filter == activeFilter
                 val badgeCount = unreadCountByCategory[filter] ?: 0
@@ -455,6 +457,7 @@ fun NotificationsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            Spacer(Modifier.width(16.dp))
         }
     }
 
