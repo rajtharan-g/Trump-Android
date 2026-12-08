@@ -3,6 +3,8 @@ package com.r2vstudios.trump.data.local
 import com.r2vstudios.trump.domain.model.BadgeReward
 import com.r2vstudios.trump.domain.model.CoinCalculator
 import com.r2vstudios.trump.domain.model.CoinShopCatalog
+import com.r2vstudios.trump.domain.model.GameMode
+import com.r2vstudios.trump.domain.model.GamePhase
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
@@ -65,9 +67,22 @@ class LocalStatsRepository(
         finalState: MatchState,
         localPlayerId: String
     ): MatchXpBreakdown {
+        // Enforce reward eligibility at the persistence boundary, even if an old or
+        // stale caller passes an unfinished match or an online seat now controlled by a bot.
+        if (finalState.phase != GamePhase.MATCH_OVER) {
+            return MatchXpBreakdown(0, 0, 0, 0, 0, noRewardMessage = "Finish the match to earn rewards.")
+        }
+        val localPlayer = finalState.players.firstOrNull { it.id == localPlayerId }
+            ?: return MatchXpBreakdown(0, 0, 0, 0, 0, noRewardMessage = "No rewards: your player seat was not in this match.")
+        if (finalState.config.mode == GameMode.ONLINE_MULTIPLAYER &&
+            (localPlayer.isBot || localPlayer.isKickedForInactivity)
+        ) {
+            return MatchXpBreakdown(0, 0, 0, 0, 0, noRewardMessage = "No rewards: a bot finished this seat after you left.")
+        }
+
         val sortedStandings = finalState.players
             .sortedByDescending { finalState.scores[it.id] ?: 0 }
-        val rankPosition = (sortedStandings.indexOfFirst { it.id == localPlayerId } + 1).coerceAtLeast(1)
+        val rankPosition = sortedStandings.indexOfFirst { it.id == localPlayerId } + 1
         val myScore = finalState.scores[localPlayerId] ?: 0
         val wonMatch = rankPosition == 1
 

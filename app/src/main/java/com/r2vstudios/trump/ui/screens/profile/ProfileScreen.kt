@@ -90,6 +90,7 @@ import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.AchievementBadgeArtwork
 import com.r2vstudios.trump.ui.components.AchievementBadgeType
 import com.r2vstudios.trump.ui.components.GoldCoinBadge
+import com.r2vstudios.trump.ui.components.RewardShimmerOverlay
 import com.r2vstudios.trump.ui.components.EditProfileDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
@@ -418,7 +419,8 @@ private fun ProfileIdentityCard(
 @Composable
 fun ProgressScreen(
     stats: PlayerStats,
-    onPlayFirstMatch: () -> Unit
+    onPlayFirstMatch: () -> Unit,
+    onPlayBadgeMatch: () -> Unit = onPlayFirstMatch
 ) {
     val tc = TrumpTheme.colors
 
@@ -464,7 +466,7 @@ fun ProgressScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    GoldCoinBadge(size = 17.dp)
+                    GoldCoinBadge(size = 20.dp)
                     Text("${stats.coins}", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
@@ -474,7 +476,7 @@ fun ProgressScreen(
 
         PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
 
-        ProfileBadgeShelf(stats = stats, onPlayPracticeMatch = onPlayFirstMatch)
+        ProfileBadgeShelf(stats = stats, onPlayMatch = onPlayBadgeMatch)
     }
 }
 
@@ -568,7 +570,14 @@ private fun RewardsProgressCard(stats: PlayerStats, onPlayQuest: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GoldCoinBadge(size = 16.dp)
+                    Box(contentAlignment = Alignment.Center) {
+                        GoldCoinBadge(size = 22.dp)
+                        RewardShimmerOverlay(
+                            enabled = questComplete,
+                            modifier = Modifier.size(22.dp),
+                            shape = CircleShape
+                        )
+                    }
                     Text("+10 coins", color = tc.gold, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(resetText, color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -990,7 +999,7 @@ private fun CollectionAndBadgesSection(
     onSelectCardBack: (String) -> Unit,
     onSelectTableTheme: (TableThemeOption) -> Unit
 ) {
-    ProfileBadgeShelf(stats = stats, onPlayPracticeMatch = onPlayPracticeMatch)
+    ProfileBadgeShelf(stats = stats, onPlayMatch = onPlayPracticeMatch)
     CollectionShowcase(
         stats = stats,
         preferences = preferences,
@@ -1000,11 +1009,11 @@ private fun CollectionAndBadgesSection(
 }
 
 @Composable
-private fun ProfileBadgeShelf(stats: PlayerStats, onPlayPracticeMatch: () -> Unit) {
+private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
     val tc = TrumpTheme.colors
     val badges = listOf(
         ProfileBadge("First match", stats.gamesPlayed > 0, stats.gamesPlayed.coerceAtMost(1), 1, "Finish your first match", "Play a match", "matches", AchievementBadgeType.FIRST_MATCH, "First match complete"),
-        ProfileBadge("Exact bid", stats.exactBidsHit > 0, stats.exactBidsHit.coerceAtMost(1), 1, "Call and win your bid", "Practice a bid", "exact bids", AchievementBadgeType.EXACT_BID, "Exact bid landed!"),
+        ProfileBadge("Exact bid", stats.exactBidsHit > 0, stats.exactBidsHit.coerceAtMost(1), 1, "Call and win your bid", "Play a match", "exact bids", AchievementBadgeType.EXACT_BID, "Exact bid landed!"),
         ProfileBadge("3-win streak", stats.bestWinStreak >= 3, stats.bestWinStreak.coerceAtMost(3), 3, "Win 3 matches in a row", "Play a match", "wins", AchievementBadgeType.WIN_STREAK, "Three straight wins!")
     )
     var selectedBadgeLabel by remember { mutableStateOf<String?>(null) }
@@ -1135,7 +1144,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayPracticeMatch: () -> Uni
                             text = "${badge.actionLabel}  →",
                             tone = TactileButtonTone.PRIMARY,
                             height = 48.dp,
-                            onClick = onPlayPracticeMatch,
+                            onClick = onPlayMatch,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

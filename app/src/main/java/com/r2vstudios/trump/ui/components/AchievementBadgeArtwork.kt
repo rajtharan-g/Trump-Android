@@ -1,6 +1,7 @@
 package com.r2vstudios.trump.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +37,8 @@ fun AchievementBadgeArtwork(
     type: AchievementBadgeType,
     earned: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp
+    size: Dp = 56.dp,
+    shimmer: Boolean = false
 ) {
     val tc = TrumpTheme.colors
 
@@ -47,6 +49,7 @@ fun AchievementBadgeArtwork(
             icon = type.emoji,
             modifier = Modifier.size(size)
         )
+        RewardShimmerOverlay(enabled = shimmer, modifier = Modifier.fillMaxSize(), shape = CircleShape)
         Surface(
             shape = CircleShape,
             color = tc.surface,

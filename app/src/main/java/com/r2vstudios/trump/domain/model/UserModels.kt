@@ -187,7 +187,8 @@ data class MatchXpBreakdown(
     val completionCoins: Int = 0,
     val winCoins: Int = 0,
     val exactBidCoins: Int = 0,
-    val dailyQuestCoins: Int = 0
+    val dailyQuestCoins: Int = 0,
+    val noRewardMessage: String? = null
 ) {
     val totalXp: Int get() = completionXp + winXp + exactBidXp + dailyStreakXp + questXp
     val totalCoins: Int get() = completionCoins + winCoins + exactBidCoins + dailyQuestCoins

@@ -205,7 +205,15 @@ fun RoundSummaryOverlay(
                     breakdown.questMessage?.let { message ->
                         Text(message, color = tc.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
-                    Row(
+                    breakdown.noRewardMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = tc.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                    } ?: Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
@@ -213,19 +221,19 @@ fun RoundSummaryOverlay(
                         AnimatedXpRewardPill(xpEarned = breakdown.totalXp)
                         AnimatedCoinRewardPill(coinsEarned = breakdown.totalCoins)
                     }
-                    Text(
+                    if (breakdown.noRewardMessage == null) Text(
                         text = breakdownParts.joinToString("  •  "),
                         color = tc.textSecondary,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
-                    if (coinBreakdownParts.isNotEmpty()) {
+                    if (breakdown.noRewardMessage == null && coinBreakdownParts.isNotEmpty()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            GoldCoinBadge(size = 15.dp)
+                            GoldCoinBadge(size = 18.dp)
                             Text(
                                 text = coinBreakdownParts.joinToString("  •  "),
                                 color = tc.textSecondary,
@@ -235,7 +243,7 @@ fun RoundSummaryOverlay(
                             )
                         }
                     }
-                    Text(
+                    if (breakdown.noRewardMessage == null) Text(
                         text = "🎯 $totalExactHitsInMatch of $totalRounds exact bids",
                         color = if (totalExactHitsInMatch > 0) tc.exactGreen else tc.textSecondary,
                         fontSize = 10.5.sp,
@@ -284,7 +292,8 @@ fun RoundSummaryOverlay(
                                                 AchievementBadgeArtwork(
                                                     type = AchievementBadgeType.fromLabel(badge.label),
                                                     earned = true,
-                                                    size = 52.dp
+                                                    size = 52.dp,
+                                                    shimmer = true
                                                 )
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
@@ -668,7 +677,7 @@ private fun AnimatedCoinRewardPill(coinsEarned: Int) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            GoldCoinBadge(size = 15.dp)
+            GoldCoinBadge(size = 18.dp)
             Text(
                 text = "+${count.value.roundToInt().coerceAtLeast(0)} Coins",
                 color = tc.textPrimary,

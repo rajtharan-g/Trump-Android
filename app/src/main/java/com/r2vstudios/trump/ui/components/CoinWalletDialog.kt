@@ -87,7 +87,7 @@ fun CoinWalletDialog(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text("YOUR BALANCE", color = tc.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
-                    GoldCoinBadge(size = 19.dp)
+                    GoldCoinBadge(size = 22.dp)
                     Text("${stats.coins}", color = tc.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
                 }
             }
@@ -201,7 +201,7 @@ fun CoinWalletDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                GoldCoinBadge(size = 42.dp)
+                GoldCoinBadge(size = 46.dp)
                 Text("You need ${item.price - stats.coins} more coins to get ${item.name}.", color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Finish matches, win games, and complete daily exact-bid quests to earn coins.", color = tc.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
                 TactileGameButton(
@@ -224,7 +224,7 @@ fun CoinWalletDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CosmeticPreview(item = item, featured = true)
+                CosmeticPreview(item = item, featured = true, shimmer = true)
                 Text("Unlocked and equipped", color = tc.exactGreen, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 Text("${item.price} coins spent · ${stats.coins - item.price} remaining", color = tc.textSecondary, fontSize = 12.sp)
                 TactileGameButton(
@@ -288,7 +288,7 @@ private fun CoinShopItemCard(
 }
 
 @Composable
-private fun CosmeticPreview(item: CoinShopItem, featured: Boolean = false) {
+private fun CosmeticPreview(item: CoinShopItem, featured: Boolean = false, shimmer: Boolean = false) {
     val tc = TrumpTheme.colors
     val focusScale by rememberInfiniteTransition(label = "cosmeticFocus").animateFloat(
         initialValue = 0.985f,
@@ -328,6 +328,11 @@ private fun CosmeticPreview(item: CoinShopItem, featured: Boolean = false) {
                 }
             }
         }
+        RewardShimmerOverlay(
+            enabled = shimmer,
+            modifier = Modifier.matchParentSize(),
+            shape = RoundedCornerShape(9.dp)
+        )
     }
 }
 
@@ -385,7 +390,7 @@ private fun CoinItemDetailDialog(
             if (!owned) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Price:", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    GoldCoinBadge(size = 16.dp)
+                    GoldCoinBadge(size = 19.dp)
                     Text("${item.price} coins", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }

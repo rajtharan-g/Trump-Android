@@ -9,7 +9,9 @@
     <!-- Back Fanned Card (Royal Navy Card Back with Brass Trim) -->
     <group
         android:pivotX="54"
-        android:pivotY="60"
+        android:pivotY="54"
+        android:scaleX="1.16"
+        android:scaleY="1.16"
         android:rotation="-14"
         android:translateX="-4.5"
         android:translateY="1">
@@ -54,7 +56,9 @@
     <!-- Front Hero Trump Ace Card (Warm Ivory with Brass Trim & Royal Crowned Spade) -->
     <group
         android:pivotX="54"
-        android:pivotY="58"
+        android:pivotY="54"
+        android:scaleX="1.16"
+        android:scaleY="1.16"
         android:rotation="5"
         android:translateX="3.5"
         android:translateY="0">
@@ -97,16 +101,6 @@
             android:strokeAlpha="0.32"
             android:strokeColor="#FFC68A20"
             android:strokeWidth="0.6" />
-
-        <!-- Top-Left Crimson Corner Diamond Pip -->
-        <path
-            android:fillColor="#FFC62828"
-            android:pathData="M43,34.5 L44.9,37.1 L43,39.7 L41.1,37.1 Z" />
-
-        <!-- Bottom-Right Inverted Crimson Corner Diamond Pip -->
-        <path
-            android:fillColor="#FFC62828"
-            android:pathData="M65,66.3 L66.9,68.9 L65,71.5 L63.1,68.9 Z" />
 
         <!-- Subtle 3-Point Brass-Gold Royal Crown above Center Spade -->
         <path

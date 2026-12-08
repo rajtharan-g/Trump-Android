@@ -239,7 +239,7 @@ fun BidPickerOverlay(
                     progress = { timerProgressAnim.value.coerceIn(0f, 1f) },
                     color = if (secondsRemaining <= 5) tc.dangerCoral else tc.gold,
                     trackColor = tc.bgWarm,
-                    strokeCap = StrokeCap.Round,
+                    strokeCap = StrokeCap.Butt,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)

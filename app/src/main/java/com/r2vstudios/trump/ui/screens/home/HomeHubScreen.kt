@@ -199,7 +199,8 @@ fun HomeHubScreen(
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
                     stats = profileStats,
-                    onPlayFirstMatch = onPlayPracticeMatch
+                    onPlayFirstMatch = onPlayPracticeMatch,
+                    onPlayBadgeMatch = { onSoloMatch(3, BotDifficulty.MEDIUM) }
                 )
 
                 HomeHubDestination.NOTIFICATIONS -> NotificationsScreen(

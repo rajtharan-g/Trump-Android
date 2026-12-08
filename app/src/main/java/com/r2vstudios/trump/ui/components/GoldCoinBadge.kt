@@ -4,6 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -11,11 +16,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun GoldCoinBadge(size: Dp, modifier: Modifier = Modifier) {
+    val shimmer = rememberInfiniteTransition(label = "goldCoinShimmer")
+    val shimmerProgress = shimmer.animateFloat(
+        initialValue = -0.65f,
+        targetValue = 1.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+        ),
+        label = "goldCoinShimmerProgress"
+    ).value
     Canvas(
         modifier = modifier
             .size(size)
@@ -82,5 +97,28 @@ fun GoldCoinBadge(size: Dp, modifier: Modifier = Modifier) {
             color = Color(0xFFCA7D00).copy(alpha = 0.75f),
             style = Stroke(width = d * 0.012f)
         )
+
+        // A soft traveling gleam gives the coin a polished foil finish.
+        val coinClip = Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(center.x - d * 0.49f, center.y - d * 0.49f, center.x + d * 0.49f, center.y + d * 0.49f))
+        }
+        val gleamCenterX = d * shimmerProgress
+        val gleam = Path().apply {
+            moveTo(gleamCenterX - d * 0.16f, -d * 0.1f)
+            lineTo(gleamCenterX + d * 0.02f, -d * 0.1f)
+            lineTo(gleamCenterX - d * 0.24f, d * 1.1f)
+            lineTo(gleamCenterX - d * 0.42f, d * 1.1f)
+            close()
+        }
+        clipPath(coinClip) {
+            drawPath(
+                path = gleam,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.42f), Color.Transparent),
+                    start = Offset(gleamCenterX, 0f),
+                    end = Offset(gleamCenterX - d * 0.25f, d)
+                )
+            )
+        }
     }
 }

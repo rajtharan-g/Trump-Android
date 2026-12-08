@@ -8,7 +8,9 @@
     <!-- Monochrome Fanned Ace Card with Cutout Crown & Spade for Android 13+ Material You -->
     <group
         android:pivotX="54"
-        android:pivotY="58"
+        android:pivotY="54"
+        android:scaleX="1.16"
+        android:scaleY="1.16"
         android:rotation="5"
         android:translateX="2"
         android:translateY="0">

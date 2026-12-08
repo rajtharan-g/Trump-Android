@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.BarChart
@@ -414,7 +415,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            GoldCoinBadge(size = 20.dp)
+                            GoldCoinBadge(size = 23.dp)
                             Text(
                                 text = (playerStats?.coins ?: 0).toString(),
                                 color = tc.textPrimary,
@@ -600,10 +601,9 @@ fun HomeScreen(
                             compactLayout = compactLayout
                         )
                     }
-                    HomeDailyQuestBar(
-                        completed = playerStats?.dailyCoinQuestEpochDay == LocalDate.now().toEpochDay(),
-                        onClick = onOpenStats
-                    )
+                    if (playerStats?.dailyCoinQuestEpochDay != LocalDate.now().toEpochDay()) {
+                        HomeDailyQuestBar(onClick = onOpenStats)
+                    }
                 }
         }
     }
@@ -1025,11 +1025,12 @@ private fun CompactModeCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(shape = CircleShape, color = tc.gold, modifier = Modifier.size(34.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("›", color = EspressoBtnTop, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open $title",
+                            tint = BrassGoldBright,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 } else {
                     Column(
@@ -1066,7 +1067,7 @@ private fun CompactModeCard(
 }
 
 @Composable
-private fun HomeDailyQuestBar(completed: Boolean, onClick: () -> Unit) {
+private fun HomeDailyQuestBar(onClick: () -> Unit) {
     val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(13.dp),
@@ -1082,11 +1083,11 @@ private fun HomeDailyQuestBar(completed: Boolean, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text(if (completed) "✓" else "♠", color = tc.gold, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text("♠", color = tc.gold, fontSize = 15.sp, fontWeight = FontWeight.Black)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("DAILY QUEST", color = tc.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
                 Text(
-                    if (completed) "Exact-bid quest complete" else "Make an exact bid · Earn 10 coins",
+                    "Make an exact bid · Earn 10 coins",
                     color = tc.textSecondary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -1094,7 +1095,7 @@ private fun HomeDailyQuestBar(completed: Boolean, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(if (completed) "DONE" else "VIEW ›", color = tc.gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            Text("VIEW ›", color = tc.gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -1151,9 +1152,9 @@ private fun ModeSceneGraphic(
                     val centerY = h / 2f
 
                     // Left & Right golden player phones
-                    val phoneW = if (visual == ModeTileVisual.ONLINE) 28.dp.toPx() else 21.dp.toPx()
-                    val phoneH = if (visual == ModeTileVisual.ONLINE) 42.dp.toPx() else 32.dp.toPx()
-                    val leftX = if (visual == ModeTileVisual.ONLINE) 22.dp.toPx() else 12.dp.toPx()
+                    val phoneW = 21.dp.toPx()
+                    val phoneH = 32.dp.toPx()
+                    val leftX = 12.dp.toPx()
                     val rightX = w - 12.dp.toPx() - phoneW
                     val phoneTop = centerY - phoneH / 2f
 
@@ -1182,18 +1183,6 @@ private fun ModeSceneGraphic(
                                 color = BrassGold,
                                 topLeft = Offset(center.x - 4.dp.toPx(), phoneTop + phoneH - 5.dp.toPx()),
                                 size = Size(8.dp.toPx(), 1.dp.toPx()),
-                                cornerRadius = CornerRadius(1.dp.toPx())
-                            )
-                            drawRoundRect(
-                                color = Color(0xFF38664C),
-                                topLeft = Offset(center.x - 6.dp.toPx(), centerY - 4.dp.toPx()),
-                                size = Size(12.dp.toPx(), 16.dp.toPx()),
-                                cornerRadius = CornerRadius(2.dp.toPx())
-                            )
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.75f),
-                                topLeft = Offset(center.x - 4.dp.toPx(), centerY - 2.dp.toPx()),
-                                size = Size(8.dp.toPx(), 6.dp.toPx()),
                                 cornerRadius = CornerRadius(1.dp.toPx())
                             )
                         }
