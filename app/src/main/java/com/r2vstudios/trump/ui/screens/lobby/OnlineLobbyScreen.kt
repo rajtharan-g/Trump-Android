@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.domain.model.OnlineSeat
 import com.r2vstudios.trump.domain.model.ProfileCatalog
+import com.r2vstudios.trump.domain.model.RoomStatus
 import com.r2vstudios.trump.ui.components.BotBadgeIcon
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
@@ -444,6 +445,23 @@ fun OnlineLobbyScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
+                    }
+
+                    if (activeRoom.isPublicMatchmaking) {
+                        val humanSeats = activeRoom.seats.count { !it.isBot }
+                        val botSeats = activeRoom.seats.count { it.isBot }
+                        Text(
+                            text = if (activeRoom.status == RoomStatus.IN_GAME) {
+                                "$humanSeats player${if (humanSeats == 1) "" else "s"} · $botSeats BOT${if (botSeats == 1) "" else "s"}"
+                            } else {
+                                "$humanSeats of 4 players joined${if (botSeats > 0) " · $botSeats BOT${if (botSeats == 1) "" else "s"}" else ""}"
+                            },
+                            color = tc.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     // North Seat (Index 2)

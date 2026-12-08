@@ -18,6 +18,9 @@ interface StatsRepository {
     ): MatchXpBreakdown
     suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean
     suspend fun syncDisplayName(uid: String, displayName: String)
+    suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {}
+    suspend fun syncAccountProgress(uid: String) {}
+    suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean = false
     suspend fun deleteUserData(uid: String)
     suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry>
 }

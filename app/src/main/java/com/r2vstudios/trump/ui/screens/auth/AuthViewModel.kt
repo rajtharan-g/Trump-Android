@@ -56,10 +56,14 @@ class AuthViewModel(
 
     fun signInWithEmail(email: String, password: String) {
         viewModelScope.launch {
+            val previousUser = _currentUser.value
             _isBusy.value = true
             _statusMessage.value = null
             authRepository.signInWithEmail(email, password)
-                .onSuccess { _statusMessage.value = "Signed in as ${it.displayName}" }
+                .onSuccess {
+                    syncSignedInProgress(previousUser, it)
+                    _statusMessage.value = "Signed in as ${it.displayName}"
+                }
                 .onFailure { _statusMessage.value = it.message }
             _isBusy.value = false
         }
@@ -67,11 +71,12 @@ class AuthViewModel(
 
     fun registerWithEmail(displayName: String, email: String, password: String) {
         viewModelScope.launch {
+            val previousUser = _currentUser.value
             _isBusy.value = true
             _statusMessage.value = null
             authRepository.registerWithEmail(displayName, email, password)
                 .onSuccess {
-                    statsRepository?.syncDisplayName(it.uid, it.displayName)
+                    syncSignedInProgress(previousUser, it)
                     _statusMessage.value = "Account saved for ${it.displayName}"
                 }
                 .onFailure { _statusMessage.value = it.message }
@@ -81,6 +86,7 @@ class AuthViewModel(
 
     fun signInWithGoogle(result: GoogleSignInResult) {
         viewModelScope.launch {
+            val previousUser = _currentUser.value
             _isBusy.value = true
             _statusMessage.value = null
             authRepository.signInWithGoogleIdToken(
@@ -89,8 +95,12 @@ class AuthViewModel(
                 preferredPhotoUrl = result.photoUrl
             )
                 .onSuccess {
-                    statsRepository?.syncDisplayName(it.uid, it.displayName)
-                    _statusMessage.value = "Signed in with Google as ${it.displayName}"
+                    val earnedClubStar = syncSignedInProgress(previousUser, it, grantGoogleReward = true)
+                    _statusMessage.value = if (earnedClubStar) {
+                        "Progress saved! You unlocked the ✨ Club Star avatar."
+                    } else {
+                        "Signed in with Google as ${it.displayName}"
+                    }
                 }
                 .onFailure { _statusMessage.value = it.message }
             _isBusy.value = false
@@ -99,6 +109,7 @@ class AuthViewModel(
 
     fun signInWithPlayGames(result: PlayGamesSignInResult) {
         viewModelScope.launch {
+            val previousUser = _currentUser.value
             _isBusy.value = true
             _statusMessage.value = null
             authRepository.signInWithPlayGamesAuthCode(
@@ -107,12 +118,34 @@ class AuthViewModel(
                 preferredPhotoUrl = result.photoUrl
             )
                 .onSuccess {
-                    statsRepository?.syncDisplayName(it.uid, it.displayName)
+                    syncSignedInProgress(previousUser, it)
                     _statusMessage.value = "Signed in with Play Games as ${it.displayName}"
                 }
                 .onFailure { _statusMessage.value = it.message }
             _isBusy.value = false
         }
+    }
+
+    private suspend fun syncSignedInProgress(
+        previousUser: UserProfile?,
+        signedInUser: UserProfile,
+        grantGoogleReward: Boolean = false
+    ): Boolean {
+        val stats = statsRepository ?: return false
+        return runCatching {
+            if (previousUser?.isGuest == true && previousUser.uid != signedInUser.uid) {
+                stats.mergeGuestProgress(previousUser.uid, signedInUser.uid, signedInUser.displayName)
+            }
+            stats.syncDisplayName(signedInUser.uid, signedInUser.displayName)
+            val earnedClubStar = grantGoogleReward &&
+                previousUser?.isGuest == true &&
+                !signedInUser.isGuest &&
+                stats.grantAccountLinkReward(signedInUser.uid, signedInUser.displayName, "✨")
+            stats.syncAccountProgress(signedInUser.uid)
+            earnedClubStar
+        }.onFailure {
+            _statusMessage.value = "Signed in. Your progress is saved on this device and will sync when available."
+        }.getOrDefault(false)
     }
 
     fun showStatusMessage(message: String) {
@@ -132,19 +165,17 @@ class AuthViewModel(
             _statusMessage.value = null
             val current = _currentUser.value
             val uid = current?.uid ?: "local_guest"
-            statsRepository?.deleteUserData(uid)
-            if (current != null) {
-                authRepository.deleteAccount()
-                    .onSuccess {
-                        _statusMessage.value = if (current.isGuest) {
-                            "Guest data cleared."
-                        } else {
-                            "Account and data deleted."
-                        }
-                    }
-                    .onFailure { _statusMessage.value = it.message ?: "Unable to delete account." }
-            } else {
-                _statusMessage.value = "Guest data cleared."
+            runCatching {
+                statsRepository?.deleteUserData(uid)
+                if (current != null) authRepository.deleteAccount().getOrThrow()
+            }.onSuccess {
+                _statusMessage.value = if (current == null || current.isGuest) {
+                    "Guest data cleared."
+                } else {
+                    "Account and data deleted."
+                }
+            }.onFailure { error ->
+                _statusMessage.value = error.message ?: "Unable to delete account and data. Please try again."
             }
             _isBusy.value = false
         }

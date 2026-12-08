@@ -31,8 +31,10 @@ class FirebaseStatsRepository(
             localRepo.observeLocalStats(uid).collectLatest { send(it) }
         }
         if (FirebaseAvailability.isConfigured(context)) {
-            val cloudUid = FirebaseAuth.getInstance().currentUser?.uid
-            if (cloudUid != null && (cloudUid == uid || uid == "local_guest")) {
+            val cloudUid = FirebaseAuth.getInstance().currentUser
+                ?.takeIf { !it.isAnonymous }
+                ?.uid
+            if (cloudUid != null && cloudUid == uid) {
                 runCatching {
                     val doc = FirebaseFirestore.getInstance()
                         .collection("leaderboard")
@@ -87,7 +89,9 @@ class FirebaseStatsRepository(
     override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
         val newlyCompleted = localRepo.completeTrickSchoolLesson(uid, displayName, lessonId)
         if (newlyCompleted && FirebaseAvailability.isConfigured(context)) {
-            val cloudUid = FirebaseAuth.getInstance().currentUser?.uid
+            val cloudUid = FirebaseAuth.getInstance().currentUser
+                ?.takeIf { !it.isAnonymous }
+                ?.uid
             val latest = localRepo.getPlayerStats(uid)
             if (cloudUid != null && latest != null) runCatching {
                 FirebaseFirestore.getInstance().collection("leaderboard").document(cloudUid)
@@ -114,7 +118,9 @@ class FirebaseStatsRepository(
         cachedRemoteLeaderboard = null
 
         if (!FirebaseAvailability.isConfigured(context)) return xpBreakdown
-        val firebaseUser = FirebaseAuth.getInstance().currentUser ?: return xpBreakdown
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { !it.isAnonymous }
+            ?: return xpBreakdown
 
         runCatching {
             val latest = localRepo.getPlayerStats(uid) ?: return xpBreakdown
@@ -162,7 +168,9 @@ class FirebaseStatsRepository(
         }
 
         if (!FirebaseAvailability.isConfigured(context)) return
-        val cloudUid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val cloudUid = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { !it.isAnonymous }
+            ?.uid ?: return
 
         runCatching {
             val docRef = FirebaseFirestore.getInstance()
@@ -181,16 +189,63 @@ class FirebaseStatsRepository(
         }
     }
 
+    override suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {
+        if (guestUid == accountUid) return
+        val accountUser = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { !it.isAnonymous && it.uid == accountUid }
+        val remote = if (accountUser != null && FirebaseAvailability.isConfigured(context)) {
+            runCatching {
+                FirebaseFirestore.getInstance().collection("leaderboard").document(accountUid)
+                    .get().await().toPlayerStats(accountUid)
+            }.getOrNull()
+        } else null
+        val local = localRepo.getPlayerStats(accountUid)
+        val accountBase = when {
+            local != null && remote != null -> mergeMirroredStats(local, remote, accountUid, displayName)
+            local != null -> local.copy(uid = accountUid, displayName = displayName.ifBlank { local.displayName })
+            remote != null -> remote.copy(uid = accountUid, displayName = displayName.ifBlank { remote.displayName })
+            else -> null
+        }
+        if (accountBase != null) localRepo.savePlayerStats(accountBase)
+        localRepo.mergeGuestProgress(guestUid, accountUid, displayName)
+        syncAccountProgress(accountUid)
+        cachedRemoteLeaderboard = null
+    }
+
+    override suspend fun syncAccountProgress(uid: String) {
+        if (!FirebaseAvailability.isConfigured(context)) return
+        val user = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { !it.isAnonymous && it.uid == uid } ?: return
+        val latest = localRepo.getPlayerStats(uid) ?: return
+        runCatching {
+            val document = FirebaseFirestore.getInstance().collection("leaderboard").document(user.uid)
+            val remote = document.get().await().toPlayerStats(uid)
+            val merged = remote?.let { mergeMirroredStats(latest, it, uid, user.displayName.orEmpty()) } ?: latest
+            localRepo.savePlayerStats(merged)
+            document.set(merged.toCloudMap(user.uid), SetOptions.merge()).await()
+        }
+        cachedRemoteLeaderboard = null
+    }
+
+    override suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { !it.isAnonymous && it.uid == uid } ?: return false
+        val granted = localRepo.grantAccountLinkReward(uid, displayName.ifBlank { user.displayName.orEmpty() }, avatar)
+        if (granted) syncAccountProgress(uid)
+        cachedRemoteLeaderboard = null
+        return granted
+    }
+
     override suspend fun deleteUserData(uid: String) {
+        if (FirebaseAvailability.isConfigured(context) && !uid.startsWith("local_")) {
+            val firestore = FirebaseFirestore.getInstance()
+            firestore.batch().apply {
+                delete(firestore.collection("leaderboard").document(uid))
+                delete(firestore.collection("users").document(uid))
+            }.commit().await()
+        }
         localRepo.deleteUserData(uid)
         cachedRemoteLeaderboard = null
-        if (!FirebaseAvailability.isConfigured(context)) return
-        val cloudUid = FirebaseAuth.getInstance().currentUser?.uid ?: uid
-        runCatching {
-            val firestore = FirebaseFirestore.getInstance()
-            firestore.collection("leaderboard").document(cloudUid).delete().await()
-            firestore.collection("users").document(cloudUid).delete().await()
-        }
     }
 
     override suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry> {
@@ -242,6 +297,90 @@ class FirebaseStatsRepository(
         } else {
             localRepo.getLeaderboard(currentUid)
         }
+    }
+
+    private fun com.google.firebase.firestore.DocumentSnapshot.toPlayerStats(uid: String): PlayerStats? {
+        if (!exists()) return null
+        return PlayerStats(
+            uid = uid,
+            displayName = getString("displayName") ?: "Player",
+            gamesPlayed = (getLong("gamesPlayed") ?: 0L).toInt(),
+            gamesWon = (getLong("gamesWon") ?: 0L).toInt(),
+            roundsPlayed = (getLong("roundsPlayed") ?: 0L).toInt(),
+            exactBidsHit = (getLong("exactBidsHit") ?: 0L).toInt(),
+            zeroBidsHit = (getLong("zeroBidsHit") ?: 0L).toInt(),
+            totalPoints = (getLong("totalPoints") ?: 0L).toInt(),
+            bestMatchScore = (getLong("bestMatchScore") ?: 0L).toInt(),
+            experiencePoints = (getLong("experiencePoints") ?: 0L).toInt(),
+            currentWinStreak = (getLong("currentWinStreak") ?: 0L).toInt(),
+            bestWinStreak = (getLong("bestWinStreak") ?: 0L).toInt(),
+            currentDailyStreak = (getLong("currentDailyStreak") ?: 0L).toInt(),
+            bestDailyStreak = (getLong("bestDailyStreak") ?: 0L).toInt(),
+            lastPlayedEpochDay = getLong("lastPlayedEpochDay") ?: -1L,
+            lastUpdatedEpochMs = getLong("lastUpdatedEpochMs") ?: 0L,
+            completedLessons = (get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
+            unlockedAvatars = (get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
+            unlockedCardBacks = (get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC"),
+            unlockedTableThemes = (get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK"),
+            exactBidQuestCompleted = getBoolean("exactBidQuestCompleted") ?: false
+        )
+    }
+
+    private fun PlayerStats.toCloudMap(uid: String): Map<String, Any> = mapOf(
+        "uid" to uid,
+        "displayName" to displayName,
+        "gamesPlayed" to gamesPlayed,
+        "gamesWon" to gamesWon,
+        "roundsPlayed" to roundsPlayed,
+        "exactBidsHit" to exactBidsHit,
+        "zeroBidsHit" to zeroBidsHit,
+        "totalPoints" to totalPoints,
+        "bestMatchScore" to bestMatchScore,
+        "bidAccuracyPercent" to bidAccuracyPercent,
+        "experiencePoints" to experiencePoints,
+        "currentWinStreak" to currentWinStreak,
+        "bestWinStreak" to bestWinStreak,
+        "currentDailyStreak" to currentDailyStreak,
+        "bestDailyStreak" to bestDailyStreak,
+        "lastPlayedEpochDay" to lastPlayedEpochDay,
+        "lastUpdatedEpochMs" to lastUpdatedEpochMs,
+        "completedLessons" to completedLessons.toList(),
+        "unlockedAvatars" to unlockedAvatars.toList(),
+        "unlockedCardBacks" to unlockedCardBacks.toList(),
+        "unlockedTableThemes" to unlockedTableThemes.toList(),
+        "exactBidQuestCompleted" to exactBidQuestCompleted
+    )
+
+    private fun mergeMirroredStats(
+        local: PlayerStats,
+        remote: PlayerStats,
+        uid: String,
+        displayName: String
+    ): PlayerStats {
+        val recent = if (local.lastUpdatedEpochMs >= remote.lastUpdatedEpochMs) local else remote
+        return local.copy(
+            uid = uid,
+            displayName = displayName.ifBlank { recent.displayName },
+            gamesPlayed = maxOf(local.gamesPlayed, remote.gamesPlayed),
+            gamesWon = maxOf(local.gamesWon, remote.gamesWon),
+            roundsPlayed = maxOf(local.roundsPlayed, remote.roundsPlayed),
+            exactBidsHit = maxOf(local.exactBidsHit, remote.exactBidsHit),
+            zeroBidsHit = maxOf(local.zeroBidsHit, remote.zeroBidsHit),
+            totalPoints = maxOf(local.totalPoints, remote.totalPoints),
+            bestMatchScore = maxOf(local.bestMatchScore, remote.bestMatchScore),
+            experiencePoints = maxOf(local.experiencePoints, remote.experiencePoints),
+            currentWinStreak = recent.currentWinStreak,
+            bestWinStreak = maxOf(local.bestWinStreak, remote.bestWinStreak),
+            currentDailyStreak = recent.currentDailyStreak,
+            bestDailyStreak = maxOf(local.bestDailyStreak, remote.bestDailyStreak),
+            lastPlayedEpochDay = maxOf(local.lastPlayedEpochDay, remote.lastPlayedEpochDay),
+            lastUpdatedEpochMs = maxOf(local.lastUpdatedEpochMs, remote.lastUpdatedEpochMs),
+            completedLessons = local.completedLessons + remote.completedLessons,
+            unlockedAvatars = local.unlockedAvatars + remote.unlockedAvatars,
+            unlockedCardBacks = local.unlockedCardBacks + remote.unlockedCardBacks,
+            unlockedTableThemes = local.unlockedTableThemes + remote.unlockedTableThemes,
+            exactBidQuestCompleted = local.exactBidQuestCompleted || remote.exactBidQuestCompleted
+        )
     }
 
     private companion object {

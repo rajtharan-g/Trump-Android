@@ -28,15 +28,21 @@ class TrumpMessagingService : FirebaseMessagingService() {
             ?.trim()
             ?.uppercase()
             ?.takeIf { it.length in 4..8 }
+        val prefs = LocalStorage(applicationContext).getAppPreferences()
+        val isForeground = NotificationHelper.isAppInForeground
 
-        // Always persist into the in-app Notifications inbox so alerts remain accessible.
+        // Always persist so the push remains available in the Notifications inbox.
         NotificationInboxStore.get(applicationContext).recordPushMessage(
             title = title,
             body = body,
-            roomCode = roomCode
+            roomCode = roomCode,
+            sourceMessageId = message.messageId,
+            showInApp = isForeground && prefs.notificationsEnabled
         )
 
-        val prefs = LocalStorage(applicationContext).getAppPreferences()
+        // Foreground pushes are presented by the in-app banner instead of duplicating
+        // that banner with a system notification.
+        if (isForeground) return
         if (!prefs.notificationsEnabled || !NotificationHelper.hasNotificationPermission(applicationContext)) return
 
         val launchIntent = if (roomCode != null) {

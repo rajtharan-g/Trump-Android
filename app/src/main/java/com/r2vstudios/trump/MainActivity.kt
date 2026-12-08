@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.r2vstudios.trump.domain.model.AppAppearanceMode
+import com.r2vstudios.trump.notifications.NotificationInboxStore
 import com.r2vstudios.trump.ui.navigation.TrumpNavGraph
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
         extractInviteCode(intent)?.let { pendingInviteRoomCode = it }
 
         val appContainer = (application as TrumpApplication).container
+        recordNotificationFromPushIntent(appContainer.notificationInbox, intent)
         setContent {
             val preferences by appContainer.appPreferences.collectAsStateWithLifecycle()
             val systemInDark = isSystemInDarkTheme()
@@ -82,7 +84,40 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        recordNotificationFromPushIntent(
+            (application as TrumpApplication).container.notificationInbox,
+            intent
+        )
         extractInviteCode(intent)?.let { pendingInviteRoomCode = it }
+    }
+
+    private fun recordNotificationFromPushIntent(
+        inbox: NotificationInboxStore,
+        intent: Intent?
+    ) {
+        val extras = intent?.extras ?: return
+        val messageId = extras.getString("google.message_id")
+            ?: extras.getString("message_id")
+            ?: return
+        val title = extras.getString("gcm.n.title")
+            ?: extras.getString("gcm.notification.title")
+            ?: extras.getString("title")
+            ?: return
+        val body = extras.getString("gcm.n.body")
+            ?: extras.getString("gcm.notification.body")
+            ?: extras.getString("body")
+            ?: return
+        val roomCode = (extras.getString("roomCode") ?: extras.getString("inviteCode"))
+            ?.trim()
+            ?.uppercase()
+            ?.takeIf { it.length in 4..8 && it.all(Char::isLetterOrDigit) }
+
+        inbox.recordPushMessage(
+            title = title,
+            body = body,
+            roomCode = roomCode,
+            sourceMessageId = messageId
+        )
     }
 
     private fun extractInviteCode(intent: Intent?): String? {

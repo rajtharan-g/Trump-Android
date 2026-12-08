@@ -54,6 +54,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -117,6 +118,8 @@ private data class RankedLeaderboardItem(
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
     isFirebaseConfigured: Boolean,
+    showBackButton: Boolean = true,
+    applyNavigationBarPadding: Boolean = true,
     onBack: () -> Unit
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
@@ -190,61 +193,92 @@ fun LeaderboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        // Polished Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        // Framed Top Navigation Bar matching Trick School
+        Surface(
+            color = tc.surface.copy(alpha = 0.96f),
+            shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = tc.textPrimary
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "LEADERBOARD",
-                    color = tc.textPrimary,
-                    fontFamily = TrumpUiFontFamily,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.6.sp
-                )
-                if (sortedEntries.isNotEmpty()) {
-                    Text(
-                        text = if (isFirebaseConfigured) "${sortedEntries.size} Global Challengers" else "${sortedEntries.size} Ranked Players",
-                        color = tc.textSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = { viewModel.refresh() },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Refresh",
-                    tint = tc.gold,
-                    modifier = Modifier.graphicsLayer {
-                        rotationZ = if (isLoading) refreshAngle else 0f
+            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .padding(horizontal = 10.dp)
+                ) {
+                    if (showBackButton) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = tc.textPrimary
+                            )
+                        }
                     }
-                )
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        Text(
+                            text = "LEADERBOARD",
+                            color = tc.textPrimary,
+                            fontFamily = TrumpUiFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.8.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        if (sortedEntries.isNotEmpty()) {
+                            Text(
+                                text = if (isFirebaseConfigured) "${sortedEntries.size} Global Challengers" else "${sortedEntries.size} Ranked Players",
+                                color = tc.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh",
+                            tint = tc.gold,
+                            modifier = Modifier.graphicsLayer {
+                                rotationZ = if (isLoading) refreshAngle else 0f
+                            }
+                        )
+                    }
+                }
+                HorizontalDivider(color = tc.border.copy(alpha = 0.38f), thickness = 1.dp)
             }
         }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(
+                    if (applyNavigationBarPadding) {
+                        Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Animated Sort Mode Switcher
         if (sortedEntries.isNotEmpty()) {
@@ -472,6 +506,7 @@ fun LeaderboardScreen(
                     }
                 }
             }
+        }
         }
     }
 }

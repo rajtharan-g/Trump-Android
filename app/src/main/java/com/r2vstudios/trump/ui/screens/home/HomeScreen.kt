@@ -79,7 +79,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -97,7 +96,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -165,8 +166,15 @@ fun HomeScreen(
     onPlayPracticeMatch: () -> Unit = {},
     onPracticeOffline: (Int) -> Unit = {},
     unreadNotificationsCount: Int = 0,
+    applyNavigationBarPadding: Boolean = true,
+    hasDismissedFirstRoundSpotlight: Boolean = false,
+    onDismissFirstRoundSpotlight: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
+    isFirebaseConfigured: Boolean = false,
+    isAccountBusy: Boolean = false,
+    accountStatusMessage: String? = null,
+    onGoogleSignIn: (com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult) -> Unit = {},
     onSignOut: () -> Unit = {}
 ) {
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -176,26 +184,31 @@ fun HomeScreen(
     var showSoloSetupDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showExitAppConfirm by remember { mutableStateOf(false) }
-    var dismissedFirstRoundSpotlight by rememberSaveable { mutableStateOf(false) }
+    var dismissedFirstRoundSpotlight by rememberSaveable {
+        mutableStateOf(hasDismissedFirstRoundSpotlight)
+    }
     var selectedRounds by remember { mutableIntStateOf(3) }
     var selectedDifficulty by remember { mutableStateOf(BotDifficulty.MEDIUM) }
 
     val showFirstRoundSpotlight = gamesPlayed == 0 &&
         pendingLocalMatch == null &&
         !dismissedFirstRoundSpotlight
-
+    val dismissFirstRoundSpotlight = {
+        dismissedFirstRoundSpotlight = true
+        onDismissFirstRoundSpotlight()
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val compactLayout = screenHeightDp < 760
-    val veryShortLayout = screenHeightDp < 660
+    val veryShortLayout = screenHeightDp < (if (applyNavigationBarPadding) 660 else 720)
 
     BackHandler(enabled = drawerState.isOpen) {
         drawerScope.launch { drawerState.close() }
     }
     BackHandler(enabled = showFirstRoundSpotlight && drawerState.isClosed) {
-        dismissedFirstRoundSpotlight = true
+        dismissFirstRoundSpotlight()
     }
     BackHandler(
         enabled = drawerState.isClosed &&
@@ -238,25 +251,6 @@ fun HomeScreen(
         ),
         label = "fanBreath"
     )
-    val pulseScale by heroTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 2.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "onlinePulseScale"
-    )
-    val pulseAlpha by heroTransition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "onlinePulseAlpha"
-    )
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !showFirstRoundSpotlight,
@@ -314,9 +308,15 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgBase, tc.bgWarm)))
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .then(
+                    if (applyNavigationBarPadding) {
+                        Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
-            val scrollFallback = maxHeight < 575.dp
+            val scrollFallback = maxHeight < (if (applyNavigationBarPadding) 575.dp else 520.dp)
             val rootModifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -333,29 +333,45 @@ fun HomeScreen(
                 verticalArrangement = if (scrollFallback) Arrangement.spacedBy(10.dp) else Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            // Top Row: Menu, subtle live/club status pill, and profile avatar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Top Row: Clean Menu on left + centered live/club status pill (no cluttered right icons)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
-                IconButton(
-                    onClick = { drawerScope.launch { drawerState.open() } },
-                    modifier = Modifier.size(48.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(48.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Menu,
-                        contentDescription = "Open Menu",
-                        tint = tc.textPrimary,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    IconButton(
+                        onClick = { drawerScope.launch { drawerState.open() } },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Menu,
+                            contentDescription = "Open Menu",
+                            tint = tc.textPrimary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    if (unreadNotificationsCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 10.dp, end = 9.dp)
+                                .size(8.dp)
+                                .background(tc.dangerCoral, CircleShape)
+                        )
+                    }
                 }
 
                 // Centered single status/brand pill so the lower grid stays uncluttered
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp),
+                        .align(Alignment.Center)
+                        .padding(horizontal = 54.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     when {
@@ -385,44 +401,6 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        onlinePlayersCount > 1 -> {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = tc.surface.copy(alpha = 0.92f),
-                                border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(12.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .scale(pulseScale)
-                                                .alpha(pulseAlpha)
-                                                .background(tc.exactGreen, CircleShape)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .background(tc.exactGreen, CircleShape)
-                                        )
-                                    }
-                                    Text(
-                                        text = "$onlinePlayersCount Online Now",
-                                        color = tc.exactGreen,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
                         else -> {
                             Text(
                                 text = "♠  TRUMP CLUB",
@@ -434,60 +412,6 @@ fun HomeScreen(
                                 maxLines = 1
                             )
                         }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        Surface(
-                            shape = CircleShape,
-                            color = tc.surface.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, if (unreadNotificationsCount > 0) tc.gold else tc.border.copy(alpha = 0.7f)),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onOpenNotifications)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        if (unreadNotificationsCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 3.dp, end = 2.dp)
-                                    .size(9.dp)
-                                    .background(tc.dangerCoral, CircleShape)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = tc.ctaTop,
-                        border = BorderStroke(1.4.dp, tc.gold),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenFullProfile)
-                    ) {
-                        UserAvatarContent(
-                            photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
-                            fallbackText = preferences.avatarIcon,
-                            fallbackColor = tc.ctaText,
-                            fallbackFontSize = 19.sp
-                        )
                     }
                 }
             }
@@ -509,8 +433,12 @@ fun HomeScreen(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (veryShortLayout) 3.dp else if (compactLayout) 5.dp else 12.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (veryShortLayout) 5.dp else if (compactLayout) 7.dp else 9.dp)
                     ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.graphicsLayer {
@@ -557,11 +485,11 @@ fun HomeScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(0.76f)
                         ) {
                             Box(
                                 Modifier.weight(1f).height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, tc.gold.copy(alpha = 0.8f)))
+                                    Brush.horizontalGradient(listOf(Color.Transparent, tc.gold.copy(alpha = 0.9f)))
                                 )
                             )
                             Text(
@@ -574,14 +502,15 @@ fun HomeScreen(
                             )
                             Box(
                                 Modifier.weight(1f).height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(tc.gold.copy(alpha = 0.8f), Color.Transparent))
+                                    Brush.horizontalGradient(listOf(tc.gold.copy(alpha = 0.9f), Color.Transparent))
                                 )
                             )
+                        }
                         }
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (compactLayout) 2.dp else 6.dp)
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
                                 text = "TRUMP",
@@ -589,14 +518,18 @@ fun HomeScreen(
                                 fontFamily = TrumpDisplayFontFamily,
                                 fontSize = if (veryShortLayout) 24.sp else if (compactLayout) 28.sp else 36.sp,
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = if (compactLayout) 5.5.sp else 6.5.sp
+                                letterSpacing = if (compactLayout) 5.5.sp else 6.5.sp,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                             )
                             Text(
                                 text = "Four players. One trump suit. Every trick counts.",
                                 color = tc.textSecondary,
-                                fontSize = if (compactLayout) 10.5.sp else 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
+                                fontSize = if (veryShortLayout) 11.sp else 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                lineHeight = if (veryShortLayout) 14.sp else 16.sp,
+                                letterSpacing = 0.1.sp,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                             )
                         }
                     }
@@ -618,7 +551,6 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
                 ) {
-                    val lessonsComplete = completedLessonCount >= 3
                     val questComplete = playerStats?.exactBidQuestCompleted == true
 
                     // Single Primary Action above the Mode Grid (shown inline once spotlight is dismissed)
@@ -631,7 +563,7 @@ fun HomeScreen(
                                 onDiscard = onDiscardLocalMatch
                             )
                         }
-                        !showFirstRoundSpotlight && (gamesPlayed == 0 || !lessonsComplete || !questComplete) -> {
+                        gamesPlayed == 0 && !dismissedFirstRoundSpotlight -> {
                             HomePrimaryPracticeCard(
                                 isFirstRound = gamesPlayed == 0,
                                 completedLessons = completedLessonCount,
@@ -648,7 +580,7 @@ fun HomeScreen(
                     ) {
                         CompactModeCard(
                             title = "PLAY ONLINE",
-                            subtitle = "Quick Match",
+                            subtitle = if (onlinePlayersCount >= 10) "Quick · $onlinePlayersCount online" else "Quick Match",
                             visual = ModeTileVisual.ONLINE,
                             onClick = { showOnlineSetupDialog = true },
                             modifier = Modifier.weight(1f),
@@ -751,7 +683,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .height(48.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable { dismissedFirstRoundSpotlight = true },
+                            .clickable { dismissFirstRoundSpotlight() },
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
@@ -827,9 +759,26 @@ fun HomeScreen(
     if (showSettingsDialog) {
         SettingsModalDialog(
             preferences = preferences,
+            userProfile = userProfile,
+            isFirebaseConfigured = isFirebaseConfigured,
+            isAccountBusy = isAccountBusy,
+            accountStatusMessage = accountStatusMessage,
             unlockedTableThemes = playerStats?.unlockedTableThemes ?: setOf("SATIN_OAK"),
             unlockedCardBacks = playerStats?.unlockedCardBacks ?: setOf("CLASSIC"),
             onUpdatePreferences = onUpdatePreferences,
+            onGoogleSignIn = onGoogleSignIn,
+            onOpenPrivacy = {
+                showSettingsDialog = false
+                showPrivacyDialog = true
+            },
+            onOpenHelp = {
+                showSettingsDialog = false
+                onOpenRules()
+            },
+            onOpenAccount = {
+                showSettingsDialog = false
+                onOpenAccount()
+            },
             onDismiss = { showSettingsDialog = false }
         )
     }
@@ -843,7 +792,7 @@ fun HomeScreen(
             onDismiss = { showPrivacyDialog = false }
         ) {
             Text(
-                text = "Trump stores your display name, match stats, and online room states via Firebase Authentication, Realtime Database, Cloud Firestore, FCM, and Crashlytics solely to power multiplayer tables, rankings, and stability. No data is sold to third parties.",
+                text = "Trump uses Firebase for sign-in, online tables, rankings, notifications, analytics, and crash reports. Gameplay analytics include match starts, bids, round and match completion, and rematches. Offline match history stays on your device. No data is sold.",
                 color = tc.textSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
@@ -1861,13 +1810,13 @@ private fun HomeResumeMatchCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Resume match",
+                    text = if (pendingMatch.config.isGuidedPractice) "Resume guided practice" else "Resume match",
                     color = tc.textPrimary,
                     fontSize = if (compactLayout) 12.5.sp else 13.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Round ${pendingMatch.currentRound}/${pendingMatch.totalRounds} • Trick ${pendingMatch.trickNumber}/${pendingMatch.cardsPerHand}",
+                    text = "${if (pendingMatch.config.isGuidedPractice) "Practice · " else ""}Round ${pendingMatch.currentRound}/${pendingMatch.totalRounds} • Trick ${pendingMatch.trickNumber}/${pendingMatch.cardsPerHand}",
                     color = tc.textSecondary,
                     fontSize = 10.5.sp,
                     maxLines = 1,

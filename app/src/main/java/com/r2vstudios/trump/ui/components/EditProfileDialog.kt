@@ -86,7 +86,16 @@ fun EditProfileDialog(
     val isSmallPhone = config.screenHeightDp < 740 || config.screenWidthDp < 380
 
     var name by remember(currentName) { mutableStateOf(currentName) }
-    var avatar by remember(currentAvatar) { mutableStateOf(currentAvatar) }
+    val availableAvatars = remember(unlockedAvatars, currentAvatar) {
+        ProfileCatalog.availableAvatarsFor(unlockedAvatars, currentAvatar)
+    }
+    val earnedAvatarCount = remember(unlockedAvatars) {
+        val earnable = ProfileCatalog.AVATAR_UNLOCK_MILESTONES.map { it.icon }.toSet()
+        unlockedAvatars.count { it in earnable }
+    }
+    var avatar by remember(currentAvatar, availableAvatars) {
+        mutableStateOf(currentAvatar.takeIf { it in availableAvatars } ?: ProfileCatalog.STARTER_AVATARS.first())
+    }
     var customAvatarMode by remember(useCustomAvatar, photoUrl) {
         mutableStateOf(useCustomAvatar || photoUrl.isNullOrBlank())
     }
@@ -98,9 +107,6 @@ fun EditProfileDialog(
 
     val selectedCountry: CountryOption = ProfileCatalog.countryForCode(countryCode)
         ?: ProfileCatalog.COUNTRIES.first()
-    val availableAvatars = remember(unlockedAvatars, currentAvatar) {
-        ProfileCatalog.availableAvatarsFor(unlockedAvatars, currentAvatar)
-    }
     val nextUnlock = remember(unlockedAvatars) {
         ProfileCatalog.nextUnlockFor(unlockedAvatars)
     }
@@ -201,6 +207,7 @@ fun EditProfileDialog(
                             onToggleCustomAvatarMode = { customAvatarMode = it },
                             photoUrl = photoUrl,
                             availableAvatars = availableAvatars,
+                            earnedAvatarCount = earnedAvatarCount,
                             nextUnlock = nextUnlock,
                             showNameEditor = showNameEditor,
                             selectedCountry = selectedCountry,
@@ -260,6 +267,7 @@ fun EditProfileDialog(
                     onToggleCustomAvatarMode = { customAvatarMode = it },
                     photoUrl = photoUrl,
                     availableAvatars = availableAvatars,
+                    earnedAvatarCount = earnedAvatarCount,
                     nextUnlock = nextUnlock,
                     showNameEditor = showNameEditor,
                     selectedCountry = selectedCountry,
@@ -340,6 +348,7 @@ private fun EditProfileBody(
     onToggleCustomAvatarMode: (Boolean) -> Unit,
     photoUrl: String?,
     availableAvatars: List<String>,
+    earnedAvatarCount: Int,
     nextUnlock: AvatarUnlockMilestone?,
     showNameEditor: Boolean,
     selectedCountry: CountryOption,
@@ -378,7 +387,7 @@ private fun EditProfileBody(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Your Character",
+                text = "Your character",
                 color = tc.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -398,7 +407,7 @@ private fun EditProfileBody(
                 }
             } else {
                 Text(
-                    text = "${availableAvatars.size} starter & unlocked characters ready",
+                    text = "${ProfileCatalog.STARTER_AVATARS.size} starters · $earnedAvatarCount unlocked",
                     color = tc.textSecondary,
                     fontSize = 11.sp
                 )
@@ -407,7 +416,7 @@ private fun EditProfileBody(
     }
 
     // Starter & Unlocked Characters (no wall of locks)
-    val avatarRows = remember(availableAvatars) { availableAvatars.chunked(5) }
+    val avatarRows = remember(availableAvatars) { availableAvatars.chunked(3) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         avatarRows.forEach { rowIcons ->
             Row(
@@ -437,7 +446,7 @@ private fun EditProfileBody(
                         }
                     }
                 }
-                repeat(5 - rowIcons.size) {
+                repeat(3 - rowIcons.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -473,10 +482,10 @@ private fun EditProfileBody(
         )
     }
 
-    // Country is optional and stays private until explicitly shared.
+    // Country can be omitted or shared explicitly.
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Country · Optional",
+            text = "Country",
             color = tc.textSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
@@ -543,9 +552,9 @@ private fun EditProfileBody(
                     )
                     Text(
                         text = when {
-                            countryCode.isBlank() -> "Select a country before sharing"
+                            countryCode.isBlank() -> "Choose whether to show it online"
                             showCountryOnline -> "Visible to other players"
-                            else -> "Private by default"
+                            else -> "Not shared with other players"
                         },
                         color = tc.textSecondary,
                         fontSize = 10.sp
@@ -574,7 +583,7 @@ private fun NextAvatarUnlockCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "🏅 All starter & milestone characters unlocked!",
+                text = "🏅 All characters unlocked!",
                 color = tc.textPrimary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,

@@ -11,6 +11,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,13 +54,14 @@ import com.r2vstudios.trump.ui.screens.auth.AuthScreen
 import com.r2vstudios.trump.ui.screens.auth.AuthViewModel
 import com.r2vstudios.trump.ui.screens.game.GameTableScreen
 import com.r2vstudios.trump.ui.screens.game.GameViewModel
-import com.r2vstudios.trump.ui.screens.home.HomeScreen
+import com.r2vstudios.trump.ui.screens.home.HomeHubScreen
 import com.r2vstudios.trump.ui.screens.home.HomeViewModel
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardScreen
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
+import com.r2vstudios.trump.ui.screens.notifications.MailScreen
 import com.r2vstudios.trump.ui.screens.notifications.NotificationInboxViewModel
 import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
@@ -70,6 +84,7 @@ private object Routes {
     const val PROFILE = "profile"
     const val STATS = "stats"
     const val NOTIFICATIONS = "notifications"
+    const val MAIL = "mail"
     const val AUTH = "auth"
     const val RULES = "rules"
     const val TRICK_SCHOOL = "trick_school"
@@ -97,15 +112,33 @@ fun TrumpNavGraph(
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
     )
+    val authIsBusy by authViewModel.isBusy.collectAsStateWithLifecycle()
+    val authStatusMessage by authViewModel.statusMessage.collectAsStateWithLifecycle()
     val notificationViewModel: NotificationInboxViewModel = viewModel(
         factory = NotificationInboxViewModel.Factory(container.notificationInbox)
     )
     val notifications by notificationViewModel.notifications.collectAsStateWithLifecycle()
+    val pushSnackbarHostState = remember { SnackbarHostState() }
     val isNetworkOnline by container.isNetworkOnline.collectAsStateWithLifecycle()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         container.remoteConfigManager.initializeAndFetch()
+    }
+
+    LaunchedEffect(container.notificationInbox, pushSnackbarHostState) {
+        container.notificationInbox.incomingPushes.collect { notification ->
+            if (!NotificationHelper.isAppInForeground) return@collect
+            val result = pushSnackbarHostState.showSnackbar(
+                message = "${notification.title}: ${notification.body}",
+                actionLabel = "VIEW",
+                withDismissAction = true,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                navController.navigate(Routes.NOTIFICATIONS)
+            }
+        }
     }
 
     LaunchedEffect(currentUser?.uid) {
@@ -178,34 +211,35 @@ fun TrumpNavGraph(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        enterTransition = {
-            slideInHorizontally(
-                initialOffsetX = { (it * 0.25f).toInt() },
-                animationSpec = tween(260, easing = FastOutSlowInEasing)
-            ) + fadeIn(tween(220))
-        },
-        exitTransition = {
-            slideOutHorizontally(
-                targetOffsetX = { -(it * 0.14f).toInt() },
-                animationSpec = tween(240, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180))
-        },
-        popEnterTransition = {
-            slideInHorizontally(
-                initialOffsetX = { -(it * 0.14f).toInt() },
-                animationSpec = tween(260, easing = FastOutSlowInEasing)
-            ) + fadeIn(tween(220))
-        },
-        popExitTransition = {
-            slideOutHorizontally(
-                targetOffsetX = { (it * 0.28f).toInt() },
-                animationSpec = tween(240, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180))
-        }
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            enterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { (it * 0.25f).toInt() },
+                    animationSpec = tween(260, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(220))
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { -(it * 0.14f).toInt() },
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(180))
+            },
+            popEnterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { -(it * 0.14f).toInt() },
+                    animationSpec = tween(260, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(220))
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { (it * 0.28f).toInt() },
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(180))
+            }
+        ) {
         composable(
             route = Routes.SPLASH,
             enterTransition = { fadeIn(tween(150)) },
@@ -270,17 +304,34 @@ fun TrumpNavGraph(
             val homeViewModel: HomeViewModel = viewModel(
                 factory = HomeViewModel.Factory(container.authRepository, container.statsRepository, container.onlineMatchRepository)
             )
+            val leaderboardViewModel: LeaderboardViewModel = viewModel(
+                factory = LeaderboardViewModel.Factory(container.authRepository, container.statsRepository)
+            )
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
+            )
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
             val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsStateWithLifecycle()
 
-            HomeScreen(
+            HomeHubScreen(
                 userProfile = currentUser,
                 preferences = preferences,
                 gamesPlayed = homeUiState.playerStats.gamesPlayed,
-                playerStats = homeUiState.playerStats,
+                homePlayerStats = homeUiState.playerStats,
+                profileStats = profileUiState.stats,
                 onlinePlayersCount = homeUiState.onlinePlayersCount,
                 isNetworkOnline = isNetworkOnline,
                 pendingLocalMatch = pendingLocalMatch,
+                unreadNotificationsCount = notifications.count { !it.isRead },
+                mailCount = notifications.count {
+                    it.category != com.r2vstudios.trump.notifications.NotificationCategory.TABLE_INVITE && it.id != "welcome_trump_club"
+                },
+                leaderboardViewModel = leaderboardViewModel,
+                isFirebaseConfigured = authViewModel.isFirebaseConfigured,
+                isAccountBusy = authIsBusy,
+                accountStatusMessage = authStatusMessage,
+                onGoogleSignIn = authViewModel::signInWithGoogle,
                 onResumeLocalMatch = {
                     if (gameViewModel.resumeSavedLocalMatch()) {
                         navController.navigate(Routes.SOLO_GAME)
@@ -288,6 +339,7 @@ fun TrumpNavGraph(
                 },
                 onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
                 onUpdatePreferences = { container.updatePreferences(it) },
+                onSaveDisplayName = profileViewModel::saveDisplayName,
                 onQuickMatch = { rounds -> navController.navigate(Routes.onlineLobby(quick = true, deals = rounds)) },
                 onPrivateRoom = { rounds -> navController.navigate(Routes.onlineLobby(quick = false, deals = rounds, create = true)) },
                 onJoinRoomCode = { code -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code)) },
@@ -295,8 +347,6 @@ fun TrumpNavGraph(
                     gameViewModel.startSoloMatch(rounds, currentUser?.displayName ?: "You", difficulty)
                     navController.navigate(Routes.SOLO_GAME)
                 },
-                onOpenLeaderboard = { navController.navigate(Routes.LEADERBOARD) },
-                onOpenFullProfile = { navController.navigate(Routes.PROFILE) },
                 onOpenStats = { navController.navigate(Routes.STATS) },
                 onOpenRules = { navController.navigate(Routes.RULES) },
                 onOpenTrickSchool = { navController.navigate(Routes.TRICK_SCHOOL) },
@@ -318,9 +368,11 @@ fun TrumpNavGraph(
                     )
                     navController.navigate(Routes.SOLO_GAME)
                 },
-                unreadNotificationsCount = notifications.count { !it.isRead },
                 onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                onOpenMail = { navController.navigate(Routes.MAIL) },
                 onOpenAccount = { navController.navigate(Routes.AUTH) },
+                hasDismissedFirstRoundSpotlight = container.localStorage.hasCompletedFirstPlayFlow(),
+                onDismissFirstRoundSpotlight = container.localStorage::markFirstPlayFlowCompleted,
                 onSignOut = authViewModel::signOut
             )
         }
@@ -406,6 +458,7 @@ fun TrumpNavGraph(
                 preferences = preferences,
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
+                onSaveProgress = { navController.navigate(Routes.AUTH) },
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -430,6 +483,7 @@ fun TrumpNavGraph(
                 preferences = preferences,
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
+                onSaveProgress = { navController.navigate(Routes.AUTH) },
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -463,6 +517,15 @@ fun TrumpNavGraph(
                 preferences = preferences,
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onSaveDisplayName = profileViewModel::saveDisplayName,
+                mailCount = notifications.count {
+                    it.category != com.r2vstudios.trump.notifications.NotificationCategory.TABLE_INVITE && it.id != "welcome_trump_club"
+                },
+                onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                onOpenMail = { navController.navigate(Routes.MAIL) },
+                onPlayPracticeMatch = {
+                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", guidedPractice = true)
+                    navController.navigate(Routes.SOLO_GAME)
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -542,6 +605,23 @@ fun TrumpNavGraph(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Routes.MAIL) {
+            MailScreen(
+                notifications = notifications,
+                onMarkRead = notificationViewModel::markAsRead,
+                onDeleteAll = notificationViewModel::clearMail,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        }
+
+        SnackbarHost(
+            hostState = pushSnackbarHostState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
     }
 
     AppUpdateDialog(

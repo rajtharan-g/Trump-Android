@@ -207,6 +207,15 @@ class LocalStorage(context: Context) {
         prefs.edit().putBoolean(KEY_PROMPTED_NOTIF_PERMISSION, true).apply()
     }
 
+    fun shouldShowGuestSavePrompt(completedMatches: Int): Boolean =
+        completedMatches >= prefs.getInt(KEY_NEXT_GUEST_SAVE_PROMPT_MATCH, 1)
+
+    fun deferGuestSavePrompt(completedMatches: Int) {
+        prefs.edit()
+            .putInt(KEY_NEXT_GUEST_SAVE_PROMPT_MATCH, completedMatches + GUEST_SAVE_PROMPT_MATCH_INTERVAL)
+            .apply()
+    }
+
     private companion object {
         val APP_PREFERENCES_KEY = stringPreferencesKey("app_preferences")
         const val KEY_PROFILE = "current_profile"
@@ -220,5 +229,7 @@ class LocalStorage(context: Context) {
         const val KEY_NOTIFICATIONS_SEEDED = "notifications_seeded"
         const val KEY_LAST_REMINDER_SHOWN_MS = "last_reminder_shown_ms"
         const val KEY_PROMPTED_NOTIF_PERMISSION = "prompted_notif_permission"
+        const val KEY_NEXT_GUEST_SAVE_PROMPT_MATCH = "next_guest_save_prompt_match"
+        const val GUEST_SAVE_PROMPT_MATCH_INTERVAL = 3
     }
 }

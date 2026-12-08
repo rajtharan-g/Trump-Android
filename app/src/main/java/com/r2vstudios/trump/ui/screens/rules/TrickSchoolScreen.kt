@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -127,6 +128,7 @@ fun TrickSchoolScreen(
 ) {
     val tc = TrumpTheme.colors
     val haptics = LocalHapticFeedback.current
+    val isShortScreen = LocalConfiguration.current.screenHeightDp < 680
     var index by remember {
         mutableIntStateOf(
             lessons.indexOfFirst { idForLesson(it.title) !in completedLessons }.coerceAtLeast(0)
@@ -160,61 +162,44 @@ fun TrickSchoolScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
     ) {
-        // Framed Top Navigation Bar
-        Surface(
-            color = tc.surface.copy(alpha = 0.96f),
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 10.dp)
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = tc.textPrimary
-                        )
-                    }
-
-                    Text(
-                        text = "TRICK SCHOOL",
-                        color = tc.textPrimary,
-                        fontFamily = TrumpUiFontFamily,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = tc.textPrimary
                     )
-
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = tc.goldSoft,
-                        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 6.dp)
-                    ) {
-                        Text(
-                            text = "${index + 1} / ${lessons.size}",
-                            color = tc.gold,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
                 }
-                HorizontalDivider(color = tc.border.copy(alpha = 0.38f), thickness = 1.dp)
+                Text(
+                    text = "TRICK SCHOOL",
+                    color = tc.textPrimary,
+                    fontFamily = TrumpUiFontFamily,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = tc.goldSoft,
+                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = "${index + 1} / ${lessons.size}",
+                    color = tc.gold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
         }
 
@@ -224,7 +209,7 @@ fun TrickSchoolScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 22.dp, vertical = 16.dp),
+                .padding(horizontal = if (isShortScreen) 18.dp else 22.dp, vertical = if (isShortScreen) 10.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -234,7 +219,7 @@ fun TrickSchoolScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (isShortScreen) 2.dp else 8.dp))
                 AnimatedContent(
                     targetState = index,
                     transitionSpec = {
@@ -245,13 +230,13 @@ fun TrickSchoolScreen(
                 ) { active ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isShortScreen) 10.dp else 14.dp)
                     ) {
-                        LessonHeroBadge(active = active)
+                        LessonHeroBadge(active = active, compact = isShortScreen)
                         Text(
                             text = lessons[active].title,
                             color = tc.textPrimary,
-                            fontSize = 25.sp,
+                            fontSize = if (isShortScreen) 22.sp else 25.sp,
                             fontWeight = FontWeight.Black,
                             textAlign = TextAlign.Center
                         )
@@ -293,7 +278,7 @@ fun TrickSchoolScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(if (isShortScreen) 12.dp else 18.dp))
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = answerPanelColor,
@@ -363,8 +348,8 @@ fun TrickSchoolScreen(
                                     ) {
                                         PlayingCardView(
                                             card = card,
-                                            width = 64.dp,
-                                            height = 94.dp,
+                                            width = if (isShortScreen) 56.dp else 64.dp,
+                                            height = if (isShortScreen) 82.dp else 94.dp,
                                             isPlayable = true,
                                             isSelected = choice == option,
                                             highlightColor = when {
@@ -521,7 +506,7 @@ fun TrickSchoolScreen(
 }
 
 @Composable
-private fun LessonHeroBadge(active: Int) {
+private fun LessonHeroBadge(active: Int, compact: Boolean = false) {
     val tc = TrumpTheme.colors
     val badgeBg = when (active) {
         0 -> SuitRed.copy(alpha = if (tc.isDark) 0.18f else 0.10f)
@@ -535,17 +520,17 @@ private fun LessonHeroBadge(active: Int) {
         shape = CircleShape,
         color = badgeBg,
         border = BorderStroke(1.2.dp, badgeBorder),
-        modifier = Modifier.size(72.dp)
+        modifier = Modifier.size(if (compact) 58.dp else 72.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             when (active) {
-                0 -> Text("♥", color = SuitRed, fontSize = 34.sp, fontWeight = FontWeight.Black)
-                1 -> Text("♠", color = tc.gold, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                0 -> Text("♥", color = SuitRed, fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Black)
+                1 -> Text("♠", color = tc.gold, fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Black)
                 else -> Icon(
                     imageVector = Icons.Filled.Gavel,
                     contentDescription = null,
                     tint = tc.gold,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(if (compact) 24.dp else 30.dp)
                 )
             }
         }

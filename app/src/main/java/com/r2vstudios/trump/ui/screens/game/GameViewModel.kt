@@ -171,7 +171,7 @@ class GameViewModel(
         val saved = localStorage.getPendingLocalMatch()
             ?.takeIf { it.phase != GamePhase.MATCH_OVER && it.config.mode != GameMode.ONLINE_MULTIPLAYER }
             ?: return false
-        _isGuidedPractice.value = false
+        _isGuidedPractice.value = saved.config.isGuidedPractice
         onlineRoomObserverJob?.cancel()
         cancelAllTurnTimers()
         _isOnlineHost.value = false
@@ -212,6 +212,15 @@ class GameViewModel(
     private val _lastMatchXpBreakdown = MutableStateFlow<MatchXpBreakdown?>(null)
     val lastMatchXpBreakdown: StateFlow<MatchXpBreakdown?> = _lastMatchXpBreakdown.asStateFlow()
 
+    private val _showGuestSavePrompt = MutableStateFlow(false)
+    val showGuestSavePrompt: StateFlow<Boolean> = _showGuestSavePrompt.asStateFlow()
+    private var guestSavePromptMatchCount = 0
+
+    fun deferGuestSavePrompt() {
+        localStorage.deferGuestSavePrompt(guestSavePromptMatchCount)
+        _showGuestSavePrompt.value = false
+    }
+
     val isMuted: StateFlow<Boolean> = soundEffects.isMuted
 
     private var startMatchJob: Job? = null
@@ -221,6 +230,7 @@ class GameViewModel(
     private var nextRoundTimerJob: Job? = null
     private var onlineRoomObserverJob: Job? = null
     private var recordedMatchIds = mutableSetOf<String>()
+    private val analyticsStartedMatchIds = mutableSetOf<String>()
 
     fun toggleSoundMute() {
         soundEffects.toggleMute()
@@ -282,6 +292,7 @@ class GameViewModel(
         _infoBanner.value = null
         _errorBanner.value = null
         _lastMatchXpBreakdown.value = null
+        _showGuestSavePrompt.value = false
         _matchState.value = null
         _isGuidedPractice.value = guidedPractice
         isSoloPausedInBackground = false
@@ -292,10 +303,12 @@ class GameViewModel(
                 mode = GameMode.SINGLE_PLAYER,
                 totalRounds = totalRounds,
                 botDifficulty = botDifficulty,
-                humanPlayerNames = listOf(playerName.ifBlank { "You" })
+                humanPlayerNames = listOf(playerName.ifBlank { "You" }),
+                isGuidedPractice = guidedPractice
             )
             val initial = RuleEngine.createNewMatch(config)
             publishSoloState(initial)
+            GameplayFunnelAnalytics.log(localStorage.appContext, "match_started", initial)
             emitSoundForTransition(null, initial)
             scheduleSoloAutomationAndTimers(initial)
         }
@@ -310,6 +323,7 @@ class GameViewModel(
         _isRemovedForInactivity.value = false
         _awayPlayerIds.value = emptySet()
         _lastMatchXpBreakdown.value = null
+        _showGuestSavePrompt.value = false
         _matchState.value = null
         _isGuidedPractice.value = false
 
@@ -352,8 +366,23 @@ class GameViewModel(
                 val previous = _matchState.value
                 _matchState.value = remoteState
                 if (remoteState != null) {
+                    if (remoteState.config.mode == GameMode.ONLINE_MULTIPLAYER &&
+                        remoteState.phase == GamePhase.BIDDING &&
+                        remoteState.currentRound == 1 &&
+                        remoteState.trickNumber == 1 &&
+                        remoteState.bids.isEmpty() &&
+                        analyticsStartedMatchIds.add(remoteState.matchId)
+                    ) {
+                        GameplayFunnelAnalytics.log(localStorage.appContext, "match_started", remoteState)
+                    }
+                    if (remoteState.phase == GamePhase.ROUND_SUMMARY &&
+                        (previous?.phase != GamePhase.ROUND_SUMMARY || previous.currentRound != remoteState.currentRound)
+                    ) {
+                        GameplayFunnelAnalytics.log(localStorage.appContext, "round_completed", remoteState)
+                    }
                     if (remoteState.phase != GamePhase.MATCH_OVER) {
                         _lastMatchXpBreakdown.value = null
+                        _showGuestSavePrompt.value = false
                     }
                     val me = uid?.let { remoteState.playerById(it) }
                     if (me?.isKickedForInactivity == true) {
@@ -380,6 +409,9 @@ class GameViewModel(
     fun submitBid(bid: Int, isAutoBotTurn: Boolean = false) {
         val state = _matchState.value ?: return
         val activePlayerId = state.activePlayerId
+        if (!isAutoBotTurn) {
+            GameplayFunnelAnalytics.log(localStorage.appContext, "bid_submitted", state, bid)
+        }
         bidTimerJob?.cancel()
         _bidSecondsRemaining.value = null
         _suggestedBid.value = null
@@ -455,7 +487,14 @@ class GameViewModel(
     }
 
     private fun publishSoloState(state: MatchState) {
+        val previous = _matchState.value
         _matchState.value = state
+        if (state.phase != GamePhase.MATCH_OVER) _showGuestSavePrompt.value = false
+        if (state.phase == GamePhase.ROUND_SUMMARY &&
+            (previous?.phase != GamePhase.ROUND_SUMMARY || previous.currentRound != state.currentRound)
+        ) {
+            GameplayFunnelAnalytics.log(localStorage.appContext, "round_completed", state)
+        }
         if (state.config.mode != GameMode.ONLINE_MULTIPLAYER) {
             if (state.phase == GamePhase.MATCH_OVER) {
                 localStorage.savePendingLocalMatch(null)
@@ -469,6 +508,7 @@ class GameViewModel(
 
     fun playAgain() {
         val state = _matchState.value ?: return
+        GameplayFunnelAnalytics.log(localStorage.appContext, "rematch_started", state)
         cancelAllTurnTimers()
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             val roomCode = state.config.onlineRoomCode ?: return
@@ -478,10 +518,12 @@ class GameViewModel(
                     .onFailure { _errorBanner.value = it.message }
             }
         } else {
+            val repeatGuidedPractice = _isGuidedPractice.value
             startSoloMatch(
                 totalRounds = state.totalRounds,
                 playerName = state.players.firstOrNull()?.name ?: "You",
-                botDifficulty = state.config.botDifficulty
+                botDifficulty = state.config.botDifficulty,
+                guidedPractice = repeatGuidedPractice
             )
         }
     }
@@ -546,18 +588,8 @@ class GameViewModel(
             GamePhase.ROUND_SUMMARY -> {
                 _bidSecondsRemaining.value = null
                 _playSecondsRemaining.value = null
+                _nextRoundSecondsRemaining.value = null
                 _suggestedBid.value = null
-                val startSec = if (preserveRemainingCountdown) {
-                    _nextRoundSecondsRemaining.value?.coerceAtLeast(1) ?: NEXT_ROUND_COUNTDOWN_SECONDS
-                } else {
-                    NEXT_ROUND_COUNTDOWN_SECONDS
-                }
-                startNextRoundCountdown(
-                    roundNumber = state.currentRound,
-                    isOnlineMode = false,
-                    roomCode = null,
-                    initialSeconds = startSec
-                )
                 return
             }
 
@@ -957,6 +989,7 @@ class GameViewModel(
     private suspend fun maybeRecordCompletedMatch(state: MatchState) {
         if (state.phase != GamePhase.MATCH_OVER) return
         if (!recordedMatchIds.add(state.matchId)) return
+        GameplayFunnelAnalytics.log(localStorage.appContext, "match_completed", state)
 
         val user = authRepository.currentUser.firstOrNull()
         val uid = user?.uid ?: "local_guest"
@@ -966,12 +999,19 @@ class GameViewModel(
         } else {
             "p0"
         }
+        _showGuestSavePrompt.value = false
         _lastMatchXpBreakdown.value = statsRepository.recordCompletedMatch(
             uid = uid,
             displayName = displayName,
             finalState = state,
             localPlayerId = localPlayerId
         )
+        guestSavePromptMatchCount = localStorage.getPlayerStats(uid)?.gamesPlayed ?: 0
+        _showGuestSavePrompt.value =
+            authRepository.isFirebaseConfigured &&
+                user?.isGuest != false &&
+                !state.config.isGuidedPractice &&
+                localStorage.shouldShowGuestSavePrompt(guestSavePromptMatchCount)
     }
 
     class Factory(

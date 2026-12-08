@@ -3,8 +3,10 @@ package com.r2vstudios.trump.notifications
 import android.content.Context
 import com.r2vstudios.trump.data.local.LocalStorage
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -18,6 +20,7 @@ enum class NotificationCategory {
 @Serializable
 data class AppNotification(
     val id: String = UUID.randomUUID().toString(),
+    val sourceMessageId: String? = null,
     val title: String,
     val body: String,
     val category: NotificationCategory = NotificationCategory.ANNOUNCEMENT,
@@ -31,6 +34,8 @@ class NotificationInboxStore private constructor(
 ) {
     private val _notifications = MutableStateFlow(storage.getNotifications())
     val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
+    private val incomingPushChannel = Channel<AppNotification>(Channel.BUFFERED)
+    val incomingPushes = incomingPushChannel.receiveAsFlow()
 
     fun seedInitialIfNeeded() {
         synchronized(LOCK) {
@@ -51,23 +56,35 @@ class NotificationInboxStore private constructor(
         }
     }
 
-    fun recordPushMessage(title: String, body: String, roomCode: String?) {
+    fun recordPushMessage(
+        title: String,
+        body: String,
+        roomCode: String?,
+        sourceMessageId: String? = null,
+        showInApp: Boolean = false
+    ) {
         val cleanCode = roomCode?.trim()?.uppercase()?.takeIf { it.length in 4..8 }
         val category = if (cleanCode != null) {
             NotificationCategory.TABLE_INVITE
         } else {
             NotificationCategory.ANNOUNCEMENT
         }
-        prepend(
-            AppNotification(
-                title = title.ifBlank { "Trump Club" },
-                body = body,
-                category = category,
-                roomCode = cleanCode,
-                createdAtEpochMs = System.currentTimeMillis(),
-                isRead = false
-            )
+        val notification = AppNotification(
+            title = title.ifBlank { "Trump Club" },
+            sourceMessageId = sourceMessageId,
+            body = body,
+            category = category,
+            roomCode = cleanCode,
+            createdAtEpochMs = System.currentTimeMillis(),
+            isRead = false
         )
+        synchronized(LOCK) {
+            if (sourceMessageId != null && storage.getNotifications().any { it.sourceMessageId == sourceMessageId }) {
+                return
+            }
+            prepend(notification)
+        }
+        if (showInApp) incomingPushChannel.trySend(notification)
     }
 
     fun recordInAppEvent(
@@ -107,6 +124,11 @@ class NotificationInboxStore private constructor(
             storage.markWelcomeNotificationSeeded()
             persist(emptyList())
         }
+    }
+
+    /** Removes club mail while leaving table invitations in the notifications inbox. */
+    fun clearMail() {
+        update { items -> items.filter { it.category == NotificationCategory.TABLE_INVITE } }
     }
 
     private fun prepend(entry: AppNotification) {

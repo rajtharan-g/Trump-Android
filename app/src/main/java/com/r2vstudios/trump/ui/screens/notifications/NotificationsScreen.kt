@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -41,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +60,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -96,6 +101,7 @@ fun NotificationsScreen(
     }
     var permissionRequestedOnce by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(NotificationFilter.ALL) }
+    var selectedNotification by remember { mutableStateOf<AppNotification?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -394,7 +400,7 @@ fun NotificationsScreen(
                         item = item,
                         onOpen = {
                             onMarkRead(item.id)
-                            item.roomCode?.let { code -> onOpenInviteRoom(code) }
+                            selectedNotification = item.copy(isRead = true)
                         },
                         onDismiss = { onDismissNotification(item.id) }
                     )
@@ -409,6 +415,158 @@ fun NotificationsScreen(
                     onClick = onClearAll,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+    }
+
+    selectedNotification?.let { notification ->
+        NotificationDetailDialog(
+            notification = notification,
+            onDismissRequest = { selectedNotification = null },
+            onDismissNotification = {
+                onDismissNotification(notification.id)
+                selectedNotification = null
+            },
+            onJoinRoom = {
+                selectedNotification = null
+                notification.roomCode?.let(onOpenInviteRoom)
+            }
+        )
+    }
+}
+
+@Composable
+private fun NotificationDetailDialog(
+    notification: AppNotification,
+    onDismissRequest: () -> Unit,
+    onDismissNotification: () -> Unit,
+    onJoinRoom: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    val iconGlyph = when (notification.category) {
+        NotificationCategory.TABLE_INVITE -> "🎴"
+        NotificationCategory.REWARD -> "🏆"
+        NotificationCategory.ANNOUNCEMENT -> "📣"
+    }
+    val categoryLabel = when (notification.category) {
+        NotificationCategory.TABLE_INVITE -> "TABLE INVITE"
+        NotificationCategory.REWARD -> "REWARD"
+        NotificationCategory.ANNOUNCEMENT -> "CLUB UPDATE"
+    }
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = tc.surface,
+            border = BorderStroke(1.2.dp, tc.gold.copy(alpha = 0.75f)),
+            shadowElevation = 16.dp,
+            modifier = Modifier.fillMaxWidth(0.9f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tc.goldSoft,
+                        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.6f)),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(iconGlyph, fontSize = 23.sp)
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            categoryLabel,
+                            color = tc.gold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.1.sp
+                        )
+                        Text(
+                            formatRelativeTime(notification.createdAtEpochMs),
+                            color = tc.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    IconButton(onClick = onDismissRequest, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close notification details",
+                            tint = tc.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = notification.title,
+                    color = tc.textPrimary,
+                    fontSize = 21.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = notification.body,
+                    color = tc.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp
+                )
+
+                notification.roomCode?.let { roomCode ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tc.surfaceElevated,
+                        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("ROOM CODE", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(roomCode, color = tc.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                        }
+                    }
+                }
+
+                if (notification.roomCode != null) {
+                    TactileGameButton(
+                        text = "Join table",
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 48.dp,
+                        onClick = onJoinRoom,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    TactileGameButton(
+                        text = "Got it",
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 48.dp,
+                        onClick = onDismissRequest,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                TextButton(
+                    onClick = onDismissNotification,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Dismiss notification", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

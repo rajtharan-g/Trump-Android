@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -165,11 +167,16 @@ fun PlayingCardView(
             .clip(RoundedCornerShape(10.dp))
             .then(
                 if (onClick != null && isPlayable) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick
-                    )
+                    Modifier
+                        .semantics(mergeDescendants = true) {
+                            val rankName = card.rank.name.lowercase().replaceFirstChar { it.uppercase() }
+                            contentDescription = "$rankName of ${card.suit.name.lowercase()}"
+                        }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onClick
+                        )
                 } else {
                     Modifier
                 }

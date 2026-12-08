@@ -68,6 +68,18 @@
     .highlight strong {
       color: var(--ink);
     }
+    .request-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 10px 16px;
+      margin: 4px 0 12px;
+      border-radius: 12px;
+      background: var(--ink);
+      color: #fffaf1;
+      text-decoration: none;
+    }
     a {
       color: #8F5E12;
       font-weight: 600;
@@ -86,14 +98,17 @@
     <div class="eyebrow">R2V Studios &middot; Trump Card Game</div>
     <h1>Account &amp; Data Deletion</h1>
     <p>
-      Players of <strong>Trump Card Game</strong> (package <code>com.r2vstudios.trump</code>) can permanently delete their account and cloud game profile at any time directly inside the app, without needing to contact support.
+      Players of <strong>Trump Card Game</strong> (package <code>com.r2vstudios.trump</code>) can request account and associated game-data deletion in the app or by email.
     </p>
+
+    <a class="request-link" href="mailto:tharanit99@gmail.com?subject=Trump%20Card%20Game%20account%20deletion&amp;body=Please%20delete%20my%20Trump%20Card%20Game%20account%20and%20associated%20data.%0A%0ADisplay%20name:%20%0ASign-in%20email%20(if%20applicable):%20">Request account deletion by email</a>
+    <p>Include your display name and, if you sign in with email, the account email. Never include your password. We may ask you to verify account ownership before completing the request.</p>
 
     <h2>1. Delete Your Account In-App (Instant)</h2>
     <div class="highlight">
       <ol>
         <li>Open <strong>Trump Card Game</strong> on your Android device and sign in to the account you want to delete.</li>
-        <li>Open <strong>Menu &rarr; Account</strong> (or <strong>Profile &rarr; Account</strong>).</li>
+        <li>Open <strong>Menu &rarr; Account</strong>.</li>
         <li>Tap <strong>Delete Account &amp; Data</strong> and confirm the prompt.</li>
       </ol>
     </div>
@@ -104,18 +119,18 @@
       <li><strong>Firebase Authentication account:</strong> Your UID, sign-in credentials, and email/Google link.</li>
       <li><strong>Firestore profile &amp; preferences:</strong> Your player profile document (<code>users/{uid}</code>), avatar, display name, and synced progression.</li>
       <li><strong>Leaderboard entry:</strong> Your public rank and stats document (<code>leaderboard/{uid}</code>).</li>
-      <li><strong>Active online presence:</strong> Any live room presence record tied to your UID is cleared automatically.</li>
     </ul>
+    <p>Online room records can contain player IDs and names in match snapshots. If you want these historical room records removed too, request this by email using the button above; this cleanup is handled separately from in-app account deletion.</p>
     <p>
       Local device preferences stored only on your phone are cleared when you uninstall the app or clear app storage in Android settings.
     </p>
 
     <h2>3. Retention &amp; Need Help?</h2>
     <p>
-      In-app deletion executes immediately against Firebase Authentication and Cloud Firestore with no holding period. Note that recent Google sign-in accounts may be prompted to re-authenticate if your login session is older.
+      In-app deletion removes the Firebase Authentication account and the app's user and leaderboard documents after the deletion request completes. Recent Google sign-in accounts may be prompted to re-authenticate if your login session is older. Historical online room snapshots are not automatically purged by the in-app flow; email us to request that additional cleanup.
     </p>
     <p>
-      If you have uninstalled the app or need manual assistance removing an account, contact the developer through the support email listed on the Google Play store listing for <strong>Trump Card Game</strong> and include your in-game Display Name and User ID / sign-in email.
+      If you have uninstalled the app, use the email request button above. Include your in-game display name and sign-in email, if applicable. Never send your password.
     </p>
 
     <div class="footer">

@@ -52,7 +52,7 @@ data class AvatarUnlockMilestone(
 )
 
 object ProfileCatalog {
-    val STARTER_AVATARS = listOf("🦁", "♠", "🐼", "😎", "🦉")
+    val STARTER_AVATARS = listOf("🦁", "♠", "😎")
 
     val AVATAR_UNLOCK_MILESTONES = listOf(
         AvatarUnlockMilestone("🦊", "Fox", "Play 1 match or finish Trick School Lesson 1 (Follow Suit)"),
@@ -60,7 +60,8 @@ object ProfileCatalog {
         AvatarUnlockMilestone("🦅", "Eagle", "Finish Trick School Lesson 3 (Make Bid)"),
         AvatarUnlockMilestone("🐍", "Cobra", "Complete all 3 Trick School lessons"),
         AvatarUnlockMilestone("🔥", "Flame", "Reach a 3-win streak"),
-        AvatarUnlockMilestone("👑", "Crown", "Win 5 matches")
+        AvatarUnlockMilestone("👑", "Crown", "Win 5 matches"),
+        AvatarUnlockMilestone("✨", "Club Star", "Save your progress with Google")
     )
 
     val ANIMOJI_AVATARS = listOf(
@@ -68,7 +69,7 @@ object ProfileCatalog {
         "🤔", "🥳", "🥰", "🦁", "🐯", "🦊",
         "🐼", "🐸", "🐍", "🦅", "🐉", "🐺",
         "🦈", "🐙", "🐧", "🦝", "🐢", "🦉",
-        "🦇", "🐝", "🦄", "🦎", "🦍", "🤖"
+        "🦇", "🐝", "🦄", "🦎", "🦍", "🤖", "✨"
     )
 
     val CARD_BACK_STYLES = listOf(
@@ -82,9 +83,12 @@ object ProfileCatalog {
     fun cardBackLabelFor(style: String): String =
         CARD_BACK_STYLES.firstOrNull { it.first == style }?.second ?: "Classic"
 
-    fun availableAvatarsFor(unlockedAvatars: Set<String>, currentAvatar: String = ""): List<String> =
-        (STARTER_AVATARS + unlockedAvatars.filter { it.isNotBlank() } + listOfNotNull(currentAvatar.takeIf { it.isNotBlank() }))
+    fun availableAvatarsFor(unlockedAvatars: Set<String>, currentAvatar: String = ""): List<String> {
+        val earnableAvatars = AVATAR_UNLOCK_MILESTONES.map { it.icon }.toSet()
+        return (STARTER_AVATARS + unlockedAvatars.filter { it in earnableAvatars } +
+            listOfNotNull(currentAvatar.takeIf { it in STARTER_AVATARS || it in earnableAvatars }))
             .distinct()
+    }
 
     fun nextUnlockFor(unlockedAvatars: Set<String>): AvatarUnlockMilestone? {
         val unlocked = STARTER_AVATARS.toSet() + unlockedAvatars
@@ -92,7 +96,7 @@ object ProfileCatalog {
     }
 
     val COUNTRIES = listOf(
-        CountryOption("", "None (Hidden)", "🌍"),
+        CountryOption("", "No country", "🌍"),
         CountryOption("IN", "India", "🇮🇳"),
         CountryOption("US", "United States", "🇺🇸"),
         CountryOption("GB", "United Kingdom", "🇬🇧"),
@@ -154,8 +158,6 @@ data class PlayerStats(
     val unlockedTableThemes: Set<String> = setOf("SATIN_OAK"),
     val exactBidQuestCompleted: Boolean = false
 ) {
-    val level: Int get() = experiencePoints / 100 + 1
-    val levelProgressPercent: Int get() = experiencePoints % 100
     val winRatePercent: Int
         get() = if (gamesPlayed == 0) 0 else ((gamesWon * 100.0) / gamesPlayed).toInt()
 

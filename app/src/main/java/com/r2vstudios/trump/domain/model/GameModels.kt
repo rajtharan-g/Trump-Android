@@ -71,7 +71,8 @@ data class MatchConfig(
     val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
     val humanPlayerNames: List<String> = listOf("You"),
     val onlineRoomCode: String? = null,
-    val localPlayerId: String = "p0"
+    val localPlayerId: String = "p0",
+    val isGuidedPractice: Boolean = false
 )
 
 @Serializable

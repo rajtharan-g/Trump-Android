@@ -202,6 +202,65 @@ class LocalStatsRepository(
         }
     }
 
+    override suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {
+        if (guestUid == accountUid) return
+        ensureLegacyDataMigrated()
+        val merged = database.withTransaction {
+            val guest = getPlayerStatsFromRoom(guestUid) ?: return@withTransaction null
+            val account = getPlayerStatsFromRoom(accountUid) ?: PlayerStats(
+                uid = accountUid,
+                displayName = displayName.ifBlank { guest.displayName }
+            )
+            val guestIsNewer = guest.lastUpdatedEpochMs > account.lastUpdatedEpochMs
+            val result = account.copy(
+                uid = accountUid,
+                displayName = displayName.ifBlank { account.displayName.ifBlank { guest.displayName } },
+                gamesPlayed = account.gamesPlayed + guest.gamesPlayed,
+                gamesWon = account.gamesWon + guest.gamesWon,
+                roundsPlayed = account.roundsPlayed + guest.roundsPlayed,
+                exactBidsHit = account.exactBidsHit + guest.exactBidsHit,
+                zeroBidsHit = account.zeroBidsHit + guest.zeroBidsHit,
+                totalPoints = account.totalPoints + guest.totalPoints,
+                bestMatchScore = maxOf(account.bestMatchScore, guest.bestMatchScore),
+                experiencePoints = account.experiencePoints + guest.experiencePoints,
+                currentWinStreak = if (guestIsNewer) guest.currentWinStreak else account.currentWinStreak,
+                bestWinStreak = maxOf(account.bestWinStreak, guest.bestWinStreak),
+                currentDailyStreak = if (guestIsNewer) guest.currentDailyStreak else account.currentDailyStreak,
+                bestDailyStreak = maxOf(account.bestDailyStreak, guest.bestDailyStreak),
+                lastPlayedEpochDay = maxOf(account.lastPlayedEpochDay, guest.lastPlayedEpochDay),
+                lastUpdatedEpochMs = System.currentTimeMillis(),
+                completedLessons = account.completedLessons + guest.completedLessons,
+                unlockedAvatars = account.unlockedAvatars + guest.unlockedAvatars,
+                unlockedCardBacks = account.unlockedCardBacks + guest.unlockedCardBacks,
+                unlockedTableThemes = account.unlockedTableThemes + guest.unlockedTableThemes,
+                exactBidQuestCompleted = account.exactBidQuestCompleted || guest.exactBidQuestCompleted
+            )
+            dao.savePlayerStats(PlayerStatsEntity(accountUid, storage.json.encodeToString(result)))
+            dao.deletePlayerStats(guestUid)
+            result
+        }
+        merged?.let {
+            storage.clearPlayerStats(guestUid)
+            storage.savePlayerStats(it)
+        }
+    }
+
+    override suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean {
+        ensureLegacyDataMigrated()
+        val updated = database.withTransaction {
+            val current = getPlayerStatsFromRoom(uid)
+                ?: PlayerStats(uid = uid, displayName = displayName.ifBlank { "Player" })
+            if (avatar in current.unlockedAvatars) return@withTransaction null
+            current.copy(
+                displayName = displayName.ifBlank { current.displayName },
+                unlockedAvatars = current.unlockedAvatars + avatar,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            ).also { dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(it))) }
+        }
+        updated?.let(storage::savePlayerStats)
+        return updated != null
+    }
+
     override suspend fun deleteUserData(uid: String) {
         ensureLegacyDataMigrated()
         database.withTransaction {

@@ -133,6 +133,7 @@ fun GameTableScreen(
     preferences: AppPreferences = AppPreferences(),
     localPhotoUrl: String? = null,
     isNetworkOnline: Boolean = true,
+    onSaveProgress: () -> Unit = {},
     onExitToMenu: () -> Unit
 ) {
     val state by viewModel.matchState.collectAsStateWithLifecycle()
@@ -151,6 +152,7 @@ fun GameTableScreen(
     val suggestedPlayCard by viewModel.suggestedPlayCard.collectAsStateWithLifecycle()
     val activeEmotes by viewModel.activeEmotes.collectAsStateWithLifecycle()
     val lastMatchXpBreakdown by viewModel.lastMatchXpBreakdown.collectAsStateWithLifecycle()
+    val isGuestSavePromptDue by viewModel.showGuestSavePrompt.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
 
     var sortByRankOnly by remember { mutableStateOf(false) }
@@ -162,6 +164,15 @@ fun GameTableScreen(
     if (currentState == null) {
         BrandedLoadingScreen(message = "Dealing 52-card deck…")
         return
+    }
+
+    var revealGuestSavePrompt by remember(currentState.matchId) { mutableStateOf(false) }
+    LaunchedEffect(currentState.matchId, currentState.phase, isGuestSavePromptDue) {
+        revealGuestSavePrompt = false
+        if (currentState.phase == GamePhase.MATCH_OVER && isGuestSavePromptDue) {
+            delay(2500L)
+            revealGuestSavePrompt = true
+        }
     }
 
     BackHandler(enabled = currentState.phase != GamePhase.MATCH_OVER && !showExitConfirmDialog) {
@@ -658,7 +669,14 @@ fun GameTableScreen(
                         botPlayerIds = currentState.players.filter { it.isBot }.map { it.id }.toSet(),
                         totalExactHitsInMatch = exactHitsInMatch,
                         xpBreakdown = lastMatchXpBreakdown,
+                        showGuestSavePrompt = revealGuestSavePrompt,
+                        onSaveProgress = {
+                            viewModel.deferGuestSavePrompt()
+                            onSaveProgress()
+                        },
+                        onDismissGuestSavePrompt = { viewModel.deferGuestSavePrompt() },
                         isGuidedPractice = isGuidedPractice,
+                        isOnlineMatch = currentState.config.mode == GameMode.ONLINE_MULTIPLAYER,
                         nextRoundSecondsRemaining = nextRoundSecondsRemaining,
                         canAdvanceOnline = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER || isOnlineHost,
                         onNextRound = { viewModel.startNextRound() },
@@ -835,7 +853,7 @@ private fun TopTableBar(
                         Text("•", color = tc.textSecondary, fontSize = 11.sp)
                     }
                     Text(
-                        text = "Hand ${state.trickNumber}/${state.cardsPerHand}",
+                        text = "Trick ${state.trickNumber}/${state.cardsPerHand}",
                         color = tc.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold

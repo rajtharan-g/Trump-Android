@@ -68,7 +68,11 @@ fun RoundSummaryOverlay(
     botPlayerIds: Set<String> = emptySet(),
     totalExactHitsInMatch: Int = 0,
     xpBreakdown: MatchXpBreakdown? = null,
+    showGuestSavePrompt: Boolean = false,
+    onSaveProgress: () -> Unit = {},
+    onDismissGuestSavePrompt: () -> Unit = {},
     isGuidedPractice: Boolean = false,
+    isOnlineMatch: Boolean = false,
     nextRoundSecondsRemaining: Int? = null,
     canAdvanceOnline: Boolean = true,
     onNextRound: () -> Unit,
@@ -79,6 +83,7 @@ fun RoundSummaryOverlay(
     val tc = TrumpTheme.colors
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
     val winnerName = sortedResults.firstOrNull()?.playerName ?: ""
+    val myRoundResult = sortedResults.firstOrNull { it.playerId == localPlayerId }
     val maxOverlayHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
 
     Surface(
@@ -111,6 +116,42 @@ fun RoundSummaryOverlay(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+            myRoundResult?.let { result ->
+                val delta = if (result.roundDelta >= 0) "+${result.roundDelta}" else result.roundDelta.toString()
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (result.isExactHit) tc.exactGreen.copy(alpha = 0.14f) else tc.goldSoft,
+                    border = BorderStroke(
+                        1.dp,
+                        if (result.isExactHit) tc.exactGreen.copy(alpha = 0.65f) else tc.gold.copy(alpha = 0.65f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${if (isMatchOver) "Final round" else "This round"}  ·  Bid ${result.bid}  ·  Won ${result.tricksWon}  ·  $delta points",
+                            color = tc.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = if (result.isExactHit) {
+                                "Exact bid — you called ${result.bid} and won ${result.tricksWon}."
+                            } else {
+                                "You called ${result.bid} and won ${result.tricksWon}."
+                            },
+                            color = tc.textSecondary,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
             if (isMatchOver) {
                 val myRank = (sortedResults.indexOfFirst { it.playerId == localPlayerId } + 1).coerceAtLeast(1)
                 val halfCount = (sortedResults.size / 2).coerceAtLeast(1)
@@ -214,32 +255,53 @@ fun RoundSummaryOverlay(
                         }
                     }
                 }
-            } else if (isGuidedPractice) {
-                val myRow = sortedResults.firstOrNull { it.playerId == localPlayerId }
-                if (myRow != null) {
-                    val deltaSign = if (myRow.roundDelta >= 0) "+${myRow.roundDelta}" else "${myRow.roundDelta}"
-                    val recap = if (myRow.isExactHit) {
-                        "🎓 Exact Bid! Called ${myRow.bid} & won ${myRow.tricksWon} ($deltaSign pts) — hits unlock your Exact Bid badge!"
-                    } else {
-                        "🎓 You bid ${myRow.bid} and won ${myRow.tricksWon} ($deltaSign pts). Match your exact bid next round!"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (myRow.isExactHit) tc.exactGreen.copy(alpha = 0.14f) else tc.goldSoft,
-                        border = BorderStroke(
-                            1.dp,
-                            if (myRow.isExactHit) tc.exactGreen.copy(alpha = 0.65f) else tc.gold.copy(alpha = 0.65f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+            }
+
+            if (isMatchOver && showGuestSavePrompt) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = tc.surfaceElevated,
+                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.75f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Text(
-                            text = recap,
+                            text = "Keep your badges and points",
                             color = tc.textPrimary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        Text(
+                            text = "They’re saved on this device. Sign in to back them up and use them on another device.",
+                            color = tc.textSecondary,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TactileGameButton(
+                                text = "Continue as guest",
+                                tone = TactileButtonTone.SECONDARY,
+                                height = 48.dp,
+                                onClick = onDismissGuestSavePrompt,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TactileGameButton(
+                                text = "Save progress",
+                                tone = TactileButtonTone.PRIMARY,
+                                height = 48.dp,
+                                onClick = onSaveProgress,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -341,40 +403,36 @@ fun RoundSummaryOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TactileGameButton(
-                    text = if (isMatchOver) "Home" else "Exit",
+                    text = if (isMatchOver) "Done" else "Leave",
                     tone = TactileButtonTone.SECONDARY,
-                    height = 46.dp,
+                    height = 48.dp,
                     onClick = onExitToMenu,
                     modifier = Modifier.weight(1f)
                 )
 
                 if (isMatchOver) {
                     TactileGameButton(
-                        text = if (canAdvanceOnline) "Play Again" else "Waiting for Host…",
+                        text = if (canAdvanceOnline) "Rematch" else "Waiting for Host…",
                         enabled = canAdvanceOnline,
                         tone = TactileButtonTone.PRIMARY,
-                        height = 46.dp,
+                        height = 48.dp,
                         onClick = onPlayAgain,
                         modifier = Modifier.weight(1.3f)
                     )
-                } else if (isGuidedPractice) {
-                    val buttonLabel = if (nextRoundSecondsRemaining != null) {
-                        "Next Round (${nextRoundSecondsRemaining}s) →"
-                    } else {
-                        "Start Round ${currentRound + 1} →"
-                    }
+                } else if (!isOnlineMatch) {
+                    val buttonLabel = if (isGuidedPractice) "Next Round →" else "Start Round ${currentRound + 1} →"
                     TactileGameButton(
                         text = buttonLabel,
                         tone = TactileButtonTone.PRIMARY,
-                        height = 46.dp,
+                        height = 48.dp,
                         onClick = onNextRound,
                         modifier = Modifier.weight(1.5f)
                     )
                 } else {
-                    val statusText = if (nextRoundSecondsRemaining != null) {
-                        "Starting Round ${currentRound + 1} in ${nextRoundSecondsRemaining}s…"
+                    val statusText = if (!canAdvanceOnline) {
+                        "Waiting for host to start Round ${currentRound + 1}…"
                     } else {
-                        "Starting Round ${currentRound + 1}…"
+                        "Round ${currentRound + 1} auto-starts in ${nextRoundSecondsRemaining ?: 0}s"
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -382,7 +440,7 @@ fun RoundSummaryOverlay(
                         border = BorderStroke(1.2.dp, tc.gold),
                         modifier = Modifier
                             .weight(1.5f)
-                            .height(46.dp)
+                            .height(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
