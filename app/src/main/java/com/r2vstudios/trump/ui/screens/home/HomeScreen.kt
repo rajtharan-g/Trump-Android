@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -138,6 +140,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import java.time.LocalDate
 
 private enum class ModeTileVisual {
     ONLINE,
@@ -346,64 +349,48 @@ fun HomeScreen(
                     .height(48.dp)
             ) {
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(999.dp),
                     color = tc.surfaceElevated,
-                    border = BorderStroke(1.5.dp, tc.gold.copy(alpha = 0.72f)),
+                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.62f)),
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .size(40.dp)
-                        .clip(CircleShape)
+                        .widthIn(max = 196.dp)
+                        .clip(RoundedCornerShape(999.dp))
                         .clickable(onClick = onOpenFullProfile)
                 ) {
-                    UserAvatarContent(
-                        photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
-                        fallbackText = preferences.avatarIcon,
-                        fallbackColor = tc.textPrimary,
-                        fallbackFontSize = 19.sp
-                    )
-                }
-                // Centered single status/brand pill so the lower grid stays uncluttered
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 74.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        !isNetworkOnline -> {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = tc.surface.copy(alpha = 0.92f),
-                                border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.55f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .background(tc.dangerCoral, CircleShape)
-                                    )
-                                    Text(
-                                        text = "Offline • Bots Ready",
-                                        color = tc.dangerCoral,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
+                    Row(
+                        modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = tc.goldSoft,
+                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.72f)),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            UserAvatarContent(
+                                photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
+                                fallbackText = preferences.avatarIcon,
+                                fallbackColor = tc.textPrimary,
+                                fallbackFontSize = 17.sp
+                            )
                         }
-                        else -> {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             Text(
-                                text = "♠  TRUMP CLUB",
-                                color = tc.textSecondary.copy(alpha = 0.85f),
-                                fontFamily = TrumpDisplayFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.sp,
+                                text = userProfile?.displayName?.ifBlank { "Player" } ?: "Player",
+                                color = tc.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "LEVEL ${(playerStats?.experiencePoints ?: 0).coerceAtLeast(0) / 100 + 1}",
+                                color = tc.gold,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp,
                                 maxLines = 1
                             )
                         }
@@ -516,30 +503,6 @@ fun HomeScreen(
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(0.76f)
-                        ) {
-                            Box(
-                                Modifier.weight(1f).height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, tc.gold.copy(alpha = 0.9f)))
-                                )
-                            )
-                            Text(
-                                text = "TRICK-TAKING CLUB",
-                                color = tc.gold,
-                                fontFamily = TrumpUiFontFamily,
-                                fontSize = if (veryShortLayout) 10.sp else 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.5.sp
-                            )
-                            Box(
-                                Modifier.weight(1f).height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(tc.gold.copy(alpha = 0.9f), Color.Transparent))
-                                )
-                            )
-                        }
                         }
 
                         Column(
@@ -570,7 +533,7 @@ fun HomeScreen(
                 }
             }
 
-            // Bottom Anchored Action & 2x2 Mode Grid
+            // Primary online action, secondary play modes, and a direct daily quest shortcut.
             AnimatedVisibility(
                 visible = gridVisible,
                 enter = slideInVertically(
@@ -606,32 +569,28 @@ fun HomeScreen(
                         }
                     }
 
-                    Row(
+                    CompactModeCard(
+                        title = "PLAY ONLINE",
+                        subtitle = if (onlinePlayersCount >= 10) "Quick Match · $onlinePlayersCount players online" else "Quick Match · Find a table",
+                        visual = ModeTileVisual.ONLINE,
+                        onClick = { showOnlineSetupDialog = true },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
-                    ) {
-                        CompactModeCard(
-                            title = "PLAY ONLINE",
-                            subtitle = if (onlinePlayersCount >= 10) "Quick · $onlinePlayersCount online" else "Quick Match",
-                            visual = ModeTileVisual.ONLINE,
-                            onClick = { showOnlineSetupDialog = true },
-                            modifier = Modifier.weight(1f),
-                            compactLayout = compactLayout
-                        )
-                        CompactModeCard(
-                            title = "WITH FRIENDS",
-                            subtitle = "Create or Join",
-                            visual = ModeTileVisual.FRIENDS,
-                            onClick = { showFriendsSetupDialog = true },
-                            modifier = Modifier.weight(1f),
-                            compactLayout = compactLayout
-                        )
-                    }
+                        compactLayout = compactLayout,
+                        primary = true
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
                     ) {
+                        CompactModeCard(
+                            title = "WITH FRIENDS",
+                            subtitle = "Create or join a table",
+                            visual = ModeTileVisual.FRIENDS,
+                            onClick = { showFriendsSetupDialog = true },
+                            modifier = Modifier.weight(1f),
+                            compactLayout = compactLayout
+                        )
                         CompactModeCard(
                             title = "VS COMPUTER",
                             subtitle = "Offline Bots",
@@ -640,16 +599,11 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                             compactLayout = compactLayout
                         )
-                        CompactModeCard(
-                            title = "HOW TO PLAY",
-                            subtitle = "Rules & Practice",
-                            visual = ModeTileVisual.RULES,
-                            onClick = onOpenRules,
-                            modifier = Modifier.weight(1f),
-                            compactLayout = compactLayout
-                        )
                     }
-
+                    HomeDailyQuestBar(
+                        completed = playerStats?.dailyCoinQuestEpochDay == LocalDate.now().toEpochDay(),
+                        onClick = onOpenStats
+                    )
                 }
         }
     }
@@ -813,6 +767,16 @@ fun HomeScreen(
                 uid = userProfile?.uid ?: "local_guest",
                 displayName = userProfile?.displayName ?: "Player"
             ),
+            activeCardBack = preferences.cardBackStyle,
+            activeTableTheme = preferences.tableTheme,
+            onEquip = { item ->
+                onUpdatePreferences { current ->
+                    when (item.kind) {
+                        CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
+                        CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
+                    }
+                }
+            },
             onDismiss = { showCoinWalletDialog = false },
             onPurchase = { item: CoinShopItem ->
                 val purchased = onPurchaseCosmetic(item.id)
@@ -955,14 +919,15 @@ private fun CompactModeCard(
     visual: ModeTileVisual,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    compactLayout: Boolean = false
+    compactLayout: Boolean = false,
+    primary: Boolean = false
 ) {
     val tc = TrumpTheme.colors
     val accent = when (visual) {
-        ModeTileVisual.ONLINE -> Color(0xFF2398B8)
-        ModeTileVisual.FRIENDS -> Color(0xFFE66F84)
-        ModeTileVisual.COMPUTER -> Color(0xFF5AAB71)
-        ModeTileVisual.RULES -> Color(0xFF8C74D6)
+        ModeTileVisual.ONLINE -> tc.gold
+        ModeTileVisual.FRIENDS -> Color(0xFF9C604B)
+        ModeTileVisual.COMPUTER -> Color(0xFF557A5A)
+        ModeTileVisual.RULES -> tc.gold
     }
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -978,7 +943,7 @@ private fun CompactModeCard(
         label = "modeCardScale"
     )
     val borderColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (pressed) accent.copy(alpha = 0.72f) else accent,
+        targetValue = if (pressed) tc.goldBright else if (primary) tc.gold else tc.border,
         animationSpec = tween(120),
         label = "modeCardBorder"
     )
@@ -987,7 +952,7 @@ private fun CompactModeCard(
         modifier = modifier
             .scale(pressScale)
             .clip(RoundedCornerShape(18.dp))
-            .background(accent.copy(alpha = if (tc.isDark) 0.42f else 0.55f))
+            .background(if (primary) tc.gold.copy(alpha = 0.76f) else tc.border.copy(alpha = 0.8f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1002,8 +967,8 @@ private fun CompactModeCard(
                 .fillMaxWidth()
                 .padding(bottom = lipHeight),
             shape = RoundedCornerShape(18.dp),
-            color = tc.surface,
-            border = BorderStroke(1.6.dp, borderColor)
+            color = if (primary) EspressoBtnTop else tc.surface,
+            border = BorderStroke(if (primary) 1.8.dp else 1.dp, borderColor)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1014,12 +979,18 @@ private fun CompactModeCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 6.dp, end = 6.dp, top = 6.dp)
-                        .height(if (compactLayout) 44.dp else 52.dp)
+                        .height(
+                            when {
+                                primary && compactLayout -> 64.dp
+                                primary -> 78.dp
+                                compactLayout -> 50.dp
+                                else -> 58.dp
+                            }
+                        )
                         .clip(RoundedCornerShape(13.dp))
                         .background(
-                            Brush.verticalGradient(
-                                listOf(accent.copy(alpha = 0.27f), accent.copy(alpha = 0.11f))
-                            )
+                            if (primary) Brush.verticalGradient(listOf(EspressoBtnBottom, EspressoBtnTop))
+                            else Brush.verticalGradient(listOf(tc.bgWarm, tc.surfaceElevated))
                         )
                 ) {
                     ModeSceneGraphic(
@@ -1029,34 +1000,101 @@ private fun CompactModeCard(
                 }
 
                 // Bottom Gold-Cream / Dark-Espresso Title Banner
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(listOf(tc.surface, accent.copy(alpha = 0.12f)))
+                if (primary) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = title,
+                                color = BrassGoldBright,
+                                fontFamily = TrumpUiFontFamily,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.6.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = subtitle,
+                                color = EspressoBtnText.copy(alpha = 0.88f),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(shape = CircleShape, color = tc.gold, modifier = Modifier.size(34.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("›", color = EspressoBtnTop, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(tc.surface, accent.copy(alpha = 0.07f))))
+                            .padding(horizontal = 6.dp, vertical = if (compactLayout) 6.dp else 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            color = tc.textPrimary,
+                            fontFamily = TrumpUiFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        .padding(horizontal = 6.dp, vertical = if (compactLayout) 5.dp else 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = title,
-                        color = tc.textPrimary,
-                        fontFamily = TrumpUiFontFamily,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.4.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = subtitle,
-                        color = tc.textSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
+                        Text(
+                            text = subtitle,
+                            color = tc.textSecondary,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeDailyQuestBar(completed: Boolean, onClick: () -> Unit) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = tc.surface.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.52f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text(if (completed) "✓" else "♠", color = tc.gold, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("DAILY QUEST", color = tc.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+                Text(
+                    if (completed) "Exact-bid quest complete" else "Make an exact bid · Earn 10 coins",
+                    color = tc.textSecondary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(if (completed) "DONE" else "VIEW ›", color = tc.gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -1113,25 +1151,52 @@ private fun ModeSceneGraphic(
                     val centerY = h / 2f
 
                     // Left & Right golden player phones
-                    val phoneW = 18.dp.toPx()
-                    val phoneH = 26.dp.toPx()
-                    val leftX = 12.dp.toPx()
+                    val phoneW = if (visual == ModeTileVisual.ONLINE) 28.dp.toPx() else 21.dp.toPx()
+                    val phoneH = if (visual == ModeTileVisual.ONLINE) 42.dp.toPx() else 32.dp.toPx()
+                    val leftX = if (visual == ModeTileVisual.ONLINE) 22.dp.toPx() else 12.dp.toPx()
                     val rightX = w - 12.dp.toPx() - phoneW
                     val phoneTop = centerY - phoneH / 2f
 
-                    listOf(leftX, rightX).forEach { px ->
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(listOf(BrassGoldBright, BrassGold)),
-                            topLeft = Offset(px, phoneTop),
-                            size = Size(phoneW, phoneH),
-                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                        )
-                        drawRoundRect(
-                            color = EspressoBtnBottom,
-                            topLeft = Offset(px + 2.5.dp.toPx(), phoneTop + 3.dp.toPx()),
-                            size = Size(phoneW - 5.dp.toPx(), phoneH - 6.dp.toPx()),
-                            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-                        )
+                    listOf(leftX to -8f, rightX to 8f).forEach { (px, tilt) ->
+                        val center = Offset(px + phoneW / 2f, centerY)
+                        rotate(degrees = tilt, pivot = center) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(listOf(BrassGoldBright, BrassGold)),
+                                topLeft = Offset(px, phoneTop),
+                                size = Size(phoneW, phoneH),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = Color(0xFFF5E8CD),
+                                topLeft = Offset(px + 2.5.dp.toPx(), phoneTop + 3.dp.toPx()),
+                                size = Size(phoneW - 5.dp.toPx(), phoneH - 6.dp.toPx()),
+                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = EspressoBtnBottom,
+                                topLeft = Offset(center.x - 3.dp.toPx(), phoneTop + 4.dp.toPx()),
+                                size = Size(6.dp.toPx(), 1.5.dp.toPx()),
+                                cornerRadius = CornerRadius(1.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = BrassGold,
+                                topLeft = Offset(center.x - 4.dp.toPx(), phoneTop + phoneH - 5.dp.toPx()),
+                                size = Size(8.dp.toPx(), 1.dp.toPx()),
+                                cornerRadius = CornerRadius(1.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = Color(0xFF38664C),
+                                topLeft = Offset(center.x - 6.dp.toPx(), centerY - 4.dp.toPx()),
+                                size = Size(12.dp.toPx(), 16.dp.toPx()),
+                                cornerRadius = CornerRadius(2.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.75f),
+                                topLeft = Offset(center.x - 4.dp.toPx(), centerY - 2.dp.toPx()),
+                                size = Size(8.dp.toPx(), 6.dp.toPx()),
+                                cornerRadius = CornerRadius(1.dp.toPx())
+                            )
+                        }
                     }
 
                     // Flowing dotted connection arcs above and below the globe
@@ -1298,25 +1363,40 @@ private fun ModeSceneGraphic(
                     val centerY = h / 2f
 
                     // Left & Right golden friend phones
-                    val phoneW = 18.dp.toPx()
-                    val phoneH = 26.dp.toPx()
+                    val phoneW = 21.dp.toPx()
+                    val phoneH = 32.dp.toPx()
                     val leftX = 12.dp.toPx()
                     val rightX = w - 12.dp.toPx() - phoneW
                     val phoneTop = centerY - phoneH / 2f
 
-                    listOf(leftX, rightX).forEach { px ->
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(listOf(BrassGoldBright, BrassGold)),
-                            topLeft = Offset(px, phoneTop),
-                            size = Size(phoneW, phoneH),
-                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                        )
-                        drawRoundRect(
-                            color = EspressoBtnBottom,
-                            topLeft = Offset(px + 2.5.dp.toPx(), phoneTop + 3.dp.toPx()),
-                            size = Size(phoneW - 5.dp.toPx(), phoneH - 6.dp.toPx()),
-                            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-                        )
+                    listOf(leftX to -8f, rightX to 8f).forEach { (px, tilt) ->
+                        val center = Offset(px + phoneW / 2f, centerY)
+                        rotate(degrees = tilt, pivot = center) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(listOf(BrassGoldBright, BrassGold)),
+                                topLeft = Offset(px, phoneTop),
+                                size = Size(phoneW, phoneH),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = Color(0xFFF5E8CD),
+                                topLeft = Offset(px + 2.5.dp.toPx(), phoneTop + 3.dp.toPx()),
+                                size = Size(phoneW - 5.dp.toPx(), phoneH - 6.dp.toPx()),
+                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = EspressoBtnBottom,
+                                topLeft = Offset(center.x - 3.dp.toPx(), phoneTop + 4.dp.toPx()),
+                                size = Size(6.dp.toPx(), 1.5.dp.toPx()),
+                                cornerRadius = CornerRadius(1.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = BrassGold,
+                                topLeft = Offset(center.x - 4.dp.toPx(), phoneTop + phoneH - 5.dp.toPx()),
+                                size = Size(8.dp.toPx(), 1.dp.toPx()),
+                                cornerRadius = CornerRadius(1.dp.toPx())
+                            )
+                        }
                     }
 
                     // Dotted connection arcs

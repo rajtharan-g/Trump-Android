@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,8 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.HorizontalDivider
@@ -43,12 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
 import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
@@ -80,6 +86,7 @@ fun SettingsModalDialog(
     val activeAppearance = AppAppearanceMode.fromKey(preferences.appearanceMode)
     val tc = TrumpTheme.colors
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var isRequestingGoogle by remember { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
@@ -104,16 +111,17 @@ fun SettingsModalDialog(
     RoyalGameDialog(
         title = "Settings",
         subtitle = "General · Sound · Table",
+        scrollHeaderShadow = true,
         onDismiss = onDismiss
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
+            if (isGuest) Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (isGuest) tc.goldSoft.copy(alpha = 0.52f) else tc.exactGreen.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, if (isGuest) tc.gold.copy(alpha = 0.68f) else tc.exactGreen.copy(alpha = 0.5f)),
+                color = tc.goldSoft.copy(alpha = 0.52f),
+                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.68f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -121,17 +129,17 @@ fun SettingsModalDialog(
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = if (isGuest) "♠" else "✓", color = tc.gold, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Text(text = "♠", color = tc.gold, fontSize = 19.sp, fontWeight = FontWeight.Black)
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = if (isGuest) "SAVE YOUR PROGRESS" else "PROGRESS CONNECTED",
+                                text = "SAVE YOUR PROGRESS",
                                 color = tc.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.7.sp
                             )
                             Text(
-                                text = if (isGuest) "Back up badges and points; unlock the ✨ Club Star avatar." else "Your badges and collection are ready to sync.",
+                                text = "Back up badges and points; unlock the ✨ Club Star avatar.",
                                 color = tc.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
@@ -225,7 +233,6 @@ fun SettingsModalDialog(
                         border = BorderStroke(1.dp, if (selected) tc.gold else tc.border.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
                             .clickable {
                                 onUpdatePreferences { it.copy(appearanceMode = mode.name, appearanceChosenByUser = true) }
                             }
@@ -277,15 +284,26 @@ fun SettingsModalDialog(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Card back · ${ProfileCatalog.cardBackLabelFor(preferences.cardBackStyle)}",
+                    color = tc.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                 ProfileCatalog.CARD_BACK_STYLES.forEach { (style, _) ->
                     val unlocked = style in unlockedCardBacks
+                    val selected = preferences.cardBackStyle == style
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (preferences.cardBackStyle == style) tc.goldSoft else tc.surfaceElevated,
-                        border = BorderStroke(1.dp, if (preferences.cardBackStyle == style) tc.gold else tc.border),
+                        color = if (selected) tc.goldSoft else tc.surfaceElevated,
+                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) tc.goldBright else tc.border),
                         modifier = Modifier
-                            .weight(1f)
+                            .width(62.dp)
                             .heightIn(min = 78.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = unlocked) { onUpdatePreferences { it.copy(cardBackStyle = style) } }
@@ -298,36 +316,77 @@ fun SettingsModalDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 CardBackView(width = 34.dp, height = 48.dp, style = style, modifier = Modifier.alpha(if (unlocked) 1f else 0.48f))
                                 if (!unlocked) Text("🔒", fontSize = 12.sp)
+                                if (selected) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = tc.goldBright,
+                                        modifier = Modifier.align(Alignment.TopEnd).size(17.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = tc.ctaText, modifier = Modifier.size(12.dp))
+                                        }
+                                    }
+                                }
                             }
-                            Text(if (unlocked) style.take(3) else "Locked", color = tc.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
+                }
                 }
             }
         }
 
+        SettingsSectionHeading("Account & data")
+        SettingsLinkRow(
+            title = "Account & Data",
+            subtitle = if (isGuest) {
+                "Guest account · Data saved on this device"
+            } else {
+                "${userProfile?.email ?: "Google account"} · Progress synced"
+            },
+            onClick = onOpenAccount
+        )
+
         SettingsSectionHeading("About & legal")
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            SettingsFooterAction("Privacy\nPolicy", onOpenPrivacy, Modifier.weight(1f))
-            SettingsFooterAction("Help", onOpenHelp, Modifier.weight(1f))
-            SettingsFooterAction("Account &\nData", onOpenAccount, Modifier.weight(1f))
-        }
+        SettingsLinkRow(title = "Privacy Policy", onClick = onOpenPrivacy)
+        SettingsLinkRow(title = "Help", onClick = onOpenHelp)
+        Text(
+            text = "Animated avatars by Google Noto Emoji · CC BY 4.0",
+            color = tc.textSecondary,
+            fontSize = 11.sp,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable {
+                uriHandler.openUri("https://googlefonts.github.io/noto-emoji-animation/")
+            }.padding(vertical = 3.dp)
+        )
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("R2V Studios", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text("R2V Studios", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
 
-        TactileGameButton(
-            text = "Done",
-            tone = TactileButtonTone.PRIMARY,
-            height = 48.dp,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth()
-        )
+@Composable
+private fun SettingsLinkRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = tc.surfaceElevated.copy(alpha = 0.62f),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                subtitle?.let { Text(it, color = tc.textSecondary, fontSize = 11.sp) }
+            }
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = tc.textSecondary)
+        }
     }
 }
 
@@ -339,24 +398,6 @@ private fun SettingsSectionHeading(title: String) {
         fontSize = 13.sp,
         fontWeight = FontWeight.ExtraBold
     )
-}
-
-@Composable
-private fun SettingsFooterAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val tc = TrumpTheme.colors
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = tc.surfaceElevated,
-        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.8f)),
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp)) {
-            Text(label, color = tc.textPrimary, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-    }
 }
 
 @Composable
@@ -397,7 +438,8 @@ private fun SettingToggleRow(
                 checkedTrackColor = tc.gold,
                 uncheckedThumbColor = tc.textSecondary,
                 uncheckedTrackColor = tc.bgWarm
-            )
+            ),
+            modifier = Modifier.graphicsLayer { scaleX = 0.84f; scaleY = 0.84f }
         )
     }
 }

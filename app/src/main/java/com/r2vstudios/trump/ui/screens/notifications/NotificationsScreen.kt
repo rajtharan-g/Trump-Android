@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +97,7 @@ fun NotificationsScreen(
     onDismissNotification: (String) -> Unit,
     onClearAll: () -> Unit,
     onOpenInviteRoom: (String) -> Unit,
+    onCreateInviteRoom: () -> Unit,
     onBack: () -> Unit,
     showBackButton: Boolean = true,
     applyNavigationBarPadding: Boolean = true
@@ -105,6 +112,7 @@ fun NotificationsScreen(
     var permissionRequestedOnce by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(NotificationFilter.ALL) }
     var selectedNotification by remember { mutableStateOf<AppNotification?>(null) }
+    var showNotificationSettings by remember(notificationsEnabled) { mutableStateOf(!notificationsEnabled) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -123,6 +131,15 @@ fun NotificationsScreen(
     }
 
     val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
+    val unreadCountByCategory = remember(notifications) {
+        mapOf(
+            NotificationFilter.ALL to unreadCount,
+            NotificationFilter.UNREAD to unreadCount,
+            NotificationFilter.INVITES to notifications.count { !it.isRead && it.category == NotificationCategory.TABLE_INVITE },
+            NotificationFilter.REWARDS to notifications.count { !it.isRead && it.category == NotificationCategory.REWARD },
+            NotificationFilter.UPDATES to notifications.count { !it.isRead && it.category == NotificationCategory.ANNOUNCEMENT }
+        )
+    }
     val filteredNotifications = remember(notifications, activeFilter) {
         when (activeFilter) {
             NotificationFilter.ALL -> notifications
@@ -132,37 +149,18 @@ fun NotificationsScreen(
             NotificationFilter.UPDATES -> notifications.filter { it.category == NotificationCategory.ANNOUNCEMENT }
         }
     }
-    val (emptyIcon, emptyTitle, emptyDescription) = when {
-        notifications.isEmpty() && activeFilter == NotificationFilter.ALL -> Triple(
-            "📥",
-            "Your inbox is clear",
-            "Invites, rewards, and club updates will show up here."
-        )
-        activeFilter == NotificationFilter.UNREAD -> Triple(
-            "✅",
-            "You’re all caught up",
-            "There are no unread notifications right now."
-        )
-        activeFilter == NotificationFilter.INVITES -> Triple(
-            "🎴",
-            "No invites yet",
-            "Invitations to join a friend’s table will appear here."
-        )
-        activeFilter == NotificationFilter.REWARDS -> Triple(
-            "🏆",
-            "No rewards yet",
-            "Play matches to earn rewards and unlock badges."
-        )
-        activeFilter == NotificationFilter.UPDATES -> Triple(
-            "📣",
-            "No updates yet",
-            "Trump Club news and announcements will appear here."
-        )
-        else -> Triple(
-            "📥",
-            "Nothing in All",
-            "Invites, rewards, and club updates will show up here."
-        )
+    val (emptyTitle, emptyDescription) = when {
+        notifications.isEmpty() && activeFilter == NotificationFilter.ALL ->
+            "Your inbox is clear" to "Invite friends to play. Rewards and updates arrive here."
+        activeFilter == NotificationFilter.UNREAD ->
+            "You’re all caught up" to "There are no unread notifications right now."
+        activeFilter == NotificationFilter.INVITES ->
+            "No invites yet" to "Invitations to join a friend’s table will appear here."
+        activeFilter == NotificationFilter.REWARDS ->
+            "No rewards yet" to "Play matches to earn rewards and unlock badges."
+        activeFilter == NotificationFilter.UPDATES ->
+            "No updates yet" to "Trump Club news and announcements will appear here."
+        else -> "Nothing in All" to "Invite friends to play. Rewards and updates arrive here."
     }
 
     Column(
@@ -194,10 +192,21 @@ fun NotificationsScreen(
                     letterSpacing = 1.2.sp
                 )
                 Text(
-                    text = if (unreadCount > 0) "$unreadCount unread inbox item${if (unreadCount == 1) "" else "s"}" else "Invites, rewards, and club updates",
+                    text = if (unreadCount > 0) "$unreadCount unread inbox item${if (unreadCount == 1) "" else "s"}" else "Your game updates",
                     color = tc.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
+                )
+            }
+            IconButton(
+                onClick = { showNotificationSettings = !showNotificationSettings },
+                modifier = Modifier.align(Alignment.CenterEnd).size(44.dp)
+            ) {
+                Icon(
+                    imageVector = if (showNotificationSettings) Icons.Filled.Close else Icons.Filled.Notifications,
+                    contentDescription = if (showNotificationSettings) "Hide notification settings" else "Notification settings",
+                    tint = tc.gold,
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
@@ -221,8 +230,8 @@ fun NotificationsScreen(
             }
         }
 
-        // Alert Preferences & System Permission Card
-        Surface(
+        // Notification settings stay tucked away once enabled; the header bell can reopen them.
+        if (showNotificationSettings) Surface(
             shape = RoundedCornerShape(18.dp),
             color = tc.surface,
             border = BorderStroke(1.2.dp, if (!hasSystemPermission) tc.gold else tc.border),
@@ -257,7 +266,10 @@ fun NotificationsScreen(
                                 )
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
                             Text(
                                 text = "Push notifications",
                                 color = tc.textPrimary,
@@ -265,14 +277,11 @@ fun NotificationsScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = when {
-                                    !notificationsEnabled -> "Room invites and game alerts are muted"
-                                    !hasSystemPermission -> "Allow notifications in Android settings"
-                                    else -> "Room invites and game alerts can reach your phone"
-                                },
+                                text = "Get room invites and game alerts",
                                 color = tc.textSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 2
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -352,11 +361,8 @@ fun NotificationsScreen(
         ) {
             NotificationFilter.entries.forEach { filter ->
                 val selected = filter == activeFilter
-                val label = if (filter == NotificationFilter.UNREAD && unreadCount > 0) {
-                    "Unread ($unreadCount)"
-                } else {
-                    filter.label
-                }
+                val badgeCount = unreadCountByCategory[filter] ?: 0
+                val label = if (badgeCount > 0) "${filter.label} · $badgeCount" else filter.label
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (selected) tc.ctaTop else tc.surface,
@@ -382,20 +388,20 @@ fun NotificationsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.TopCenter
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = tc.surface,
                     border = BorderStroke(1.2.dp, tc.border.copy(alpha = 0.8f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(top = 22.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(text = emptyIcon, fontSize = 32.sp)
+                        InboxIllustration()
                         Text(
                             text = emptyTitle,
                             color = tc.textPrimary,
@@ -406,9 +412,17 @@ fun NotificationsScreen(
                         Text(
                             text = emptyDescription,
                             color = tc.textSecondary,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             textAlign = TextAlign.Center
                         )
+                        if (activeFilter == NotificationFilter.ALL && notifications.isEmpty()) {
+                            TactileGameButton(
+                                text = "Invite friends",
+                                tone = TactileButtonTone.PRIMARY,
+                                onClick = onCreateInviteRoom,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -457,6 +471,46 @@ fun NotificationsScreen(
                 notification.roomCode?.let(onOpenInviteRoom)
             }
         )
+    }
+}
+
+@Composable
+private fun InboxIllustration() {
+    val tc = TrumpTheme.colors
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
+        Surface(
+            shape = CircleShape,
+            color = tc.goldSoft,
+            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxSize()
+        ) {}
+        Canvas(modifier = Modifier.size(42.dp, 32.dp)) {
+            val envelopeBounds = Size(size.width, size.height)
+            drawRoundRect(
+                color = tc.gold,
+                topLeft = Offset.Zero,
+                size = envelopeBounds,
+                cornerRadius = CornerRadius(5.dp.toPx())
+            )
+            val flap = Path().apply {
+                moveTo(1.dp.toPx(), 3.dp.toPx())
+                lineTo(size.width / 2f, size.height * 0.57f)
+                lineTo(size.width - 1.dp.toPx(), 3.dp.toPx())
+                close()
+            }
+            drawPath(flap, color = tc.ctaTop)
+            val fold = Path().apply {
+                moveTo(2.dp.toPx(), size.height - 3.dp.toPx())
+                lineTo(size.width * 0.34f, size.height * 0.55f)
+                moveTo(size.width - 2.dp.toPx(), size.height - 3.dp.toPx())
+                lineTo(size.width * 0.66f, size.height * 0.55f)
+            }
+            drawPath(
+                path = fold,
+                color = Color.White.copy(alpha = 0.8f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+            )
+        }
     }
 }
 

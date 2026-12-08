@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -500,6 +501,7 @@ fun RoyalGameDialog(
     subtitle: String? = null,
     onDismiss: () -> Unit,
     dismissible: Boolean = true,
+    scrollHeaderShadow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(
@@ -523,6 +525,7 @@ fun RoyalGameDialog(
         ) {
             val tc = TrumpTheme.colors
             val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
+            val dialogScrollState = rememberScrollState()
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = tc.surface,
@@ -538,6 +541,10 @@ fun RoyalGameDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
+                            .shadow(
+                                elevation = if (scrollHeaderShadow && dialogScrollState.value > 0) 5.dp else 0.dp,
+                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                            )
                             .padding(horizontal = 18.dp, vertical = 14.dp)
                     ) {
                         Column(
@@ -598,7 +605,7 @@ fun RoyalGameDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(dialogScrollState)
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content

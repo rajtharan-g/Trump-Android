@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.RepeatMode
@@ -19,6 +20,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +50,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Composable
 fun CoinWalletDialog(
     stats: PlayerStats,
+    activeCardBack: String,
+    activeTableTheme: String,
+    onEquip: (CoinShopItem) -> Unit,
     onDismiss: () -> Unit,
     onPurchase: suspend (CoinShopItem) -> Boolean
 ) {
@@ -59,7 +67,7 @@ fun CoinWalletDialog(
     var insufficientItem by remember { mutableStateOf<CoinShopItem?>(null) }
     var successItem by remember { mutableStateOf<CoinShopItem?>(null) }
 
-    RoyalGameDialog(
+    if (selectedItem == null) RoyalGameDialog(
         title = "TRUMP CLUB STORE",
         subtitle = "Your coins. Your style.",
         onDismiss = onDismiss
@@ -69,21 +77,18 @@ fun CoinWalletDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = tc.surfaceElevated,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.72f)),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(999.dp),
+                color = tc.goldSoft,
+                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.65f))
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("YOUR COIN BALANCE", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
-                        Text("${stats.coins} coins", color = tc.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Black)
-                    }
-                    GoldCoinBadge(size = 42.dp)
+                    Text("YOUR BALANCE", color = tc.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+                    GoldCoinBadge(size = 19.dp)
+                    Text("${stats.coins}", color = tc.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
                 }
             }
 
@@ -99,8 +104,7 @@ fun CoinWalletDialog(
                         CoinShopItemCard(
                             item = item,
                             owned = owned,
-                            balance = stats.coins,
-                            isBusy = busyItemId == item.id,
+                            equipped = isEquipped(item, activeCardBack, activeTableTheme),
                             modifier = Modifier.weight(1f),
                             onSelect = { selectedItem = item }
                         )
@@ -128,18 +132,11 @@ fun CoinWalletDialog(
                         EarnRule("Win a match", "+3 bonus")
                         EarnRule("Exact bids", "+1 each · up to +4")
                         EarnRule("First exact bid each day", "+10 quest")
-                        EarnRule("Complete a Trick School lesson", "+10 once")
-                        Text("Coins are earned in-game. No payment is needed.", color = tc.textSecondary, fontSize = 11.5.sp)
+                        EarnRule("Trick School lesson", "+10 once")
+                        Text("Earned in-game only — no purchases needed.", color = tc.textSecondary, fontSize = 10.5.sp, maxLines = 1)
                     }
                 }
             }
-
-            TactileGameButton(
-                text = "Back to game",
-                onClick = onDismiss,
-                tone = TactileButtonTone.SECONDARY,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 
@@ -147,13 +144,19 @@ fun CoinWalletDialog(
         CoinItemDetailDialog(
             item = item,
             owned = CoinShopCatalog.isOwned(item, stats) || item.id in purchasedItemIds,
+            equipped = isEquipped(item, activeCardBack, activeTableTheme),
             balance = stats.coins,
             isBusy = busyItemId == item.id,
             errorMessage = message,
             onDismiss = { selectedItem = null },
+            onEquip = {
+                onEquip(item)
+                selectedItem = null
+            },
             onBuy = {
                 if (purchaseLock.compareAndSet(false, true)) {
                     if (CoinShopCatalog.isOwned(item, stats) || item.id in purchasedItemIds) {
+                        onEquip(item)
                         selectedItem = null
                         purchaseLock.set(false)
                     } else if (stats.coins < item.price) {
@@ -167,6 +170,7 @@ fun CoinWalletDialog(
                                 if (onPurchase(item)) {
                                     purchasedItemIds = purchasedItemIds + item.id
                                     selectedItem = null
+                                    onEquip(item)
                                     successItem = item
                                 } else {
                                     message = "Your balance or collection changed. Close and reopen the store to refresh."
@@ -250,8 +254,7 @@ private fun EarnRule(label: String, reward: String) {
 private fun CoinShopItemCard(
     item: CoinShopItem,
     owned: Boolean,
-    balance: Int,
-    isBusy: Boolean,
+    equipped: Boolean,
     modifier: Modifier = Modifier,
     onSelect: () -> Unit
 ) {
@@ -268,30 +271,14 @@ private fun CoinShopItemCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CosmeticPreview(item)
-            Text(item.name, color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(
-                item.description,
-                color = tc.textSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                minLines = 2,
-                maxLines = 2
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                GoldCoinBadge(size = 15.dp)
-                Text("${item.price}", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-            if (!owned && balance < item.price) {
-                Text("Need ${item.price - balance} more", color = tc.textSecondary, fontSize = 10.5.sp)
-            }
+            Text(item.name.substringBeforeLast(" Back", item.name), color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(
                 text = when {
-                    owned -> "OWNED"
-                    isBusy -> "PURCHASING…"
-                    balance < item.price -> "NEED ${item.price - balance} MORE"
-                    else -> "VIEW ITEM"
+                    equipped -> "EQUIPPED"
+                    owned -> "OWNED · EQUIP"
+                    else -> "${item.price} COINS · VIEW"
                 },
-                color = if (owned) tc.textSecondary else tc.gold,
+                color = if (equipped) tc.exactGreen else tc.gold,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1
@@ -348,16 +335,18 @@ private fun CosmeticPreview(item: CoinShopItem, featured: Boolean = false) {
 private fun CoinItemDetailDialog(
     item: CoinShopItem,
     owned: Boolean,
+    equipped: Boolean,
     balance: Int,
     isBusy: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
+    onEquip: () -> Unit,
     onBuy: () -> Unit
 ) {
     val tc = TrumpTheme.colors
     RoyalGameDialog(
         title = "ITEM PREVIEW",
-        subtitle = if (owned) "Already in your collection" else "A new look for your next match",
+        subtitle = if (owned) "In your collection" else "A new look for your next match",
         onDismiss = onDismiss,
         dismissible = !isBusy
     ) {
@@ -366,6 +355,16 @@ private fun CoinItemDetailDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start
+            ) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to store", tint = tc.gold)
+                }
+                Text("Back to store", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
             CosmeticPreview(item = item, featured = true)
             Text(item.name, color = tc.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
             Text(item.description, color = tc.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -374,22 +373,30 @@ private fun CoinItemDetailDialog(
             }
             TactileGameButton(
                 text = when {
-                    owned -> "Already owned"
+                    equipped -> "Equipped"
+                    owned -> "Equip"
                     isBusy -> "Purchasing…"
                     else -> "Get this item"
                 },
-                onClick = onBuy,
-                enabled = !owned && !isBusy,
+                onClick = if (owned) onEquip else onBuy,
+                enabled = !equipped && !isBusy,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Amount to spend:", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                GoldCoinBadge(size = 16.dp)
-                Text("${item.price} coins", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            if (!owned) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Price:", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    GoldCoinBadge(size = 16.dp)
+                    Text("${item.price} coins", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
             if (!owned && balance < item.price) {
                 Text("Your balance: ${balance} coins", color = tc.textSecondary, fontSize = 12.sp)
             }
         }
     }
+}
+
+private fun isEquipped(item: CoinShopItem, activeCardBack: String, activeTableTheme: String): Boolean = when (item.kind) {
+    CoinCosmeticKind.CARD_BACK -> item.key == activeCardBack
+    CoinCosmeticKind.TABLE_THEME -> item.key == activeTableTheme
 }

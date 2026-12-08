@@ -80,6 +80,8 @@ fun PlayingCardView(
     isSelected: Boolean = false,
     isWinnerGlow: Boolean = false,
     highlightColor: Color? = null,
+    playableBorderColor: Color = BrassGold,
+    emphasizeSelection: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val suitColor = if (card.suit.isRed) SuitRed else SuitBlack
@@ -123,7 +125,7 @@ fun PlayingCardView(
         targetValue = when {
             isSelected -> (-14).dp
             pressed && isPlayable && onClick != null -> (-2).dp
-            isPlayable && onClick != null -> (-8).dp
+            isPlayable && onClick != null && !emphasizeSelection -> (-8).dp
             else -> 0.dp
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
@@ -153,7 +155,7 @@ fun PlayingCardView(
         highlightColor != null -> BorderStroke(if (isSelected) 3.dp else 2.5.dp, animatedHighlightColor)
         isWinnerGlow -> BorderStroke(2.5.dp, BrassGoldBright)
         isSelected -> BorderStroke(3.dp, BrassGoldBright)
-        onClick != null && isPlayable -> BorderStroke(2.dp, BrassGold)
+        onClick != null && isPlayable -> BorderStroke(if (emphasizeSelection) 1.2.dp else 2.dp, playableBorderColor)
         else -> BorderStroke(1.2.dp, CardBorder)
     }
 
@@ -182,7 +184,12 @@ fun PlayingCardView(
                 }
             )
             .trumpShadow(
-                elevation = if (isPlayable) 6.dp else 1.5.dp,
+                elevation = when {
+                    emphasizeSelection && isSelected -> 9.dp
+                    emphasizeSelection && onClick != null && isPlayable -> 2.dp
+                    isPlayable -> 6.dp
+                    else -> 1.5.dp
+                },
                 shape = RoundedCornerShape(10.dp)
             ),
         shape = RoundedCornerShape(10.dp),

@@ -86,7 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
-import com.r2vstudios.trump.ui.components.RoyalBotAvatar
+import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.BrassGold
@@ -226,7 +226,7 @@ fun LeaderboardScreen(
                 )
                 if (sortedEntries.isNotEmpty()) {
                     Text(
-                        text = if (isFirebaseConfigured) "${sortedEntries.size} Global Challengers" else "${sortedEntries.size} Ranked Players",
+                        text = "${sortedEntries.size} ${if (isFirebaseConfigured) "global" else "local"} · All-time",
                         color = tc.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -392,11 +392,6 @@ fun LeaderboardScreen(
                             .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Keep the player's own row fixed while the rankings below scroll or paginate.
-                        pinnedCurrentUser?.let { pinned ->
-                            LeaderboardRow(rank = pinned.rank, item = pinned.entry, sortMode = sortMode)
-                        }
-
                         if (restEntries.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -447,6 +442,21 @@ fun LeaderboardScreen(
                                 totalPages = totalPages,
                                 onPrev = { if (safePage > 0) currentPage = safePage - 1 },
                                 onNext = { if (safePage < totalPages - 1) currentPage = safePage + 1 }
+                            )
+                        }
+
+                        // Keep the player's own standing visible below the scrolling list.
+                        pinnedCurrentUser?.let { pinned ->
+                            val gapToTopThree = if (sortMode == LeaderboardSortMode.POINTS && topThree.size == 3) {
+                                topThree.lastOrNull()?.entry?.totalPoints?.minus(pinned.entry.totalPoints)?.coerceAtLeast(0)
+                            } else {
+                                null
+                            }
+                            LeaderboardRow(
+                                rank = pinned.rank,
+                                item = pinned.entry,
+                                sortMode = sortMode,
+                                topThreeGap = gapToTopThree
                             )
                         }
                     }
@@ -669,14 +679,18 @@ private fun PodiumAvatarColumn(
 
             Surface(
                 shape = CircleShape,
-                color = if (item.isCurrentUser || item.isBot) EspressoBtnTop else tc.surface,
+                color = when {
+                    item.isCurrentUser -> EspressoBtnTop
+                    item.isBot -> leaderboardBotTint(item.uid).copy(alpha = 0.22f)
+                    else -> tc.surface
+                },
                 border = BorderStroke(2.6.dp, if (item.isCurrentUser) tc.goldBright else ringColor),
                 shadowElevation = if (showCrown) 8.dp else 4.dp,
                 modifier = Modifier.size(avatarSize)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (item.isBot) {
-                        RoyalBotAvatar(size = avatarSize * 0.68f)
+                        LeaderboardBotAvatar(uid = item.uid, size = avatarSize * 0.72f)
                     } else {
                         Text(
                             text = avatarInitials(item.displayName),
@@ -701,25 +715,20 @@ private fun PodiumAvatarColumn(
         }
 
         // Player Name + Bot indicator
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.padding(bottom = 4.dp)
-        ) {
-            Text(
-                text = if (item.isCurrentUser) "You" else item.displayName,
-                color = if (item.isCurrentUser) tc.gold else tc.textPrimary,
-                fontSize = if (showCrown) 13.sp else 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-                        val flag = ProfileCatalog.flagForCode(item.countryCode)
-                        if (flag.isNotEmpty()) {
-                            Text(flag, fontSize = 12.sp)
-            }
-        }
+        val flag = ProfileCatalog.flagForCode(item.countryCode)
+        Text(
+            text = buildString {
+                append(if (item.isCurrentUser) "You" else item.displayName)
+                if (flag.isNotEmpty()) append(" $flag")
+            },
+            color = if (item.isCurrentUser) tc.gold else tc.textPrimary,
+            fontSize = if (showCrown) 13.sp else 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 4.dp)
+        )
 
         // Rising Stepped Metallic Podium Pedestal (consistent spacious height for #2 and #3)
         Surface(
@@ -761,16 +770,6 @@ private fun PodiumAvatarColumn(
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
-                    Text(
-                        text = "#${ranked.rank}",
-                        color = if (showCrown) EspressoBtnBottom else Color.White,
-                        fontFamily = TrumpUiFontFamily,
-                        fontSize = if (showCrown) 20.sp else 17.sp,
-                        lineHeight = if (showCrown) 22.sp else 19.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1
-                    )
                     Text(
                         text = formatMetricNumber(animatedMetric, sortMode),
                         color = if (showCrown) EspressoBtnBottom.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.95f),
@@ -904,7 +903,8 @@ private fun AnimatedLeaderboardRow(
 private fun LeaderboardRow(
     rank: Int,
     item: LeaderboardEntry,
-    sortMode: LeaderboardSortMode
+    sortMode: LeaderboardSortMode,
+    topThreeGap: Int? = null
 ) {
     val tc = TrumpTheme.colors
     val isMe = item.isCurrentUser
@@ -919,47 +919,41 @@ private fun LeaderboardRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Text(
+                text = "$rank",
+                color = if (isMe) BrassGoldBright else tc.textSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(22.dp)
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isMe) BrassGold.copy(alpha = 0.25f) else tc.bgWarm.copy(alpha = 0.65f),
-                    modifier = Modifier.width(28.dp)
-                ) {
-                    Text(
-                        text = "$rank",
-                        color = if (isMe) BrassGoldBright else tc.textSecondary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 3.dp)
-                    )
-                }
-
                 // Small Circular Avatar
+                val botTint = leaderboardBotTint(item.uid)
                 Surface(
                     shape = CircleShape,
                     color = when {
                         isMe -> BrassGold
-                        item.isBot -> EspressoBtnTop
+                        item.isBot -> botTint.copy(alpha = 0.18f)
                         else -> tc.bgWarm
                     },
                     border = BorderStroke(
                         1.dp,
-                        if (isMe) BrassGoldBright else tc.border.copy(alpha = 0.7f)
+                        if (isMe) BrassGoldBright else if (item.isBot) botTint.copy(alpha = 0.65f) else tc.border.copy(alpha = 0.7f)
                     ),
                     modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (item.isBot) {
-                            RoyalBotAvatar(size = 24.dp)
+                            LeaderboardBotAvatar(uid = item.uid, size = 26.dp)
                         } else {
                             Text(
                                 text = avatarInitials(item.displayName),
@@ -994,19 +988,43 @@ private fun LeaderboardRow(
                     Text(
                         text = buildAccuracySummary(item),
                         color = if (isMe) EspressoBtnText.copy(alpha = 0.78f) else tc.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (topThreeGap != null && topThreeGap > 0) {
+                        Text(
+                            text = "$topThreeGap pts to Top 3",
+                            color = BrassGoldBright,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
+            val (metricValue, metricUnit) = compactMetric(item, sortMode)
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.width(54.dp)
+            ) {
                 Text(
-                    text = primaryMetricLabel(item, sortMode),
+                    text = metricValue,
                     color = if (isMe) BrassGoldBright else tc.gold,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.End,
+                    maxLines = 1
+                )
+                Text(
+                    text = metricUnit,
+                    color = if (isMe) EspressoBtnText.copy(alpha = 0.75f) else tc.textSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    maxLines = 1
                 )
             }
         }
@@ -1079,10 +1097,6 @@ private fun formatMetricNumber(value: Int, sortMode: LeaderboardSortMode): Strin
     }
 }
 
-private fun primaryMetricLabel(item: LeaderboardEntry, sortMode: LeaderboardSortMode): String {
-    return formatMetricNumber(primaryMetricNumber(item, sortMode), sortMode)
-}
-
 private fun avatarInitials(name: String): String {
     val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return when {
@@ -1093,10 +1107,35 @@ private fun avatarInitials(name: String): String {
 }
 
 private fun buildAccuracySummary(item: LeaderboardEntry): String {
-    val accuracyPart = if (item.roundsPlayed > 0) {
-        "${item.exactBidsHit}/${item.roundsPlayed} exact (${item.effectiveAccuracyPercent}%)"
-    } else {
-        "${item.bidAccuracyPercent}% exact"
-    }
-    return "$accuracyPart • ${item.gamesWon}W/${item.gamesPlayed}G"
+    if (item.gamesPlayed == 0 && item.roundsPlayed == 0) return "No matches yet"
+    val accuracy = if (item.roundsPlayed > 0) item.effectiveAccuracyPercent else item.bidAccuracyPercent
+    return "$accuracy% exact · ${item.gamesWon}/${item.gamesPlayed} wins"
+}
+
+private fun compactMetric(item: LeaderboardEntry, sortMode: LeaderboardSortMode): Pair<String, String> = when (sortMode) {
+    LeaderboardSortMode.POINTS -> item.totalPoints.toString() to "pts"
+    LeaderboardSortMode.WINS -> item.gamesWon.toString() to "wins"
+    LeaderboardSortMode.ACCURACY -> "${item.effectiveAccuracyPercent}%" to "exact"
+    LeaderboardSortMode.RATING -> item.skillRating.toString() to "rating"
+}
+
+private fun leaderboardBotAvatar(uid: String): String = when (uid) {
+    "bot_vikram" -> "🦁"
+    "bot_nova" -> "🦊"
+    "bot_aria" -> "🦉"
+    "bot_kai" -> "🐸"
+    else -> "🤖"
+}
+
+private fun leaderboardBotTint(uid: String): Color = when (uid) {
+    "bot_vikram" -> Color(0xFFCC713B)
+    "bot_nova" -> Color(0xFF7E79C7)
+    "bot_aria" -> Color(0xFF438F91)
+    "bot_kai" -> Color(0xFF6B9A55)
+    else -> BrassGold
+}
+
+@Composable
+private fun LeaderboardBotAvatar(uid: String, size: Dp) {
+    AnimojiAvatar(icon = leaderboardBotAvatar(uid), modifier = Modifier.size(size))
 }

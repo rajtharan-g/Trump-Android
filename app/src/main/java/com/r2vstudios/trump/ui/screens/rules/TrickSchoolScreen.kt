@@ -32,13 +32,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -52,10 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,24 +84,24 @@ private data class Lesson(
 private val lessons = listOf(
     Lesson(
         title = "Follow suit",
-        rule = "If you hold the suit that was led, you must play it.",
-        prompt = "10♥ was led. You hold K♥ and A♠. Which card must you play?",
+        rule = "You must play the led suit if you have it.",
+        prompt = "Which card must you play?",
         choices = listOf("K♥", "A♠"),
         answer = 0,
         explanation = "You have a Heart, so you must follow Hearts. Save A♠ for later.",
         leadCard = Card(Suit.HEARTS, Rank.TEN),
-        leadLabel = "CARD LED · HEARTS ♥",
+        leadLabel = "CARD LED · HEARTS",
         hand = listOf(Card(Suit.HEARTS, Rank.KING), Card(Suit.SPADES, Rank.ACE))
     ),
     Lesson(
         title = "Use trump",
         rule = "If you can’t follow suit, a Spade can beat cards in the suit that was led.",
-        prompt = "A♥ was led. You have no Hearts. Which card can take the trick?",
+        prompt = "Which card can take the trick?",
         choices = listOf("K♦", "2♠"),
         answer = 1,
         explanation = "You’re out of Hearts, so a Spade can trump the lead. Even 2♠ beats A♥.",
         leadCard = Card(Suit.HEARTS, Rank.ACE),
-        leadLabel = "CARD LED · HEARTS ♥ · TRUMP IS ♠",
+        leadLabel = "CARD LED · HEARTS · TRUMP IS",
         hand = listOf(Card(Suit.DIAMONDS, Rank.KING), Card(Suit.SPADES, Rank.TWO))
     ),
     Lesson(
@@ -140,25 +141,6 @@ fun TrickSchoolScreen(
     var passed by remember(index) { mutableStateOf(false) }
     var checked by remember(index) { mutableStateOf(false) }
     val lesson = lessons[index]
-    val answerPanelColor by animateColorAsState(
-        targetValue = when {
-            !checked -> tc.surface
-            passed -> tc.exactGreen.copy(alpha = 0.12f)
-            else -> tc.dangerCoral.copy(alpha = 0.12f)
-        },
-        animationSpec = tween(240),
-        label = "lessonAnswerPanel"
-    )
-    val answerBorderColor by animateColorAsState(
-        targetValue = when {
-            !checked -> tc.border
-            passed -> tc.exactGreen.copy(alpha = 0.72f)
-            else -> tc.dangerCoral.copy(alpha = 0.72f)
-        },
-        animationSpec = tween(240),
-        label = "lessonAnswerBorder"
-    )
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -233,14 +215,23 @@ fun TrickSchoolScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(if (isShortScreen) 10.dp else 14.dp)
                     ) {
-                        LessonHeroBadge(active = active, compact = isShortScreen)
-                        Text(
-                            text = lessons[active].title,
-                            color = tc.textPrimary,
-                            fontSize = if (isShortScreen) 22.sp else 25.sp,
-                            fontWeight = FontWeight.Black,
-                            textAlign = TextAlign.Center
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            when (active) {
+                                0 -> Text("♥", color = SuitRed, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                                1 -> Text("♠", color = tc.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                                else -> Icon(Icons.Filled.Gavel, contentDescription = null, tint = tc.gold, modifier = Modifier.size(20.dp))
+                            }
+                            Text(
+                                text = lessons[active].title,
+                                color = tc.textPrimary,
+                                fontSize = if (isShortScreen) 22.sp else 25.sp,
+                                fontWeight = FontWeight.Black,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = tc.goldSoft,
@@ -282,11 +273,8 @@ fun TrickSchoolScreen(
                 Spacer(Modifier.height(if (isShortScreen) 12.dp else 18.dp))
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = answerPanelColor,
-                    border = BorderStroke(
-                        if (checked) 1.5.dp else 1.dp,
-                        answerBorderColor
-                    ),
+                    color = tc.surface,
+                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.68f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -297,19 +285,27 @@ fun TrickSchoolScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (lesson.leadCard != null) {
-                            Text(
-                                text = lesson.leadLabel,
-                                color = tc.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            )
-                            PlayingCardView(
-                                card = lesson.leadCard,
-                                width = 48.dp,
-                                height = 70.dp,
-                                isPlayable = false
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(lesson.leadLabel, color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                                Text("♥", color = SuitRed, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                if (lesson.title == "Use trump") {
+                                    Text("♠", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = tc.goldSoft.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.24f))
+                            ) {
+                                Box(modifier = Modifier.padding(5.dp), contentAlignment = Alignment.Center) {
+                                    PlayingCardView(
+                                        card = lesson.leadCard,
+                                        width = 48.dp,
+                                        height = 70.dp,
+                                        isPlayable = true
+                                    )
+                                }
+                            }
                             Text(
                                 text = if (checked) "YOUR HAND" else "YOUR HAND · TAP A CARD",
                                 color = tc.gold,
@@ -317,6 +313,7 @@ fun TrickSchoolScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp
                             )
+                            Spacer(Modifier.height(14.dp))
                         } else {
                             Text(
                                 text = "YOUR PRACTICE HAND",
@@ -355,10 +352,11 @@ fun TrickSchoolScreen(
                                             height = choiceCardHeight,
                                             isPlayable = true,
                                             isSelected = choice == option,
+                                            playableBorderColor = tc.border.copy(alpha = 0.9f),
+                                            emphasizeSelection = true,
                                             highlightColor = when {
                                                 checked && option == lesson.answer -> tc.exactGreen
                                                 checked && option == choice && !passed -> tc.dangerCoral
-                                                choice == option -> tc.gold
                                                 else -> null
                                             },
                                             onClick = if (checked) null else ({
@@ -449,35 +447,29 @@ fun TrickSchoolScreen(
                             }
                         }
 
-                        AnimatedVisibility(
-                            visible = checked && choice >= 0,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HorizontalDivider(
-                                    color = if (passed) tc.exactGreen.copy(alpha = 0.32f)
-                                    else tc.dangerCoral.copy(alpha = 0.32f)
-                                )
-                                val explanation = when {
-                                    passed -> lesson.explanation
-                                    lesson.title == "Follow suit" -> "You still have K♥. Follow Hearts when you can; save A♠ for later."
-                                    lesson.title == "Use trump" -> "You’re out of Hearts. A Spade is trump, so 2♠ can beat A♥."
-                                    else -> "A♠, K♠ and A♥ are strong cards. Two tricks is a sensible estimate."
-                                }
-                                LessonAnswerFeedback(
-                                    lesson = lesson,
-                                    choice = choice,
-                                    passed = passed,
-                                    explanation = explanation,
-                                    completedBefore = idForLesson(lesson.title) in completedLessons
-                                )
-                            }
-                        }
                     }
                 }
             }
 
+            AnimatedVisibility(
+                visible = checked && choice >= 0,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                val explanation = when {
+                    passed -> lesson.explanation
+                    lesson.title == "Follow suit" -> "You still have K♥. Follow Hearts when you can; save A♠ for later."
+                    lesson.title == "Use trump" -> "You’re out of Hearts. A Spade is trump, so 2♠ can beat A♥."
+                    else -> "A♠, K♠ and A♥ are strong cards. Two tricks is a sensible estimate."
+                }
+                LessonAnswerFeedback(
+                    lesson = lesson,
+                    choice = choice,
+                    passed = passed,
+                    explanation = explanation,
+                    completedBefore = idForLesson(lesson.title) in completedLessons
+                )
+            }
             Spacer(Modifier.height(12.dp))
             TactileGameButton(
                 text = when {
@@ -513,38 +505,6 @@ fun TrickSchoolScreen(
 }
 
 @Composable
-private fun LessonHeroBadge(active: Int, compact: Boolean = false) {
-    val tc = TrumpTheme.colors
-    val badgeBg = when (active) {
-        0 -> SuitRed.copy(alpha = if (tc.isDark) 0.18f else 0.10f)
-        else -> tc.goldSoft
-    }
-    val badgeBorder = when (active) {
-        0 -> SuitRed.copy(alpha = 0.36f)
-        else -> tc.gold.copy(alpha = 0.36f)
-    }
-    Surface(
-        shape = CircleShape,
-        color = badgeBg,
-        border = BorderStroke(1.2.dp, badgeBorder),
-        modifier = Modifier.size(if (compact) 58.dp else 72.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            when (active) {
-                0 -> Text("♥", color = SuitRed, fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Black)
-                1 -> Text("♠", color = tc.gold, fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Black)
-                else -> Icon(
-                    imageVector = Icons.Filled.Gavel,
-                    contentDescription = null,
-                    tint = tc.gold,
-                    modifier = Modifier.size(if (compact) 24.dp else 30.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun LessonAnswerFeedback(
     lesson: Lesson,
     choice: Int,
@@ -553,51 +513,75 @@ private fun LessonAnswerFeedback(
     completedBefore: Boolean
 ) {
     val tc = TrumpTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    // AnimatedVisibility can keep its content composed briefly while exiting after
+    // the user resets the answer, so never index choices with the transient state.
+    val selectedChoice = lesson.choices.getOrNull(choice)
+    val correctChoice = lesson.choices.getOrNull(lesson.answer)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (passed) tc.exactGreen.copy(alpha = 0.10f) else tc.dangerCoral.copy(alpha = 0.10f),
+        border = BorderStroke(
+            1.dp,
+            if (passed) tc.exactGreen.copy(alpha = 0.44f) else tc.dangerCoral.copy(alpha = 0.42f)
+        ),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = if (passed) "Correct!" else "Not quite",
-            color = if (passed) tc.exactGreen else tc.dangerCoral,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 16.sp
-        )
-        if (lesson.leadCard == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Your bid: ${lesson.choices[choice]}",
-                    color = if (passed) tc.exactGreen else tc.dangerCoral,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-                if (!passed) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = if (passed) "Correct!" else "Not quite",
+                color = if (passed) tc.exactGreen else tc.dangerCoral,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp
+            )
+            if (lesson.leadCard == null && selectedChoice != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Try ${lesson.choices[lesson.answer]}",
-                        color = tc.exactGreen,
-                        fontWeight = FontWeight.ExtraBold,
+                        text = "Your bid: $selectedChoice",
+                        color = if (passed) tc.exactGreen else tc.dangerCoral,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
+                    if (!passed && correctChoice != null) {
+                        Text(
+                            text = "Try $correctChoice",
+                            color = tc.exactGreen,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
-        }
-        Text(
-            text = explanation,
-            color = tc.textPrimary,
-            textAlign = TextAlign.Center,
-            lineHeight = 20.sp,
-            fontSize = 13.sp
-        )
-        if (passed) {
             Text(
-                text = if (completedBefore) "Lesson complete · rewards already earned" else "Lesson complete · +10 XP · +10 coins",
-                color = tc.gold,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+                text = explanation.withFlatSuitColors(tc.textPrimary),
+                color = tc.textPrimary,
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp,
+                fontSize = 13.sp
             )
+            if (passed) {
+                Text(
+                    text = if (completedBefore) "Lesson complete · rewards already earned" else "Lesson complete · +10 XP · +10 coins",
+                    color = tc.gold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+private fun String.withFlatSuitColors(blackSuitColor: Color) = buildAnnotatedString {
+    append(this@withFlatSuitColors)
+    listOf("♥", "♦", "♠", "♣").forEach { suit ->
+        val color = if (suit == "♥" || suit == "♦") SuitRed else blackSuitColor
+        var start = this@withFlatSuitColors.indexOf(suit)
+        while (start >= 0) {
+            addStyle(SpanStyle(color = color), start, start + suit.length)
+            start = this@withFlatSuitColors.indexOf(suit, start + suit.length)
         }
     }
 }

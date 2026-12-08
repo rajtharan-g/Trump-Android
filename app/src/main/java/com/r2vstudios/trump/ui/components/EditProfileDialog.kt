@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.HorizontalDivider
@@ -47,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -358,7 +358,6 @@ private fun EditProfileBody(
     onToggleCountryOnline: (Boolean) -> Unit
 ) {
     val tc = TrumpTheme.colors
-    val uriHandler = LocalUriHandler.current
 
     // Live Avatar Preview + Photo/Animoji mode switch
     Row(
@@ -416,7 +415,16 @@ private fun EditProfileBody(
     }
 
     // Starter & Unlocked Characters (no wall of locks)
-    val avatarRows = remember(availableAvatars) { availableAvatars.chunked(3) }
+    val avatarCells = remember(availableAvatars, photoUrl) {
+        val cells = buildList<String> {
+            if (!photoUrl.isNullOrBlank()) add("__google_photo__")
+            availableAvatars.take(if (!photoUrl.isNullOrBlank()) 4 else 5).forEach { add(it) }
+            val flame = "🔥"
+            if (flame !in availableAvatars) add(flame)
+        }
+        cells.take(6)
+    }
+    val avatarRows = remember(avatarCells) { avatarCells.chunked(3) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         avatarRows.forEach { rowIcons ->
             Row(
@@ -424,10 +432,12 @@ private fun EditProfileBody(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowIcons.forEach { icon ->
-                    val selected = customAvatarMode && avatar == icon
+                    val isPhoto = icon == "__google_photo__"
+                    val locked = icon == "🔥" && icon !in availableAvatars
+                    val selected = if (isPhoto) !customAvatarMode else customAvatarMode && avatar == icon
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selected) tc.ctaTop else tc.surfaceElevated,
+                            color = if (selected) tc.ctaTop else tc.surfaceElevated,
                         border = BorderStroke(
                             width = if (selected) 1.8.dp else 1.dp,
                             color = if (selected) tc.gold else tc.border.copy(alpha = 0.7f)
@@ -436,13 +446,30 @@ private fun EditProfileBody(
                             .weight(1f)
                             .height(48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectAvatar(icon) }
+                            .clickable(enabled = !locked) {
+                                if (isPhoto) onToggleCustomAvatarMode(false) else onSelectAvatar(icon)
+                            }
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.padding(4.dp)
                         ) {
-                            AnimojiAvatar(icon = icon, modifier = Modifier.fillMaxSize())
+                            if (isPhoto) {
+                                UserAvatarContent(
+                                    photoUrl = photoUrl,
+                                    fallbackText = "🙂",
+                                    fallbackColor = tc.textPrimary,
+                                    fallbackFontSize = 22.sp,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))
+                                )
+                            } else {
+                                AnimojiAvatar(icon = icon, modifier = Modifier.fillMaxSize().alpha(if (locked) 0.42f else 1f))
+                            }
+                            if (locked) {
+                                Icon(Icons.Filled.Lock, contentDescription = "Flame avatar locked", tint = tc.textSecondary, modifier = Modifier.align(Alignment.TopEnd).size(13.dp))
+                            } else if (selected) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = "Selected avatar", tint = BrassGoldBright, modifier = Modifier.align(Alignment.TopEnd).size(15.dp))
+                            }
                         }
                     }
                 }
@@ -451,18 +478,8 @@ private fun EditProfileBody(
                 }
             }
         }
-
-        NextAvatarUnlockCard(nextUnlock = nextUnlock)
+        if (nextUnlock != null && nextUnlock.icon != "🔥") NextAvatarUnlockCard(nextUnlock)
     }
-
-    Text(
-        text = "Animated avatars by Google Noto Emoji · CC BY 4.0",
-        color = tc.textSecondary,
-        fontSize = 9.5.sp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { uriHandler.openUri("https://googlefonts.github.io/noto-emoji-animation/") }
-    )
 
     if (showNameEditor) {
         OutlinedTextField(
@@ -550,15 +567,7 @@ private fun EditProfileBody(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        text = when {
-                            countryCode.isBlank() -> "Choose whether to show it online"
-                            showCountryOnline -> "Visible to other players"
-                            else -> "Not shared with other players"
-                        },
-                        color = tc.textSecondary,
-                        fontSize = 10.sp
-                    )
+                    Text("Shown on tables & leaderboards", color = tc.textSecondary, fontSize = 10.sp)
                 }
                 Switch(
                     checked = countryCode.isNotBlank() && showCountryOnline,
@@ -568,6 +577,7 @@ private fun EditProfileBody(
             }
         }
     }
+
 }
 
 @Composable

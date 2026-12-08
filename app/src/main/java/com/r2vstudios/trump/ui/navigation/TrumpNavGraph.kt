@@ -544,6 +544,7 @@ fun TrumpNavGraph(
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
                 isAccountBusy = authIsBusy,
                 accountStatusMessage = authStatusMessage,
+                onOpenAccount = { navController.navigate(Routes.AUTH) },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -619,6 +620,9 @@ fun TrumpNavGraph(
                 onClearAll = notificationViewModel::clearAll,
                 onOpenInviteRoom = { roomCode ->
                     navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode))
+                },
+                onCreateInviteRoom = {
+                    navController.navigate(Routes.onlineLobby(quick = false, deals = 3, create = true))
                 },
                 onBack = { navController.popBackStack() }
             )

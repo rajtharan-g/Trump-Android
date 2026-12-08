@@ -1,9 +1,6 @@
 package com.r2vstudios.trump.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -15,7 +12,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -45,33 +41,20 @@ fun AchievementBadgeArtwork(
     val tc = TrumpTheme.colors
 
     Box(modifier = modifier.size(size)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(tc.surface)
-                .border(
-                    width = if (earned) 1.8.dp else 1.2.dp,
-                    color = if (earned) tc.goldBright else tc.border.copy(alpha = 0.8f),
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            AnimojiAvatar(
-                icon = type.emoji,
-                // Noto animations can expand close to the edge of their viewBox;
-                // leave a wider inset so the motion stays fully visible in the medallion.
-                modifier = Modifier.size(size * 0.62f).clip(CircleShape)
-            )
-        }
+        // Let the Noto animation use the full square viewport without a circular
+        // frame over its edges; the status chip carries the earned/locked state.
+        AnimojiAvatar(
+            icon = type.emoji,
+            modifier = Modifier.size(size)
+        )
         Surface(
             shape = CircleShape,
             color = tc.surface,
             border = androidx.compose.foundation.BorderStroke(
-                1.dp,
+                1.2.dp,
                 if (earned) tc.goldBright else tc.border
             ),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(size * 0.38f)
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(size * 0.34f)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

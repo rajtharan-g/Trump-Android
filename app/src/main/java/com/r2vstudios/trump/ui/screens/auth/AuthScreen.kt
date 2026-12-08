@@ -589,18 +589,30 @@ fun AuthScreen(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = { showDeleteConfirm = true },
-                    enabled = !isBusy,
-                    border = BorderStroke(1.dp, tc.dangerCoral.copy(alpha = 0.7f)),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    HorizontalDivider(color = tc.dangerCoral.copy(alpha = 0.28f))
                     Text(
-                        text = if (!isSignedInAccount) "Reset Guest Data" else "Delete Account & Data",
-                        color = tc.dangerCoral,
-                        fontWeight = FontWeight.Bold
+                        "DANGER ZONE",
+                        color = tc.dangerCoral.copy(alpha = 0.86f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
                     )
+                    TextButton(
+                        onClick = { showDeleteConfirm = true },
+                        enabled = !isBusy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)
+                    ) {
+                        Text(
+                            text = if (!isSignedInAccount) "Reset Guest Data" else "Delete Account & Data",
+                            color = tc.dangerCoral,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

@@ -67,6 +67,7 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.profile.ProgressScreen
+import com.r2vstudios.trump.ui.components.EditProfileDialog
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
@@ -124,6 +125,7 @@ fun HomeHubScreen(
 ) {
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
+    var showEditProfileDialog by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
         if (showProfilePopup) {
@@ -209,6 +211,7 @@ fun HomeHubScreen(
                     onDismissNotification = onDismissNotification,
                     onClearAll = onClearNotifications,
                     onOpenInviteRoom = onOpenInviteRoom,
+                    onCreateInviteRoom = { onPrivateRoom(3) },
                     onBack = { destination = HomeHubDestination.PLAY },
                     showBackButton = false,
                     applyNavigationBarPadding = false
@@ -261,6 +264,10 @@ fun HomeHubScreen(
                         showProfilePopup = false
                         onOpenAccount()
                     },
+                    onEditProfile = {
+                        showProfilePopup = false
+                        showEditProfileDialog = true
+                    },
                     popupMode = true,
                     showBackButton = false,
                     applyNavigationBarPadding = false,
@@ -268,6 +275,33 @@ fun HomeHubScreen(
                 )
             }
         }
+    }
+
+    if (showEditProfileDialog) {
+        EditProfileDialog(
+            currentName = userProfile?.displayName ?: profileStats.displayName,
+            currentAvatar = preferences.avatarIcon,
+            useCustomAvatar = preferences.useCustomAvatar,
+            photoUrl = userProfile?.photoUrl,
+            currentCountryCode = preferences.countryCode,
+            currentCountryVisibleInOnline = preferences.showCountryInOnline,
+            unlockedAvatars = profileStats.unlockedAvatars,
+            isGuest = userProfile?.isGuest != false,
+            email = userProfile?.email,
+            onDismiss = { showEditProfileDialog = false },
+            onSave = { name, avatar, customMode, countryCode, showCountry ->
+                onUpdatePreferences {
+                    it.copy(
+                        avatarIcon = avatar,
+                        useCustomAvatar = customMode,
+                        countryCode = countryCode,
+                        showCountryInOnline = showCountry
+                    )
+                }
+                if (name.isNotBlank() && name != userProfile?.displayName) onSaveDisplayName(name)
+                showEditProfileDialog = false
+            }
+        )
     }
 }
 
