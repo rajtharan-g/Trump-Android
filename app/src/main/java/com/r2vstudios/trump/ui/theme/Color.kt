@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 // Light Beige & Satin-Oak Wood Palette
 val BeigeLight = Color(0xFFF6EFE2)
-val BeigeBase = Color(0xFFF3EAD9)
+val BeigeBase = Color(0xFFF6F0E3)
 val BeigeWarm = Color(0xFFEADBC4)
 
 // Satin-Oak Flat Table Wood Stops

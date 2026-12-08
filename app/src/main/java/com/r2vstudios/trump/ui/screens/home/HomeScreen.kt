@@ -1204,7 +1204,7 @@ private fun ModeSceneGraphic(
                     }
 
                     // Slowly Rotating 3D Earth Globe in center (continents & meridians sweep across spherical dome)
-                    val globeRadius = 13.5.dp.toPx()
+                    val globeRadius = 18.dp.toPx()
                     val globeCenter = Offset(w / 2f, centerY)
                     val globeClip = Path().apply {
                         addOval(
@@ -1431,7 +1431,7 @@ private fun ModeSceneGraphic(
                         shape = RoundedCornerShape(8.dp),
                         color = CreamSurface,
                         border = BorderStroke(1.2.dp, BrassGold),
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(28.dp).graphicsLayer { translationY = sway }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -1455,7 +1455,8 @@ private fun ModeSceneGraphic(
                     // Animated theme-matched Bot character
                     RoyalBotAvatar(
                         size = 34.dp,
-                        isThinking = true
+                        isThinking = true,
+                        modifier = Modifier.graphicsLayer { translationY = -sway }
                     )
                 }
             }

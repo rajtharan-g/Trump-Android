@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,14 +54,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.r2vstudios.trump.domain.model.Card
-import com.r2vstudios.trump.domain.model.Rank
-import com.r2vstudios.trump.domain.model.Suit
-import com.r2vstudios.trump.ui.components.PlayingCardView
-import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
@@ -81,9 +80,6 @@ fun SplashScreen(
     val topSuitsAlpha = remember { Animatable(0f) }
     val crestScale = remember { Animatable(0.55f) }
     val crestAlpha = remember { Animatable(0f) }
-    val fanProgress = remember { Animatable(0f) }
-    val haloScale = remember { Animatable(0.75f) }
-    val haloAlpha = remember { Animatable(0f) }
     val titleAlpha = remember { Animatable(0f) }
     val titleOffsetY = remember { Animatable(22f) }
     val titleSpacing = remember { Animatable(2.5f) }
@@ -94,15 +90,6 @@ fun SplashScreen(
     val studioOffsetY = remember { Animatable(20f) }
 
     val loopAnim = rememberInfiniteTransition(label = "splashLoop")
-    val orbitRotation by loopAnim.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitAngle"
-    )
     val floatY by loopAnim.animateFloat(
         initialValue = -4f,
         targetValue = 4f,
@@ -130,22 +117,6 @@ fun SplashScreen(
                 targetValue = 1f,
                 animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow)
             )
-        }
-        launch {
-            delay(140L)
-            fanProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
-            )
-        }
-        launch {
-            delay(100L)
-            haloAlpha.animateTo(0.55f, tween(350))
-            haloAlpha.animateTo(0.22f, tween(700, easing = EaseInOutSine))
-        }
-        launch {
-            delay(100L)
-            haloScale.animateTo(1.42f, tween(1100, easing = FastOutSlowInEasing))
         }
         launch {
             delay(200L)
@@ -192,7 +163,7 @@ fun SplashScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgBase, tc.bgWarm)))
+            .background(Color(0xFFF6F0E3))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -285,112 +256,24 @@ fun SplashScreen(
                 }
             }
 
-            // Center Brand Focal Point: 4-Card Royal Fan + Orbiting Ring + Spade Crest + Title + Shuffling Bar
+            // The full square brand artwork is displayed here without the platform splash mask.
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compactSplash) 10.dp else 16.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
+                Image(
+                    painter = painterResource(R.drawable.ic_splash_art),
+                    contentDescription = "Trump playing cards and crowned spade",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(width = 260.dp, height = if (compactSplash) 146.dp else 186.dp)
-                        .graphicsLayer { translationY = floatY }
-                ) {
-                    // Warm golden ambient halo
-                    Box(
-                        modifier = Modifier
-                            .size(144.dp)
-                            .scale(haloScale.value)
-                            .alpha(haloAlpha.value)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(BrassGoldBright.copy(alpha = 0.55f), Color.Transparent)
-                                ),
-                                CircleShape
-                            )
-                    )
-
-                    // Orbiting twin golden arcs
-                    Canvas(
-                        modifier = Modifier
-                            .size(170.dp)
-                            .alpha(crestAlpha.value * 0.72f)
-                    ) {
-                        val stroke = 1.8.dp.toPx()
-                        drawArc(
-                            color = BrassGold,
-                            startAngle = orbitRotation,
-                            sweepAngle = 112f,
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                        drawArc(
-                            color = BrassGoldBright,
-                            startAngle = orbitRotation + 180f,
-                            sweepAngle = 112f,
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                    }
-
-                    // Outer & Inner Fanned Royal Cards behind the Center Spade Crest
-                    PlayingCardView(
-                        card = Card(Suit.CLUBS, Rank.JACK),
-                        width = 48.dp,
-                        height = 70.dp,
-                        modifier = Modifier
-                            .alpha(fanProgress.value * 0.94f)
-                            .graphicsLayer {
-                                translationX = (-76).dp.toPx() * fanProgress.value
-                                translationY = 18.dp.toPx() * fanProgress.value
-                                rotationZ = -28f * fanProgress.value
-                            }
-                    )
-                    PlayingCardView(
-                        card = Card(Suit.HEARTS, Rank.KING),
-                        width = 54.dp,
-                        height = 78.dp,
-                        modifier = Modifier
-                            .alpha(fanProgress.value)
-                            .graphicsLayer {
-                                translationX = (-42).dp.toPx() * fanProgress.value
-                                translationY = 6.dp.toPx() * fanProgress.value
-                                rotationZ = -14f * fanProgress.value
-                            }
-                    )
-                    PlayingCardView(
-                        card = Card(Suit.SPADES, Rank.ACE),
-                        width = 48.dp,
-                        height = 70.dp,
-                        modifier = Modifier
-                            .alpha(fanProgress.value * 0.94f)
-                            .graphicsLayer {
-                                translationX = 76.dp.toPx() * fanProgress.value
-                                translationY = 18.dp.toPx() * fanProgress.value
-                                rotationZ = 28f * fanProgress.value
-                            }
-                    )
-                    PlayingCardView(
-                        card = Card(Suit.DIAMONDS, Rank.QUEEN),
-                        width = 54.dp,
-                        height = 78.dp,
-                        modifier = Modifier
-                            .alpha(fanProgress.value)
-                            .graphicsLayer {
-                                translationX = 42.dp.toPx() * fanProgress.value
-                                translationY = 6.dp.toPx() * fanProgress.value
-                                rotationZ = 14f * fanProgress.value
-                            }
-                    )
-
-                    // Hero Center Royal Spade Crest
-                    RoyalSpadeCrest(
-                        size = 98.dp,
-                        modifier = Modifier
-                            .scale(crestScale.value)
-                            .alpha(crestAlpha.value)
-                    )
-                }
+                        .size(if (compactSplash) 260.dp else 330.dp)
+                        .graphicsLayer {
+                            scaleX = crestScale.value
+                            scaleY = crestScale.value
+                            translationY = floatY
+                        }
+                        .alpha(crestAlpha.value)
+                )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
