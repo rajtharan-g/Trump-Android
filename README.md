@@ -26,11 +26,24 @@ A 52-card trick-prediction Android game built with **Kotlin**, **Jetpack Compose
 1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/) and register Android package `com.r2vstudios.trump`.
 2. Enable:
    - **Authentication** → Email/Password, Anonymous, and **Google** sign-in
-   - **Realtime Database** (used for live rooms under `rooms/{roomCode}`)
-   - **Cloud Firestore** (used for global rankings under `leaderboard/{uid}`)
+   - **Realtime Database** (v1 room fields under `rooms/{roomCode}` and match fields under `rooms/{roomCode}/game`)
+   - **Cloud Firestore** (private player progress under `users/{uid}/progress/state` and public ranking projections under `leaderboard/{uid}`)
 3. In **Project settings → Your apps**, add your **SHA-1** certificate fingerprint(s) (debug SHA-1 from Android Studio `signingReport`, and later your **Play App Signing** SHA-1 from Google Play Console) so Google Sign-In works in both debug and Play Store builds.
 4. Download `google-services.json` and place it at `app/google-services.json` (see `app/google-services.json.template` for reference).
 5. Re-sync Gradle and run the app.
+
+Deploy the database rules from the repository root with `firebase deploy --only database,firestore --project trump-576bd`.
+
+### Firebase data layout
+- Realtime Database stores room metadata and player seats as fields under `rooms/{roomCode}`, and match state as fields under `rooms/{roomCode}/game`. Quick Match writes both the legacy `openRoomCode_3` / `openRoomCode_5` pointers and the newer timestamped open-room entries.
+- Firestore stores profile data under `users/{uid}/profile/main`, notification tokens under `users/{uid}/devices/{token}`, and versioned private progression under `users/{uid}/progress/state`.
+- `leaderboard/{uid}` is a small queryable projection containing only fields needed to rank and display players.
+- The pre-launch wire format and cross-version compatibility/migration policy are documented in [docs/firebase-schema-migrations.md](docs/firebase-schema-migrations.md).
+
+### Leaderboard query and scaling
+- The remote leaderboard currently orders by `totalPoints` descending and reads at most 100 documents. The screen paginates those downloaded entries locally, so rankings currently cover only that 100-player result set.
+- Firestore automatically maintains the descending single-field index used by this query. `firestore.indexes.json` stays empty until a real compound query is added; avoid creating unused indexes.
+- Analytics records query latency, result count, cache source, and whether the 100-document limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
 
 ## Google Play Store & Play Games Notes
 - Add both your **upload key SHA-1** and **Play App Signing SHA-1** (found in Google Play Console → *App integrity → Play App Signing*) to Firebase **Project settings → Your apps**.

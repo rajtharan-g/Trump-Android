@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
 class OnlineLobbyViewModel(
@@ -58,6 +59,7 @@ class OnlineLobbyViewModel(
     private var roomListenerJob: Job? = null
     private var countdownJob: Job? = null
     private var quickMatchJob: Job? = null
+    private var startingRoomCode: String? = null
 
     init {
         viewModelScope.launch {
@@ -150,13 +152,18 @@ class OnlineLobbyViewModel(
 
     fun startMatchWithBotFill() {
         val room = _currentRoom.value ?: return
+        if (startingRoomCode == room.roomCode) return
+        startingRoomCode = room.roomCode
         countdownJob?.cancel()
         _isMatchingPlayers.value = false
         viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
             onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode)
-                .onFailure { _errorMessage.value = it.message }
+                .onFailure {
+                    _errorMessage.value = it.message
+                    startingRoomCode = null
+                }
             _isBusy.value = false
         }
     }
@@ -170,6 +177,7 @@ class OnlineLobbyViewModel(
         _isBusy.value = false
         _currentRoom.value = null
         _startedRoomCode.value = null
+        startingRoomCode = null
         viewModelScope.launch {
             onlineMatchRepository.leaveRoom(room.roomCode, uid)
         }
@@ -245,7 +253,15 @@ class OnlineLobbyViewModel(
                 if (room?.status == RoomStatus.IN_GAME) {
                     countdownJob?.cancel()
                     _isMatchingPlayers.value = false
-                    _startedRoomCode.value = room.roomCode
+                    val initialState = withTimeoutOrNull(MATCH_STATE_START_TIMEOUT_MS) {
+                        onlineMatchRepository.observeMatchState(room.roomCode)
+                            .firstOrNull { it != null }
+                    }
+                    if (initialState != null && _currentRoom.value?.status == RoomStatus.IN_GAME) {
+                        _startedRoomCode.value = room.roomCode
+                    } else if (initialState == null) {
+                        _errorMessage.value = "The match is taking too long to start. Please try again."
+                    }
                     val transitionedFromWait = previous == null || previous.status == RoomStatus.WAITING
                     if (transitionedFromWait && !NotificationHelper.isAppInForeground && appContext != null) {
                         NotificationHelper.showLocalNotification(
@@ -291,5 +307,6 @@ class OnlineLobbyViewModel(
     private companion object {
         const val MIN_QUICK_MATCH_WAIT_MS = 1200L
         const val MAX_QUICK_MATCH_WAIT_MS = 3000L
+        const val MATCH_STATE_START_TIMEOUT_MS = 10_000L
     }
 }

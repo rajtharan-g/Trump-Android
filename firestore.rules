@@ -3,11 +3,48 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /leaderboard/{uid} {
       allow read: if request.auth != null;
-      allow create, update, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          "uid", "displayName", "gamesPlayed", "gamesWon", "roundsPlayed", "exactBidsHit",
+          "zeroBidsHit", "totalPoints", "bestMatchScore", "bidAccuracyPercent",
+          "experiencePoints", "countryCode", "lastUpdatedEpochMs", "coinTransactions",
+          "dailyCoinQuestEpochDay", "currentWinStreak", "bestWinStreak", "currentDailyStreak",
+          "bestDailyStreak", "lastPlayedEpochDay", "completedLessons", "unlockedAvatars",
+          "unlockedCardBacks", "unlockedTableThemes", "exactBidQuestCompleted"
+        ]);
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
     match /users/{uid} {
+      // Kept for compatibility with older app versions that stored the FCM token here.
       allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /profile/{profileId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == uid
+          && profileId == "main";
+      }
+
+      match /progress/{progressId} {
+        allow read, delete: if request.auth != null
+          && request.auth.uid == uid
+          && progressId == "state";
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && progressId == "state"
+          && request.resource.data.schemaVersion is int
+          && request.resource.data.schemaVersion >= 1;
+      }
+
+      match /devices/{deviceId} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.fcmToken is string
+          && request.resource.data.fcmToken.size() <= 4096;
+      }
     }
   }
 }

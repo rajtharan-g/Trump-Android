@@ -38,5 +38,6 @@ data class OnlineRoom(
     val isPublicMatchmaking: Boolean = false,
     val status: RoomStatus = RoomStatus.WAITING,
     val seats: List<OnlineSeat> = emptyList(),
-    val createdAtMs: Long = 0L
+    val createdAtMs: Long = 0L,
+    val expiresAtMs: Long = 0L
 )

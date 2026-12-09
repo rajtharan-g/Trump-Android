@@ -225,6 +225,8 @@ object NotificationHelper {
             FirebaseFirestore.getInstance()
                 .collection("users")
                 .document(uid)
+                .collection("devices")
+                .document(token)
                 .set(buildTokenPayload(uid, token), SetOptions.merge())
         }
     }
@@ -233,6 +235,8 @@ object NotificationHelper {
         FirebaseFirestore.getInstance()
             .collection("users")
             .document(uid)
+            .collection("devices")
+            .document(token)
             .set(buildTokenPayload(uid, token), SetOptions.merge())
             .await()
     }

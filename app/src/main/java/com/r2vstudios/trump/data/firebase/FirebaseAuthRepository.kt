@@ -232,12 +232,17 @@ class FirebaseAuthRepository(
         overrideName: String? = null,
         overridePhotoUrl: String? = null
     ): UserProfile {
+        // Play Games accounts can be represented by Firebase as anonymous users
+        // on projects where the provider is configured for server-side access.
+        // Treat the account as linked when Firebase reports the Play Games
+        // provider, even if isAnonymous is still true.
+        val isPlayGamesLinked = providerData.any { it.providerId == "playgames.google.com" }
         return UserProfile(
             uid = uid,
             displayName = overrideName ?: displayName?.takeIf { it.isNotBlank() }
                 ?: if (isAnonymous) GuestNameGenerator.forId(uid) else "Player",
             email = email,
-            isGuest = isAnonymous,
+            isGuest = isAnonymous && !isPlayGamesLinked,
             isCloudBacked = true,
             photoUrl = overridePhotoUrl ?: photoUrl?.toString()?.takeIf { it.isNotBlank() }
         )
