@@ -981,19 +981,19 @@ private fun LeaderboardRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "$rank",
                 color = if (isMe) BrassGoldBright else tc.textSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(22.dp)
+                modifier = Modifier.width(26.dp)
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 // Small Circular Avatar
@@ -1041,7 +1041,7 @@ private fun LeaderboardRow(
                         Text(
                             text = item.displayName,
                             color = if (isMe) EspressoBtnText else tc.textPrimary,
-                            fontSize = 14.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1054,35 +1054,45 @@ private fun LeaderboardRow(
                     }
                     Text(
                         text = buildMetricSummary(item, sortMode),
-                        color = if (isMe) EspressoBtnText.copy(alpha = 0.78f) else tc.textSecondary,
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
+                        color = if (isMe) Color(0xFFD8CEBE) else Color(0xFF6E5840),
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (goalCallout != null) {
                         Text(
                             text = goalCallout,
-                            color = BrassGoldBright,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFE5B94C),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
                 }
             }
 
-            val metricValue = formatMetricNumber(primaryMetricNumber(item, sortMode), sortMode)
+            val (metricValue, metricUnit) = compactMetric(item, sortMode)
             Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier.widthIn(min = 54.dp, max = 76.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.widthIn(min = 54.dp, max = 80.dp)
             ) {
                 Text(
                     text = metricValue,
                     color = if (isMe) BrassGoldBright else tc.gold,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.End,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+                Text(
+                    text = metricUnit,
+                    color = if (isMe) Color(0xFFD8CEBE) else Color(0xFF6E5840),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
                     maxLines = 1
                 )
             }
@@ -1170,13 +1180,19 @@ private fun buildMetricSummary(item: LeaderboardEntry, sortMode: LeaderboardSort
     val games = item.gamesPlayed
     val gameLabel = if (games == 1) "game" else "games"
     val pointsLabel = if (item.totalPoints == 1) "pt" else "pts"
-    val winsLabel = if (games == 1) "win" else "wins"
     return when (sortMode) {
-        LeaderboardSortMode.POINTS -> "${item.effectiveAccuracyPercent}% exact · ${item.gamesWon}/$games $winsLabel"
+        LeaderboardSortMode.POINTS -> "${item.effectiveAccuracyPercent}% exact bids · ${item.gamesWon} of $games won"
         LeaderboardSortMode.WINS -> "${item.winRatePercent}% win rate · ${item.totalPoints} $pointsLabel"
         LeaderboardSortMode.ACCURACY -> "Exact bid rate · $games $gameLabel"
         LeaderboardSortMode.RATING -> "${ratingTierName(item.skillRating)} · $games $gameLabel"
     }
+}
+
+private fun compactMetric(item: LeaderboardEntry, sortMode: LeaderboardSortMode): Pair<String, String> = when (sortMode) {
+    LeaderboardSortMode.POINTS -> item.totalPoints.toString() to if (item.totalPoints == 1) "pt" else "pts"
+    LeaderboardSortMode.WINS -> item.gamesWon.toString() to if (item.gamesWon == 1) "win" else "wins"
+    LeaderboardSortMode.ACCURACY -> "${item.effectiveAccuracyPercent}%" to "exact"
+    LeaderboardSortMode.RATING -> formatInteger(item.skillRating) to "rating"
 }
 
 private fun ratingTierName(rating: Int): String = when {
