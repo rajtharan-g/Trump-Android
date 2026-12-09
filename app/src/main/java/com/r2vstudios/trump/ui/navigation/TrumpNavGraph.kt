@@ -532,6 +532,9 @@ fun TrumpNavGraph(
                 viewModel = leaderboardViewModel,
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
                 currentCountryCode = preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty(),
+                currentAvatarIcon = preferences.avatarIcon,
+                currentPhotoUrl = currentUser?.photoUrl,
+                currentUseCustomAvatar = preferences.useCustomAvatar,
                 onBack = { navController.popBackStack() }
             )
         }

@@ -189,6 +189,9 @@ fun HomeHubScreen(
                     viewModel = leaderboardViewModel,
                     isFirebaseConfigured = isFirebaseConfigured,
                     currentCountryCode = preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty(),
+                    currentAvatarIcon = preferences.avatarIcon,
+                    currentPhotoUrl = userProfile?.photoUrl,
+                    currentUseCustomAvatar = preferences.useCustomAvatar,
                     showBackButton = false,
                     applyNavigationBarPadding = false,
                     onBack = { destination = HomeHubDestination.PLAY }
