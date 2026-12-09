@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -72,6 +73,7 @@ import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.profile.ProgressScreen
 import com.r2vstudios.trump.ui.components.EditProfileDialog
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
+import com.r2vstudios.trump.ui.sound.SoundEffectsManager
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 private enum class HomeHubDestination {
@@ -125,6 +127,7 @@ fun HomeHubScreen(
     onSignOut: () -> Unit,
     completedLessons: Set<String> = emptySet(),
     onCompleteLesson: (String) -> Unit = {},
+    soundEffectsManager: SoundEffectsManager? = null,
     onPurchaseCosmetic: suspend (String) -> Boolean = { false }
 ) {
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
@@ -140,6 +143,7 @@ fun HomeHubScreen(
     }
 
     val unreadCount = notifications.count { !it.isRead }
+    val trickSchoolComplete = listOf("follow_suit", "use_trump", "make_bid").all { it in completedLessons }
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Crossfade(
@@ -203,7 +207,8 @@ fun HomeHubScreen(
                     onBack = { destination = HomeHubDestination.PLAY },
                     applyNavigationBarPadding = false,
                     showBackButton = false,
-                    vibrateEnabled = preferences.vibrateEnabled
+                    vibrateEnabled = preferences.vibrateEnabled,
+                    soundEffectsManager = soundEffectsManager
                 )
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
@@ -256,7 +261,12 @@ fun HomeHubScreen(
                         containerColor = tc.surface,
                         tonalElevation = 0.dp
                     ) {
-                        HubNavigationItem(destination == HomeHubDestination.LEARN, "Learn", Icons.AutoMirrored.Filled.MenuBook) { destination = HomeHubDestination.LEARN }
+                        HubNavigationItem(
+                            destination == HomeHubDestination.LEARN,
+                            "Learn",
+                            Icons.AutoMirrored.Filled.MenuBook,
+                            showCompletionCheck = trickSchoolComplete
+                        ) { destination = HomeHubDestination.LEARN }
                         HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
                         HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
                         HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
@@ -391,6 +401,7 @@ private fun RowScope.HubNavigationItem(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     badgeCount: Int = 0,
+    showCompletionCheck: Boolean = false,
     onClick: () -> Unit
 ) {
     val tc = TrumpTheme.colors
@@ -408,6 +419,11 @@ private fun RowScope.HubNavigationItem(
                     containerColor = Color(0xFFC83D34),
                     contentColor = Color.White
                 ) { Text(if (badgeCount > 99) "99+" else badgeCount.toString(), fontWeight = FontWeight.Bold) }
+                else if (showCompletionCheck) Badge(
+                    modifier = Modifier.size(14.dp).border(1.dp, Color.White, CircleShape),
+                    containerColor = Color(0xFF1E8E5A),
+                    contentColor = Color.White
+                ) { Icon(Icons.Filled.Check, contentDescription = "Trick School complete", modifier = Modifier.size(9.dp)) }
             }) {
                 AnimatedNavigationIcon(selected, tapAnimation) {
                     if (label == "Play") {

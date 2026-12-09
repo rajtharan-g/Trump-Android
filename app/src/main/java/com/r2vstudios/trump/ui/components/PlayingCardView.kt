@@ -52,7 +52,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,10 +88,11 @@ fun PlayingCardView(
     showCornerSuitPips: Boolean = true,
     showCourtCardMedallion: Boolean = true,
     bottomRightIndexInset: Dp = 4.dp,
+    animateLift: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
     val suitColor = when {
-        card.suit == Suit.HEARTS && flatHeartSuit -> Color(0xFF9F3132)
+        card.suit == Suit.HEARTS && flatHeartSuit -> SuitRed
         card.suit.isRed -> SuitRed
         else -> SuitBlack
     }
@@ -133,7 +133,7 @@ fun PlayingCardView(
     }
 
     val liftOffset by animateDpAsState(
-        targetValue = when {
+        targetValue = if (!animateLift) 0.dp else when {
             isSelected -> (-14).dp
             pressed && isPlayable && onClick != null -> (-2).dp
             isPlayable && onClick != null && !emphasizeSelection -> (-8).dp
@@ -151,6 +151,16 @@ fun PlayingCardView(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "cardWinnerScale"
     )
+    val selectionScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.025f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "cardSelectionScale"
+    )
+    val selectionBorderColor by animateColorAsState(
+        targetValue = if (isSelected) BrassGoldBright else BrassGold,
+        animationSpec = tween(durationMillis = 180),
+        label = "cardSelectionBorder"
+    )
     val cardAlpha by animateFloatAsState(
         targetValue = if (isPlayable) 1f else 0.45f,
         animationSpec = tween(durationMillis = 200),
@@ -165,14 +175,14 @@ fun PlayingCardView(
     val borderStroke = when {
         highlightColor != null -> BorderStroke(if (isSelected) 3.dp else 2.5.dp, animatedHighlightColor)
         isWinnerGlow -> BorderStroke(2.5.dp, BrassGoldBright)
-        isSelected -> BorderStroke(3.dp, BrassGoldBright)
+        isSelected -> BorderStroke(3.dp, selectionBorderColor)
         onClick != null && isPlayable -> BorderStroke(if (emphasizeSelection) 1.2.dp else 2.dp, playableBorderColor)
         else -> BorderStroke(1.2.dp, CardBorder)
     }
 
     Surface(
         modifier = modifier
-            .scale(cardScale)
+            .scale(cardScale * selectionScale)
             .offset(y = liftOffset)
             .width(width)
             .height(height)
@@ -258,7 +268,7 @@ fun PlayingCardView(
                     lineHeight = (width.value * 0.25f).sp
                 )
                 if (showCornerSuitPips) {
-                    CardSuitGlyph(card.suit, suitColor, width * 0.20f, flatHeartSuit)
+                    CardSuitGlyph(card.suit, suitColor, width * (if (isAceOfSpades) 0.15f else 0.20f), flatHeartSuit)
                 }
             }
 
@@ -317,7 +327,7 @@ fun PlayingCardView(
                     lineHeight = (width.value * 0.25f).sp
                 )
                 if (showCornerSuitPips) {
-                    CardSuitGlyph(card.suit, suitColor, width * 0.20f, flatHeartSuit)
+                    CardSuitGlyph(card.suit, suitColor, width * (if (isAceOfSpades) 0.15f else 0.20f), flatHeartSuit)
                 }
             }
         }
@@ -330,18 +340,18 @@ private fun AceOfSpadesEmblem(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier.size(width * 0.56f),
+        modifier = modifier.size(width * 0.48f),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "♠",
-            color = Color(0xFF382718),
-            fontSize = (width.value * 0.52f).sp,
-            style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
-                color = BrassGoldBright.copy(alpha = 0.62f),
-                blurRadius = 5f
-            ))
+        Box(
+            modifier = Modifier
+                .size(width * 0.44f)
+                .background(
+                    Brush.radialGradient(listOf(BrassGoldBright.copy(alpha = 0.14f), Color.Transparent)),
+                    CircleShape
+                )
         )
+        CardSuitGlyph(Suit.SPADES, Color(0xFF382718), width * 0.30f, flatHeartSuit = false)
     }
 }
 

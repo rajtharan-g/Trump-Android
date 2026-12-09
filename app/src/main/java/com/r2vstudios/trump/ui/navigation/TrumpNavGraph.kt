@@ -396,6 +396,7 @@ fun TrumpNavGraph(
                 onSignOut = authViewModel::signOut,
                 completedLessons = completedLessons,
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
+                soundEffectsManager = container.soundEffectsManager,
                 onPurchaseCosmetic = { cosmeticId ->
                     val purchased = container.statsRepository.purchaseCosmetic(
                         uid = currentUser?.uid ?: "local_guest",
@@ -618,7 +619,8 @@ fun TrumpNavGraph(
                 completedLessons = completedLessons,
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
                 onBack = { navController.popBackStack() },
-                vibrateEnabled = preferences.vibrateEnabled
+                vibrateEnabled = preferences.vibrateEnabled,
+                soundEffectsManager = container.soundEffectsManager
             )
         }
 
