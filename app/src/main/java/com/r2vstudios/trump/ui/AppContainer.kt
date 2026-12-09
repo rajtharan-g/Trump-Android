@@ -37,9 +37,9 @@ class AppContainer(context: Context) {
     private val localStatsRepository = LocalStatsRepository(localStorage, database)
 
     val authRepository: AuthRepository = FirebaseAuthRepository(appContext, localAuthRepository)
-    val statsRepository: StatsRepository = FirebaseStatsRepository(appContext, localStatsRepository)
-    val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val remoteConfigManager: RemoteConfigManager = RemoteConfigManager(appContext)
+    val statsRepository: StatsRepository = FirebaseStatsRepository(appContext, localStatsRepository, remoteConfigManager)
+    val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val soundEffectsManager: SoundEffectsManager = SoundEffectsManager()
     val notificationInbox: NotificationInboxStore = NotificationInboxStore.get(appContext).apply {
         seedInitialIfNeeded()

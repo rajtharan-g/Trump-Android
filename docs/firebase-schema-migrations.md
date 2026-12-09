@@ -34,6 +34,8 @@ The `game` child appears when the match starts. Quick Match uses timestamped `ro
 
 Firestore player progress remains v1 at `users/{uid}/progress/state`, and profile data remains v1 at `users/{uid}/profile/main`. The leaderboard at `leaderboard/{uid}` is a query projection.
 
+Signed-in account match history uses v1 field documents at `users/{uid}/matchHistory/{matchId}`. Each document contains the result summary and owner UID, with no card hands or full match state. Guests keep history locally until they link an account. Older local entries without an owner UID stay on the device and are never uploaded automatically.
+
 ## Future app updates
 
 A small additive update keeps `roomSchemaVersion` and `game/schemaVersion` at 1. New fields must be optional, have defaults when absent, and preserve the meaning of existing fields. A new client must tolerate records written by older builds. When older clients can write the same record, new clients must also tolerate an optional field being absent after an older write.

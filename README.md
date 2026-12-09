@@ -36,14 +36,15 @@ Deploy the database rules from the repository root with `firebase deploy --only 
 
 ### Firebase data layout
 - Realtime Database stores room metadata and player seats as fields under `rooms/{roomCode}`, and match state as fields under `rooms/{roomCode}/game`. Quick Match writes both the legacy `openRoomCode_3` / `openRoomCode_5` pointers and the newer timestamped open-room entries.
-- Firestore stores profile data under `users/{uid}/profile/main`, notification tokens under `users/{uid}/devices/{token}`, and versioned private progression under `users/{uid}/progress/state`.
+- Firestore stores profile data under `users/{uid}/profile/main`, notification tokens under `users/{uid}/devices/{token}`, versioned private progression under `users/{uid}/progress/state`, and the latest 50 private match summaries under `users/{uid}/matchHistory/{matchId}`.
 - `leaderboard/{uid}` is a small queryable projection containing only fields needed to rank and display players.
 - The pre-launch wire format and cross-version compatibility/migration policy are documented in [docs/firebase-schema-migrations.md](docs/firebase-schema-migrations.md).
 
 ### Leaderboard query and scaling
-- The remote leaderboard currently orders by `totalPoints` descending and reads at most 100 documents. The screen paginates those downloaded entries locally, so rankings currently cover only that 100-player result set.
+- The remote leaderboard orders by `totalPoints` descending and reads up to the Remote Config query limit (default 100, maximum 200). The screen paginates those downloaded entries locally, so rankings cover only that result set.
 - Firestore automatically maintains the descending single-field index used by this query. `firestore.indexes.json` stays empty until a real compound query is added; avoid creating unused indexes.
-- Analytics records query latency, result count, cache source, and whether the 100-document limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
+- Analytics records query latency, result count, cache source, and whether the configured query limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
+- Remote Config controls the history display limit (10–50, default 50), leaderboard query limit (20–200, default 100), leaderboard cache duration (15–600 seconds, default 60), and Quick Match wait range (default 1.2–3 seconds). Local defaults apply before a fetch or when offline. Cloud match-history retention remains fixed at 50.
 
 ## Google Play Store & Play Games Notes
 - Add both your **upload key SHA-1** and **Play App Signing SHA-1** (found in Google Play Console → *App integrity → Play App Signing*) to Firebase **Project settings → Your apps**.

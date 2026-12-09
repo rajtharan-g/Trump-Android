@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
+import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.model.OnlineRoom
 import com.r2vstudios.trump.domain.model.RoomStatus
@@ -19,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -29,6 +32,7 @@ class OnlineLobbyViewModel(
     private val authRepository: AuthRepository,
     private val onlineMatchRepository: OnlineMatchRepository,
     private val appPreferences: StateFlow<AppPreferences>,
+    private val remoteConfig: RemoteConfigManager,
     private val appContext: Context? = null
 ) : ViewModel() {
 
@@ -93,7 +97,7 @@ class OnlineLobbyViewModel(
                 }
                 .onFailure {
                     FirebaseAnalyticsEvents.log(appContext, "matchmaking_failed") { putInt("round_count", totalRounds) }
-                    _errorMessage.value = it.message ?: "Unable to join online matchmaking."
+                    _errorMessage.value = errorText("quick_match", it)
                 }
             _isBusy.value = false
         }
@@ -114,7 +118,7 @@ class OnlineLobbyViewModel(
                 }
                 .onFailure {
                     FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "create_room") }
-                    _errorMessage.value = it.message ?: "Failed to create room."
+                    _errorMessage.value = errorText("create_room", it)
                 }
             _isBusy.value = false
         }
@@ -135,7 +139,7 @@ class OnlineLobbyViewModel(
                 }
                 .onFailure {
                     FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "join_room") }
-                    _errorMessage.value = it.message ?: "Failed to join room."
+                    _errorMessage.value = errorText("join_room", it)
                 }
             _isBusy.value = false
         }
@@ -146,7 +150,7 @@ class OnlineLobbyViewModel(
         val uid = _currentUser.value?.uid ?: return
         viewModelScope.launch {
             onlineMatchRepository.toggleReady(room.roomCode, uid, ready)
-                .onFailure { _errorMessage.value = it.message }
+                .onFailure { _errorMessage.value = errorText("set_ready", it) }
         }
     }
 
@@ -161,7 +165,7 @@ class OnlineLobbyViewModel(
             _errorMessage.value = null
             onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode)
                 .onFailure {
-                    _errorMessage.value = it.message
+                    _errorMessage.value = errorText("start_room", it)
                     startingRoomCode = null
                 }
             _isBusy.value = false
@@ -204,7 +208,8 @@ class OnlineLobbyViewModel(
         countdownJob?.cancel()
         countdownJob = viewModelScope.launch {
             _isMatchingPlayers.value = true
-            val waitMillis = Random.nextLong(MIN_QUICK_MATCH_WAIT_MS, MAX_QUICK_MATCH_WAIT_MS + 1L)
+            val waitRange = remoteConfig.quickMatchWaitRangeMs
+            val waitMillis = Random.nextLong(waitRange.first, waitRange.last + 1L)
             var elapsed = 0L
             while (elapsed < waitMillis) {
                 val latest = _currentRoom.value ?: initialRoom
@@ -231,11 +236,15 @@ class OnlineLobbyViewModel(
         }
     }
 
+    private fun errorText(operation: String, error: Throwable): String =
+        appContext?.let { AppErrorHandler.message(it, operation, error) }
+            ?: "Something went wrong. Please try again."
+
     private suspend fun ensureUser(): UserProfile? {
         val prefs = appPreferences.value
         val base = _currentUser.value ?: authRepository.currentUser.firstOrNull()
             ?: authRepository.signInAsGuest(GuestNameGenerator.next()).getOrElse {
-                _errorMessage.value = it.message ?: "Sign-in required for online play."
+                _errorMessage.value = errorText("sign_in_for_online", it)
                 return null
             }
         return base.copy(
@@ -247,7 +256,9 @@ class OnlineLobbyViewModel(
     private fun observeRoom(roomCode: String) {
         roomListenerJob?.cancel()
         roomListenerJob = viewModelScope.launch {
-            onlineMatchRepository.observeRoom(roomCode).collectLatest { room ->
+            onlineMatchRepository.observeRoom(roomCode)
+                .catch { _errorMessage.value = errorText("observe_room", it) }
+                .collectLatest { room ->
                 val previous = _currentRoom.value
                 _currentRoom.value = room
                 if (room?.status == RoomStatus.IN_GAME) {
@@ -255,11 +266,12 @@ class OnlineLobbyViewModel(
                     _isMatchingPlayers.value = false
                     val initialState = withTimeoutOrNull(MATCH_STATE_START_TIMEOUT_MS) {
                         onlineMatchRepository.observeMatchState(room.roomCode)
+                            .catch { _errorMessage.value = errorText("load_match", it) }
                             .firstOrNull { it != null }
                     }
                     if (initialState != null && _currentRoom.value?.status == RoomStatus.IN_GAME) {
                         _startedRoomCode.value = room.roomCode
-                    } else if (initialState == null) {
+                    } else if (initialState == null && _errorMessage.value == null) {
                         _errorMessage.value = "The match is taking too long to start. Please try again."
                     }
                     val transitionedFromWait = previous == null || previous.status == RoomStatus.WAITING
@@ -296,17 +308,16 @@ class OnlineLobbyViewModel(
         private val authRepository: AuthRepository,
         private val onlineMatchRepository: OnlineMatchRepository,
         private val appPreferences: StateFlow<AppPreferences>,
+        private val remoteConfig: RemoteConfigManager,
         private val appContext: Context? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return OnlineLobbyViewModel(authRepository, onlineMatchRepository, appPreferences, appContext) as T
+            return OnlineLobbyViewModel(authRepository, onlineMatchRepository, appPreferences, remoteConfig, appContext) as T
         }
     }
 
     private companion object {
-        const val MIN_QUICK_MATCH_WAIT_MS = 1200L
-        const val MAX_QUICK_MATCH_WAIT_MS = 3000L
         const val MATCH_STATE_START_TIMEOUT_MS = 10_000L
     }
 }

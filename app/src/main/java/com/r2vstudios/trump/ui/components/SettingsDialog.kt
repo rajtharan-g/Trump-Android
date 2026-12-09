@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
 import kotlinx.coroutines.launch
@@ -96,8 +97,9 @@ fun SettingsModalDialog(
                 GoogleSignInHelper.requestGoogleSignIn(context)
                     .onSuccess(onGoogleSignIn)
                     .onFailure { error ->
-                        val message = error.message.orEmpty()
-                        if (!message.contains("cancel", ignoreCase = true)) googleError = message
+                        if (!error.message.orEmpty().contains("cancel", ignoreCase = true)) {
+                            googleError = AppErrorHandler.message(context, "google_credential", error)
+                        }
                     }
                 isRequestingGoogle = false
             }
@@ -188,6 +190,7 @@ fun SettingsModalDialog(
             SettingToggleRow(
                 icon = Icons.Filled.Vibration,
                 title = "Vibration",
+                subtitle = "Light taps for cards, bids, and wins",
                 checked = preferences.vibrateEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(vibrateEnabled = checked) } }
             )
@@ -203,12 +206,14 @@ fun SettingsModalDialog(
             SettingToggleRow(
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                 title = "Sound effects",
+                subtitle = "Card, bid, trick, and match sounds",
                 checked = preferences.soundEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(soundEnabled = checked) } }
             )
             SettingToggleRow(
                 icon = Icons.Filled.MusicNote,
                 title = "Background music",
+                subtitle = "Soft looping table ambience",
                 checked = preferences.musicEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(musicEnabled = checked) } }
             )
@@ -323,6 +328,7 @@ private fun SettingsSectionHeading(title: String) {
 private fun SettingToggleRow(
     icon: ImageVector,
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -333,6 +339,7 @@ private fun SettingToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -342,12 +349,17 @@ private fun SettingToggleRow(
                 tint = tc.gold,
                 modifier = Modifier.size(18.dp)
             )
-            Text(
-                text = title,
-                color = tc.textPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    color = tc.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                subtitle?.let {
+                    Text(text = it, color = tc.textSecondary, fontSize = 10.5.sp, lineHeight = 14.sp)
+                }
+            }
         }
         Switch(
             checked = checked,

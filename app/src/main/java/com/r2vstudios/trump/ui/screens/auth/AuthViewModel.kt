@@ -1,8 +1,10 @@
 package com.r2vstudios.trump.ui.screens.auth
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
@@ -14,7 +16,8 @@ import kotlinx.coroutines.launch
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val statsRepository: StatsRepository? = null
+    private val statsRepository: StatsRepository? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     val isFirebaseConfigured: Boolean
@@ -49,7 +52,7 @@ class AuthViewModel(
                     statsRepository?.syncDisplayName(it.uid, it.displayName)
                     _statusMessage.value = "Saved player name: ${it.displayName}"
                 }
-                .onFailure { _statusMessage.value = it.message }
+                .onFailure { _statusMessage.value = errorText("guest_sign_in", it) }
             _isBusy.value = false
         }
     }
@@ -62,9 +65,9 @@ class AuthViewModel(
             authRepository.signInWithEmail(email, password)
                 .onSuccess {
                     syncSignedInProgress(previousUser, it)
-                    _statusMessage.value = "Signed in as ${it.displayName}"
+                    if (_statusMessage.value == null) _statusMessage.value = "Signed in as ${it.displayName}"
                 }
-                .onFailure { _statusMessage.value = it.message }
+                .onFailure { _statusMessage.value = errorText("email_sign_in", it) }
             _isBusy.value = false
         }
     }
@@ -77,9 +80,9 @@ class AuthViewModel(
             authRepository.registerWithEmail(displayName, email, password)
                 .onSuccess {
                     syncSignedInProgress(previousUser, it)
-                    _statusMessage.value = "Account saved for ${it.displayName}"
+                    if (_statusMessage.value == null) _statusMessage.value = "Account saved for ${it.displayName}"
                 }
-                .onFailure { _statusMessage.value = it.message }
+                .onFailure { _statusMessage.value = errorText("create_account", it) }
             _isBusy.value = false
         }
     }
@@ -96,13 +99,15 @@ class AuthViewModel(
             )
                 .onSuccess {
                     val earnedClubStar = syncSignedInProgress(previousUser, it, grantGoogleReward = true)
-                    _statusMessage.value = if (earnedClubStar) {
-                        "Progress saved! You unlocked the ✨ Club Star avatar."
-                    } else {
-                        "Signed in with Google as ${it.displayName}"
+                    if (_statusMessage.value == null) {
+                        _statusMessage.value = if (earnedClubStar) {
+                            "Progress saved! You unlocked the ✨ Club Star avatar."
+                        } else {
+                            "Signed in with Google as ${it.displayName}"
+                        }
                     }
                 }
-                .onFailure { _statusMessage.value = it.message }
+                .onFailure { _statusMessage.value = errorText("google_sign_in", it) }
             _isBusy.value = false
         }
     }
@@ -119,9 +124,9 @@ class AuthViewModel(
             )
                 .onSuccess {
                     syncSignedInProgress(previousUser, it)
-                    _statusMessage.value = "Signed in with Play Games as ${it.displayName}"
+                    if (_statusMessage.value == null) _statusMessage.value = "Signed in with Play Games as ${it.displayName}"
                 }
-                .onFailure { _statusMessage.value = it.message }
+                .onFailure { _statusMessage.value = errorText("play_games_sign_in", it) }
             _isBusy.value = false
         }
     }
@@ -143,13 +148,18 @@ class AuthViewModel(
                 stats.grantAccountLinkReward(signedInUser.uid, signedInUser.displayName, "✨")
             stats.syncAccountProgress(signedInUser.uid)
             earnedClubStar
-        }.onFailure {
+        }.onFailure { error ->
+            appContext?.let { AppErrorHandler.reportUnexpected(it, "link_account_progress", error) }
             _statusMessage.value = "Signed in. Your progress is saved on this device and will sync when available."
         }.getOrDefault(false)
     }
 
     fun showStatusMessage(message: String) {
         _statusMessage.value = message
+    }
+
+    fun showStatusError(operation: String, error: Throwable) {
+        _statusMessage.value = errorText(operation, error)
     }
 
     fun signOut() {
@@ -165,8 +175,12 @@ class AuthViewModel(
             _statusMessage.value = null
             val current = _currentUser.value
             val uid = current?.uid ?: "local_guest"
+            var dataRemoved = false
             runCatching {
-                statsRepository?.deleteUserData(uid)
+                if (statsRepository != null) {
+                    statsRepository.deleteUserData(uid)
+                    dataRemoved = true
+                }
                 if (current != null) authRepository.deleteAccount().getOrThrow()
             }.onSuccess {
                 _statusMessage.value = if (current == null || current.isGuest) {
@@ -175,19 +189,27 @@ class AuthViewModel(
                     "Account and data deleted."
                 }
             }.onFailure { error ->
-                _statusMessage.value = error.message ?: "Unable to delete account and data. Please try again."
+                _statusMessage.value = if (dataRemoved) {
+                    appContext?.let { AppErrorHandler.reportUnexpected(it, "delete_account_auth", error) }
+                    "Your saved data was removed, but the account still exists. Sign in again and retry deletion."
+                } else errorText("delete_account", error)
             }
             _isBusy.value = false
         }
     }
 
+    private fun errorText(operation: String, error: Throwable): String =
+        appContext?.let { AppErrorHandler.message(it, operation, error) }
+            ?: "Something went wrong. Please try again."
+
     class Factory(
         private val authRepository: AuthRepository,
-        private val statsRepository: StatsRepository? = null
+        private val statsRepository: StatsRepository? = null,
+        private val appContext: Context? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return AuthViewModel(authRepository, statsRepository) as T
+            return AuthViewModel(authRepository, statsRepository, appContext) as T
         }
     }
 }

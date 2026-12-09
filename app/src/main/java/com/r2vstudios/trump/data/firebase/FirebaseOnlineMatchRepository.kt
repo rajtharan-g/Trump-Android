@@ -88,6 +88,7 @@ class FirebaseOnlineMatchRepository(
         val normalizedRounds = if (totalRounds == 5) 5 else 3
         return runCatching {
             runCatching { cleanupExpiredRooms() }
+                .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_expired_rooms", it) }
             val queueNode = matchmakingQueueNode(normalizedRounds)
             val candidates = queueNode.orderByValue().limitToFirst(MAX_QUEUE_CANDIDATES).get().await()
             val candidateCodes = linkedMapOf<String, Long>()
@@ -168,6 +169,7 @@ class FirebaseOnlineMatchRepository(
         }
         return runCatching {
             runCatching { cleanupExpiredRooms() }
+                .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_expired_rooms", it) }
             createWaitingRoom(host, totalRounds.coerceIn(1, 10), isPublic = false)
         }
     }
@@ -178,6 +180,7 @@ class FirebaseOnlineMatchRepository(
         }
         return runCatching {
             runCatching { cleanupExpiredRooms() }
+                .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_expired_rooms", it) }
             val cleanCode = roomCode.trim().uppercase()
             require(cleanCode.length >= 4) { "Enter a valid room code." }
 
@@ -348,7 +351,9 @@ class FirebaseOnlineMatchRepository(
             val ref = roomNode(roomCode)
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
-                    trySend(snapshot.toOnlineRoom())
+                    runCatching { snapshot.toOnlineRoom() }
+                        .onSuccess { trySend(it) }
+                        .onFailure { close(it) }
                 }
 
                 override fun onCancelled(error: DatabaseError) {
@@ -366,7 +371,9 @@ class FirebaseOnlineMatchRepository(
             val ref = roomNode(roomCode).child("game")
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
-                    trySend(snapshot.toMatchState())
+                    runCatching { snapshot.toMatchState() }
+                        .onSuccess { trySend(it) }
+                        .onFailure { close(it) }
                 }
 
                 override fun onCancelled(error: DatabaseError) {
@@ -396,6 +403,7 @@ class FirebaseOnlineMatchRepository(
                     while (true) {
                         delay(PRESENCE_HEARTBEAT_MS)
                         runCatching { ref.setValue(ServerValue.TIMESTAMP).await() }
+                            .onFailure { AppErrorHandler.reportUnexpected(context, "refresh_presence", it) }
                     }
                 }
             }
@@ -411,12 +419,16 @@ class FirebaseOnlineMatchRepository(
                 }
 
                 override fun onCancelled(error: DatabaseError) {
+                    AppErrorHandler.reportUnexpected(context, "observe_presence", error.toException())
                     trySend(0)
                 }
             }
             val countQuery = presenceRoot.orderByValue().limitToLast(MAX_PRESENCE_COUNT)
             countQuery.addValueEventListener(listener)
-            launch { runCatching { cleanupStalePresence(presenceRoot) } }
+            launch {
+                runCatching { cleanupStalePresence(presenceRoot) }
+                    .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_presence", it) }
+            }
             awaitClose {
                 heartbeat?.cancel()
                 countQuery.removeEventListener(listener)
@@ -440,6 +452,7 @@ class FirebaseOnlineMatchRepository(
                 }
 
                 override fun onCancelled(error: DatabaseError) {
+                    AppErrorHandler.reportUnexpected(context, "observe_away_players", error.toException())
                     trySend(emptySet())
                 }
             }
@@ -458,7 +471,7 @@ class FirebaseOnlineMatchRepository(
                 awayRef.onDisconnect().setValue(true)
                 awayRef.setValue(false).await()
             }
-        }
+        }.onFailure { AppErrorHandler.reportUnexpected(context, "set_away_status", it) }
     }
 
     override suspend fun reclaimOnlineSeat(roomCode: String, playerId: String): Result<Unit> {
@@ -588,6 +601,7 @@ class FirebaseOnlineMatchRepository(
                 }
 
                 override fun onCancelled(error: DatabaseError) {
+                    AppErrorHandler.reportUnexpected(context, "observe_table_emote", error.toException())
                     trySend(null)
                 }
             }

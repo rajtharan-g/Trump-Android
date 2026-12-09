@@ -1,5 +1,30 @@
 {
   "parameters": {
+    "match_history_display_limit": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "50" },
+      "description": "Number of recent match summaries shown per account, clamped to 10–50. Cloud retention remains 50."
+    },
+    "leaderboard_query_limit": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "100" },
+      "description": "Maximum leaderboard documents read, clamped to 20–200."
+    },
+    "leaderboard_cache_seconds": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "60" },
+      "description": "How long leaderboard results remain cached, clamped to 15–600 seconds."
+    },
+    "quick_match_wait_min_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "1200" },
+      "description": "Minimum Quick Match wait in milliseconds, clamped to 1000–10000."
+    },
+    "quick_match_wait_max_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "3000" },
+      "description": "Maximum Quick Match wait in milliseconds, clamped to the minimum through 15000."
+    },
     "min_supported_version_code": {
       "valueType": "NUMBER",
       "defaultValue": {

@@ -1,9 +1,5 @@
 package com.r2vstudios.trump.ui.navigation
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -109,7 +105,7 @@ fun TrumpNavGraph(
     val currentUser by container.authRepository.currentUser.collectAsStateWithLifecycle(initialValue = null)
     val preferences by container.appPreferences.collectAsStateWithLifecycle()
     val authViewModel: AuthViewModel = viewModel(
-        factory = AuthViewModel.Factory(container.authRepository, container.statsRepository)
+        factory = AuthViewModel.Factory(container.authRepository, container.statsRepository, context.applicationContext)
     )
     val authIsBusy by authViewModel.isBusy.collectAsStateWithLifecycle()
     val authStatusMessage by authViewModel.statusMessage.collectAsStateWithLifecycle()
@@ -137,6 +133,16 @@ fun TrumpNavGraph(
             if (result == SnackbarResult.ActionPerformed) {
                 navController.navigate(Routes.NOTIFICATIONS)
             }
+        }
+    }
+
+    LaunchedEffect(container.statsRepository, pushSnackbarHostState) {
+        container.statsRepository.notices.collect { notice ->
+            pushSnackbarHostState.showSnackbar(
+                message = notice,
+                duration = SnackbarDuration.Long,
+                withDismissAction = true
+            )
         }
     }
 
@@ -307,8 +313,11 @@ fun TrumpNavGraph(
                 factory = LeaderboardViewModel.Factory(container.authRepository, container.statsRepository)
             )
             val profileViewModel: ProfileViewModel = viewModel(
-                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
+                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository, context.applicationContext)
             )
+            LaunchedEffect(profileViewModel) {
+                profileViewModel.notices.collect { pushSnackbarHostState.showSnackbar(it) }
+            }
             val trickSchoolViewModel: TrickSchoolViewModel = viewModel(
                 factory = TrickSchoolViewModel.Factory(container.authRepository, container.statsRepository, container.notificationInbox, context.applicationContext)
             )
@@ -421,25 +430,12 @@ fun TrumpNavGraph(
             val inviteCode = backStackEntry.arguments?.getString("inviteCode").orEmpty()
             val rounds = backStackEntry.arguments?.getInt("deals") ?: 3
             val create = backStackEntry.arguments?.getBoolean("create") ?: false
-            val permissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission(),
-                onResult = {}
-            )
-            LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    preferences.notificationsEnabled &&
-                    !NotificationHelper.hasNotificationPermission(context) &&
-                    !container.localStorage.hasPromptedNotificationPermission()
-                ) {
-                    container.localStorage.markPromptedNotificationPermission()
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
             val lobbyViewModel: OnlineLobbyViewModel = viewModel(
                 factory = OnlineLobbyViewModel.Factory(
                     authRepository = container.authRepository,
                     onlineMatchRepository = container.onlineMatchRepository,
                     appPreferences = container.appPreferences,
+                    remoteConfig = container.remoteConfigManager,
                     appContext = context.applicationContext
                 )
             )
@@ -481,6 +477,12 @@ fun TrumpNavGraph(
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
                 onSaveProgress = { navController.navigate(Routes.AUTH) },
+                onToggleAllAudio = {
+                    val enableAudio = !preferences.soundEnabled && !preferences.musicEnabled
+                    container.updatePreferences {
+                        it.copy(soundEnabled = enableAudio, musicEnabled = enableAudio)
+                    }
+                },
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -506,6 +508,12 @@ fun TrumpNavGraph(
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
                 onSaveProgress = { navController.navigate(Routes.AUTH) },
+                onToggleAllAudio = {
+                    val enableAudio = !preferences.soundEnabled && !preferences.musicEnabled
+                    container.updatePreferences {
+                        it.copy(soundEnabled = enableAudio, musicEnabled = enableAudio)
+                    }
+                },
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -530,8 +538,11 @@ fun TrumpNavGraph(
 
         composable(Routes.PROFILE) {
             val profileViewModel: ProfileViewModel = viewModel(
-                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
+                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository, context.applicationContext)
             )
+            LaunchedEffect(profileViewModel) {
+                profileViewModel.notices.collect { pushSnackbarHostState.showSnackbar(it) }
+            }
             val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
             ProfileScreen(
@@ -551,7 +562,7 @@ fun TrumpNavGraph(
 
         composable(Routes.STATS) {
             val profileViewModel: ProfileViewModel = viewModel(
-                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository)
+                factory = ProfileViewModel.Factory(container.authRepository, container.statsRepository, context.applicationContext)
             )
             val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -603,7 +614,8 @@ fun TrumpNavGraph(
             TrickSchoolScreen(
                 completedLessons = completedLessons,
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                vibrateEnabled = preferences.vibrateEnabled
             )
         }
 

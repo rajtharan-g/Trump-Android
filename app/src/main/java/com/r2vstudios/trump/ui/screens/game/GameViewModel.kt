@@ -3,6 +3,7 @@ package com.r2vstudios.trump.ui.screens.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.engine.BotAi
 import com.r2vstudios.trump.domain.engine.RuleEngine
@@ -25,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -221,8 +223,6 @@ class GameViewModel(
         _showGuestSavePrompt.value = false
     }
 
-    val isMuted: StateFlow<Boolean> = soundEffects.isMuted
-
     private var startMatchJob: Job? = null
     private var automationJob: Job? = null
     private var bidTimerJob: Job? = null
@@ -231,10 +231,6 @@ class GameViewModel(
     private var onlineRoomObserverJob: Job? = null
     private var recordedMatchIds = mutableSetOf<String>()
     private val analyticsStartedMatchIds = mutableSetOf<String>()
-
-    fun toggleSoundMute() {
-        soundEffects.toggleMute()
-    }
 
     fun sendEmote(emoji: String, label: String = "") {
         val state = _matchState.value ?: return
@@ -328,6 +324,12 @@ class GameViewModel(
         _isGuidedPractice.value = false
 
         onlineRoomObserverJob = viewModelScope.launch {
+            launch {
+                delay(15_000L)
+                if (_matchState.value == null && _errorBanner.value == null) {
+                    _errorBanner.value = "The match is taking too long to load. Return to the menu and try again."
+                }
+            }
             val user = authRepository.currentUser.firstOrNull()
             val uid = user?.uid
             _localOnlinePlayerId.value = uid
@@ -336,7 +338,9 @@ class GameViewModel(
             }
 
             launch {
-                onlineMatchRepository.observeRoom(roomCode).collectLatest { room ->
+                onlineMatchRepository.observeRoom(roomCode)
+                    .catch { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "observe_room", it) }
+                    .collectLatest { room ->
                     val amHost = room?.hostId == uid
                     val becameHost = amHost && !_isOnlineHost.value
                     _isOnlineHost.value = amHost
@@ -362,10 +366,18 @@ class GameViewModel(
                 }
             }
 
-            onlineMatchRepository.observeMatchState(roomCode).collectLatest { remoteState ->
+            onlineMatchRepository.observeMatchState(roomCode)
+                .catch { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "observe_match", it) }
+                .collectLatest { remoteState ->
                 val previous = _matchState.value
+                if (remoteState == null && previous != null) {
+                    _errorBanner.value = "This match is no longer available. Return to the menu."
+                }
                 _matchState.value = remoteState
                 if (remoteState != null) {
+                    if (_errorBanner.value?.startsWith("The match is taking too long to load") == true) {
+                        _errorBanner.value = null
+                    }
                     if (remoteState.config.mode == GameMode.ONLINE_MULTIPLAYER &&
                         remoteState.phase == GamePhase.BIDDING &&
                         remoteState.currentRound == 1 &&
@@ -423,7 +435,7 @@ class GameViewModel(
             if (!isAutoBotTurn) soundEffects.playBidTap()
             viewModelScope.launch {
                 onlineMatchRepository.submitOnlineBid(roomCode, myUid, bid, isAutoBotTurn)
-                    .onFailure { _errorBanner.value = it.message }
+                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
             }
         } else {
             val activePlayer = state.playerById(activePlayerId) ?: return
@@ -448,7 +460,7 @@ class GameViewModel(
             if (activePlayerId != myUid) return
             viewModelScope.launch {
                 onlineMatchRepository.playOnlineCard(roomCode, myUid, card, isAutoBotTurn)
-                    .onFailure { _errorBanner.value = it.message }
+                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
             }
         } else {
             val activePlayer = state.playerById(activePlayerId) ?: return
@@ -476,7 +488,7 @@ class GameViewModel(
             if (!_isOnlineHost.value) return
             viewModelScope.launch {
                 onlineMatchRepository.startNextOnlineRound(roomCode)
-                    .onFailure { _errorBanner.value = it.message }
+                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
             }
         } else {
             val updated = RuleEngine.startNextRound(state)
@@ -515,7 +527,7 @@ class GameViewModel(
             if (!_isOnlineHost.value) return
             viewModelScope.launch {
                 onlineMatchRepository.fillEmptySeatsWithBotsAndStart(roomCode)
-                    .onFailure { _errorBanner.value = it.message }
+                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
             }
         } else {
             val repeatGuidedPractice = _isGuidedPractice.value

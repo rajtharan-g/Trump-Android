@@ -308,7 +308,8 @@ data class MatchHistoryEntry(
     val finalScore: Int,
     val rankPosition: Int,
     val exactBidsInMatch: Int,
-    val playedAtEpochMs: Long
+    val playedAtEpochMs: Long,
+    val ownerUid: String = ""
 )
 
 @Serializable

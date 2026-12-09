@@ -355,7 +355,7 @@ fun AuthScreen(
                                     GoogleSignInHelper.requestGoogleSignIn(context)
                                         .onSuccess { result -> viewModel.signInWithGoogle(result) }
                                         .onFailure { err ->
-                                            viewModel.showStatusMessage(err.message ?: "Google sign-in cancelled.")
+                                            viewModel.showStatusError("google_credential", err)
                                         }
                                 }
                             },
@@ -386,7 +386,7 @@ fun AuthScreen(
                                     PlayGamesSignInHelper.requestPlayGamesSignIn(context)
                                         .onSuccess { result -> viewModel.signInWithPlayGames(result) }
                                         .onFailure { err ->
-                                            viewModel.showStatusMessage(err.message ?: "Play Games sign-in cancelled.")
+                                            viewModel.showStatusError("play_games_credential", err)
                                         }
                                 }
                             },

@@ -134,6 +134,7 @@ fun GameTableScreen(
     localPhotoUrl: String? = null,
     isNetworkOnline: Boolean = true,
     onSaveProgress: () -> Unit = {},
+    onToggleAllAudio: () -> Unit = {},
     onExitToMenu: () -> Unit
 ) {
     val state by viewModel.matchState.collectAsStateWithLifecycle()
@@ -143,7 +144,7 @@ fun GameTableScreen(
     val isRemovedForInactivity by viewModel.isRemovedForInactivity.collectAsStateWithLifecycle()
     val infoBanner by viewModel.infoBanner.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
-    val isMuted by viewModel.isMuted.collectAsStateWithLifecycle()
+    val isAudioMuted = !preferences.soundEnabled && !preferences.musicEnabled
     val bidSecondsRemaining by viewModel.bidSecondsRemaining.collectAsStateWithLifecycle()
     val playSecondsRemaining by viewModel.playSecondsRemaining.collectAsStateWithLifecycle()
     val isGuidedPractice by viewModel.isGuidedPractice.collectAsStateWithLifecycle()
@@ -155,6 +156,19 @@ fun GameTableScreen(
     val isGuestSavePromptDue by viewModel.showGuestSavePrompt.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
 
+    LaunchedEffect(state?.matchId, state?.currentRound, state?.trickNumber, state?.phase) {
+        val activeState = state ?: return@LaunchedEffect
+        if (!preferences.vibrateEnabled) return@LaunchedEffect
+        when {
+            activeState.phase == GamePhase.MATCH_OVER ->
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            activeState.phase == GamePhase.ROUND_SUMMARY ->
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            activeState.phase == GamePhase.TRICK_COMPLETE ->
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
     var sortByRankOnly by remember { mutableStateOf(false) }
     var showScoreSheet by remember { mutableStateOf(false) }
     var showEmotePicker by remember { mutableStateOf(false) }
@@ -162,7 +176,19 @@ fun GameTableScreen(
 
     val currentState = state
     if (currentState == null) {
-        BrandedLoadingScreen(message = "Dealing 52-card deck…")
+        if (errorBanner != null) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(text = errorBanner.orEmpty(), textAlign = TextAlign.Center)
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(onClick = onExitToMenu) { Text("Back to menu") }
+            }
+        } else {
+            BrandedLoadingScreen(message = "Dealing 52-card deck…")
+        }
         return
     }
 
@@ -243,8 +269,8 @@ fun GameTableScreen(
             TopTableBar(
                 state = currentState,
                 tableTheme = tableTheme,
-                isMuted = isMuted,
-                onToggleMute = { viewModel.toggleSoundMute() },
+                isAudioMuted = isAudioMuted,
+                onToggleAudio = onToggleAllAudio,
                 onOpenScoreSheet = { showScoreSheet = true },
                 onExit = {
                     if (currentState.phase == GamePhase.MATCH_OVER) {
@@ -792,8 +818,8 @@ fun GameTableScreen(
 private fun TopTableBar(
     state: MatchState,
     tableTheme: TableThemeOption,
-    isMuted: Boolean,
-    onToggleMute: () -> Unit,
+    isAudioMuted: Boolean,
+    onToggleAudio: () -> Unit,
     onOpenScoreSheet: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -931,17 +957,17 @@ private fun TopTableBar(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggleMute)
+                    .clickable(onClick = onToggleAudio)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (isMuted) {
+                        imageVector = if (isAudioMuted) {
                             Icons.AutoMirrored.Filled.VolumeOff
                         } else {
                             Icons.AutoMirrored.Filled.VolumeUp
                         },
-                        contentDescription = if (isMuted) "Unmute sound" else "Mute sound",
-                        tint = if (isMuted) tc.textSecondary else tc.gold,
+                        contentDescription = if (isAudioMuted) "Turn audio on" else "Mute all audio",
+                        tint = if (isAudioMuted) tc.textSecondary else tc.gold,
                         modifier = Modifier.size(18.dp)
                     )
                 }

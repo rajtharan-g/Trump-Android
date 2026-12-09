@@ -37,6 +37,24 @@ service cloud.firestore {
           && request.resource.data.schemaVersion >= 1;
       }
 
+      match /matchHistory/{matchId} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly([
+            "schemaVersion", "ownerUid", "mode", "roundsPlayed", "finalScore",
+            "rankPosition", "exactBidsInMatch", "playedAtEpochMs"
+          ])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.ownerUid == uid
+          && request.resource.data.mode is string
+          && request.resource.data.roundsPlayed is int
+          && request.resource.data.finalScore is int
+          && request.resource.data.rankPosition is int
+          && request.resource.data.exactBidsInMatch is int
+          && request.resource.data.playedAtEpochMs is int;
+      }
+
       match /devices/{deviceId} {
         allow read, delete: if request.auth != null && request.auth.uid == uid;
         allow create, update: if request.auth != null

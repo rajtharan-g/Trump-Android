@@ -22,7 +22,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.time.LocalDate
-import java.util.UUID
 
 class LocalStatsRepository(
     private val storage: LocalStorage,
@@ -59,6 +58,33 @@ class LocalStatsRepository(
             entity?.payload?.let { runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrNull() }
                 ?: emptyList()
         })
+    }
+
+    suspend fun mergeMatchHistory(entries: List<MatchHistoryEntry>) {
+        ensureLegacyDataMigrated()
+        database.withTransaction {
+            val current = readMatchHistory()
+            saveMatchHistory((current + entries).distinctBy { it.ownerUid to it.id }
+                .sortedByDescending { it.playedAtEpochMs }.take(50))
+        }
+    }
+
+    suspend fun claimGuestMatchHistory(guestUid: String, accountUid: String) {
+        ensureLegacyDataMigrated()
+        database.withTransaction {
+            val entries = readMatchHistory()
+            saveMatchHistory(entries.map { if (it.ownerUid == guestUid) it.copy(ownerUid = accountUid) else it })
+        }
+    }
+
+    private suspend fun readMatchHistory(): List<MatchHistoryEntry> =
+        dao.getMatchHistory()?.payload?.let {
+            runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrDefault(emptyList())
+        }.orEmpty()
+
+    private suspend fun saveMatchHistory(entries: List<MatchHistoryEntry>) {
+        dao.saveMatchHistory(MatchHistoryEntity(payload = storage.json.encodeToString(entries)))
+        storage.saveMatchHistory(entries)
     }
 
     override suspend fun recordCompletedMatch(
@@ -162,13 +188,14 @@ class LocalStatsRepository(
         storage.savePlayerStats(updated)
 
         val newEntry = MatchHistoryEntry(
-            id = UUID.randomUUID().toString(),
+            id = finalState.matchId,
             mode = finalState.config.mode,
             roundsPlayed = finalState.roundHistory.size,
             finalScore = myScore,
             rankPosition = rankPosition,
             exactBidsInMatch = exactHits,
-            playedAtEpochMs = System.currentTimeMillis()
+            playedAtEpochMs = System.currentTimeMillis(),
+            ownerUid = uid
         )
         val history = dao.getMatchHistory()?.payload
             ?.let { runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrDefault(emptyList()) }

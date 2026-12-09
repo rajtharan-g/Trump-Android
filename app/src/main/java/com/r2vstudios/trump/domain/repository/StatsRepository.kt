@@ -6,8 +6,10 @@ import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 interface StatsRepository {
+    val notices: Flow<String> get() = emptyFlow()
     fun observeLocalStats(uid: String): Flow<PlayerStats>
     fun observeMatchHistory(): Flow<List<MatchHistoryEntry>>
     suspend fun recordCompletedMatch(

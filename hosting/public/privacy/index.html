@@ -52,7 +52,7 @@
     <h2>1. Information We Collect</h2>
     <ul>
       <li><strong>Account &amp; Profile:</strong> Your chosen display name, optional email address, and authentication identifier (Firebase Anonymous Guest ID, Google Sign-In, or Google Play Games ID).</li>
-      <li><strong>Gameplay &amp; Rankings:</strong> Match scores, exact-bid counts, win streaks, XP, unlocks, and temporary online room seat states. Match history and in-progress offline matches are stored on your device.</li>
+      <li><strong>Gameplay &amp; Rankings:</strong> Match scores, exact-bid counts, win streaks, XP, unlocks, and temporary online room seat states. Match history is stored on your device; for signed-in accounts, summaries of up to 50 recent matches are also synced to Firestore. In-progress offline matches remain on your device.</li>
       <li><strong>Gameplay analytics:</strong> When Firebase is configured, the app records match starts, submitted bid values, completed rounds and matches, and rematch actions, along with match mode, round number, and whether guided practice was used. These events help us understand where new players need help and do not include card hands or account names.</li>
       <li><strong>Notifications &amp; Diagnostics:</strong> Firebase Cloud Messaging (FCM) device token for optional table notifications, plus app/device diagnostics and crash reports through Firebase Crashlytics. Firebase Analytics may process app-instance and technical information with gameplay events.</li>
     </ul>
@@ -68,7 +68,7 @@
     <p>
       You can request deletion of your account, profile, leaderboard entry, and saved stats inside the app via:
       <strong>Menu &rarr; Account &rarr; Delete Account &amp; Data</strong>.
-      Account deletion removes the Firebase Authentication account and associated Firestore leaderboard and user records when the request completes. Local match history is also cleared by the in-app request. Historical online room snapshots may retain player IDs and names; email us to request removal of those records. Analytics and crash diagnostic records may be retained by Firebase under its applicable retention settings.
+      Account deletion removes the Firebase Authentication account and associated Firestore leaderboard, progress, profile, device token, and match history records when the request completes. Local match history is also cleared by the in-app request. Historical online room snapshots may retain player IDs and names; email us to request removal of those records. Analytics and crash diagnostic records may be retained by Firebase under its applicable retention settings.
       You can also start a deletion request from the public page at
       <a href="/delete-account">/delete-account</a>.
     </p>

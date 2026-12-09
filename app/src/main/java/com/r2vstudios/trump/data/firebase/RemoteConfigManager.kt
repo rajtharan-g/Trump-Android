@@ -30,6 +30,11 @@ sealed interface AppUpdateStatus {
 }
 
 object RemoteConfigKeys {
+    const val MATCH_HISTORY_DISPLAY_LIMIT = "match_history_display_limit"
+    const val LEADERBOARD_QUERY_LIMIT = "leaderboard_query_limit"
+    const val LEADERBOARD_CACHE_SECONDS = "leaderboard_cache_seconds"
+    const val QUICK_MATCH_WAIT_MIN_MS = "quick_match_wait_min_ms"
+    const val QUICK_MATCH_WAIT_MAX_MS = "quick_match_wait_max_ms"
     const val MIN_SUPPORTED_VERSION_CODE = "min_supported_version_code"
     const val LATEST_VERSION_CODE = "latest_version_code"
     const val LATEST_VERSION_NAME = "latest_version_name"
@@ -46,6 +51,11 @@ object RemoteConfigKeys {
 class RemoteConfigManager(private val context: Context) {
 
     private val defaults: Map<String, Any> = mapOf(
+        RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT to 50L,
+        RemoteConfigKeys.LEADERBOARD_QUERY_LIMIT to 100L,
+        RemoteConfigKeys.LEADERBOARD_CACHE_SECONDS to 60L,
+        RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS to 1200L,
+        RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS to 3000L,
         RemoteConfigKeys.MIN_SUPPORTED_VERSION_CODE to 1L,
         RemoteConfigKeys.LATEST_VERSION_CODE to 1L,
         RemoteConfigKeys.LATEST_VERSION_NAME to BuildConfig.VERSION_NAME,
@@ -77,7 +87,7 @@ class RemoteConfigManager(private val context: Context) {
             rc.setConfigSettingsAsync(settings).await()
             rc.setDefaultsAsync(defaults).await()
             rc.fetchAndActivate().await()
-        }
+        }.onFailure { AppErrorHandler.reportUnexpected(context, "fetch_remote_config", it) }
         _configVersionTick.value = System.currentTimeMillis()
         recomputeUpdateStatus()
     }
@@ -117,6 +127,27 @@ class RemoteConfigManager(private val context: Context) {
             ?: (defaults[key] as? Double)
             ?: fallback
     }
+
+    val matchHistoryDisplayLimit: Int
+        get() = getLong(RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT, 50L)
+            .takeIf { it > 0L }?.coerceIn(10L, 50L)?.toInt() ?: 50
+
+    val leaderboardQueryLimit: Int
+        get() = getLong(RemoteConfigKeys.LEADERBOARD_QUERY_LIMIT, 100L)
+            .takeIf { it > 0L }?.coerceIn(20L, 200L)?.toInt() ?: 100
+
+    val leaderboardCacheMs: Long
+        get() = (getLong(RemoteConfigKeys.LEADERBOARD_CACHE_SECONDS, 60L)
+            .takeIf { it > 0L }?.coerceIn(15L, 600L) ?: 60L) * 1000L
+
+    val quickMatchWaitRangeMs: LongRange
+        get() {
+            val min = getLong(RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS, 1200L)
+                .takeIf { it > 0L }?.coerceIn(1000L, 10_000L) ?: 1200L
+            val max = getLong(RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS, 3000L)
+                .takeIf { it > 0L }?.coerceIn(min, 15_000L) ?: maxOf(min, 3000L)
+            return min..max
+        }
 
     private fun recomputeUpdateStatus() {
         val currentVersionCode = BuildConfig.VERSION_CODE.toLong()

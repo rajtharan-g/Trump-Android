@@ -128,7 +128,8 @@ fun TrickSchoolScreen(
     onCompleteLesson: (String) -> Unit,
     onBack: () -> Unit,
     applyNavigationBarPadding: Boolean = true,
-    showBackButton: Boolean = true
+    showBackButton: Boolean = true,
+    vibrateEnabled: Boolean = true
 ) {
     val tc = TrumpTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -379,7 +380,7 @@ fun TrickSchoolScreen(
                                             },
                                             onClick = if (checked) null else ({
                                                 choice = if (choice == option) -1 else option
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (vibrateEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             })
                                         )
                                         val cardCaption = when {
@@ -524,9 +525,11 @@ fun TrickSchoolScreen(
                     } else if (choice >= 0) {
                         checked = true
                         passed = choice == lesson.answer
-                        haptics.performHapticFeedback(
-                            if (passed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
-                        )
+                        if (vibrateEnabled) {
+                            haptics.performHapticFeedback(
+                                if (passed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                            )
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

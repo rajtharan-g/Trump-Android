@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,7 +88,7 @@ fun PlayingCardView(
     flatHeartSuit: Boolean = false,
     showCornerSuitPips: Boolean = true,
     showCourtCardMedallion: Boolean = true,
-    bottomRightIndexInset: Dp = 5.dp,
+    bottomRightIndexInset: Dp = 4.dp,
     onClick: (() -> Unit)? = null
 ) {
     val suitColor = when {
@@ -252,12 +253,12 @@ fun PlayingCardView(
                     text = card.rank.shortLabel,
                     color = suitColor,
                     fontFamily = TrumpDisplayFontFamily,
-                    fontSize = (width.value * 0.25f).sp,
+                    fontSize = (width.value * 0.24f).sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = (width.value * 0.26f).sp
+                    lineHeight = (width.value * 0.25f).sp
                 )
                 if (showCornerSuitPips) {
-                    CardSuitGlyph(card.suit, suitColor, width * 0.22f, flatHeartSuit)
+                    CardSuitGlyph(card.suit, suitColor, width * 0.20f, flatHeartSuit)
                 }
             }
 
@@ -311,12 +312,12 @@ fun PlayingCardView(
                     text = card.rank.shortLabel,
                     color = suitColor,
                     fontFamily = TrumpDisplayFontFamily,
-                    fontSize = (width.value * 0.20f).sp,
+                    fontSize = (width.value * 0.24f).sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = (width.value * 0.21f).sp
+                    lineHeight = (width.value * 0.25f).sp
                 )
                 if (showCornerSuitPips) {
-                    CardSuitGlyph(card.suit, suitColor, width * 0.17f, flatHeartSuit)
+                    CardSuitGlyph(card.suit, suitColor, width * 0.20f, flatHeartSuit)
                 }
             }
         }
@@ -334,8 +335,12 @@ private fun AceOfSpadesEmblem(
     ) {
         Text(
             text = "♠",
-            color = SuitBlack,
-            fontSize = (width.value * 0.52f).sp
+            color = Color(0xFF382718),
+            fontSize = (width.value * 0.52f).sp,
+            style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
+                color = BrassGoldBright.copy(alpha = 0.62f),
+                blurRadius = 5f
+            ))
         )
     }
 }

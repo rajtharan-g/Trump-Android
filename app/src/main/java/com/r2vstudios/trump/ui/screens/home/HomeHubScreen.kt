@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.BorderStroke
@@ -198,7 +199,8 @@ fun HomeHubScreen(
                     onCompleteLesson = onCompleteLesson,
                     onBack = { destination = HomeHubDestination.PLAY },
                     applyNavigationBarPadding = false,
-                    showBackButton = false
+                    showBackButton = false,
+                    vibrateEnabled = preferences.vibrateEnabled
                 )
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
@@ -244,16 +246,21 @@ fun HomeHubScreen(
 
         val tc = TrumpTheme.colors
         CompositionLocalProvider(LocalRippleConfiguration provides null) {
-            if (destination != HomeHubDestination.STORE) NavigationBar(
-                containerColor = tc.surface,
-                tonalElevation = 0.dp
-            ) {
-                HubNavigationItem(destination == HomeHubDestination.LEARN, "Learn", Icons.AutoMirrored.Filled.MenuBook) { destination = HomeHubDestination.LEARN }
-                HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
-                HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
-                HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
-                HubNavigationItem(destination == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
-                    destination = HomeHubDestination.NOTIFICATIONS
+            if (destination != HomeHubDestination.STORE) {
+                Column(modifier = Modifier.fillMaxWidth().background(tc.surface)) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE6DEC8)))
+                    NavigationBar(
+                        containerColor = tc.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        HubNavigationItem(destination == HomeHubDestination.LEARN, "Learn", Icons.AutoMirrored.Filled.MenuBook) { destination = HomeHubDestination.LEARN }
+                        HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
+                        HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
+                        HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
+                        HubNavigationItem(destination == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
+                            destination = HomeHubDestination.NOTIFICATIONS
+                        }
+                    }
                 }
             }
         }
@@ -393,7 +400,11 @@ private fun RowScope.HubNavigationItem(
         },
         icon = {
             BadgedBox(badge = {
-                if (badgeCount > 0) Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) }
+                if (badgeCount > 0) Badge(
+                    modifier = Modifier.border(1.5.dp, Color.White, CircleShape),
+                    containerColor = Color(0xFFC83D34),
+                    contentColor = Color.White
+                ) { Text(if (badgeCount > 99) "99+" else badgeCount.toString(), fontWeight = FontWeight.Bold) }
             }) {
                 AnimatedNavigationIcon(selected, tapAnimation) {
                     if (label == "Play") {

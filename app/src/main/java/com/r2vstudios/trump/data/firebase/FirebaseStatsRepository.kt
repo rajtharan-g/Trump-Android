@@ -15,18 +15,26 @@ import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class FirebaseStatsRepository(
     private val context: Context,
-    private val localRepo: LocalStatsRepository
+    private val localRepo: LocalStatsRepository,
+    private val remoteConfig: RemoteConfigManager
 ) : StatsRepository {
+
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val notices: Flow<String> = _notices.asSharedFlow()
 
     private var cachedRemoteLeaderboard: List<LeaderboardEntry>? = null
     private var lastFetchEpochMs: Long = 0L
+    private var cachedLeaderboardQueryLimit: Int = 0
 
     override fun observeLocalStats(uid: String): Flow<PlayerStats> = channelFlow {
         val collectorJob = launch {
@@ -52,18 +60,55 @@ class FirebaseStatsRepository(
                         localRepo.savePlayerStats(merged)
                         val storedProgressVersion = progress.getLong("schemaVersion")
                             ?: LEGACY_PROGRESS_SCHEMA_VERSION
-                        if (!progress.exists() || storedProgressVersion < PROGRESS_SCHEMA_VERSION) {
+                        if (!progress.exists() || storedProgressVersion < PROGRESS_SCHEMA_VERSION ||
+                            (local?.lastUpdatedEpochMs ?: 0L) > remote.lastUpdatedEpochMs) {
                             writeCloudStats(firestore, cloudUid, merged)
                         }
+                    } else {
+                        localRepo.getPlayerStats(uid)?.let { writeCloudStats(firestore, cloudUid, it) }
                     }
+                }.onFailure { error ->
+                    AppErrorHandler.reportUnexpected(context, "load_player_progress", error)
+                    _notices.tryEmit("Showing saved progress. Cloud sync is unavailable right now.")
                 }
             }
         }
         collectorJob.join()
     }
 
-    override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> =
-        localRepo.observeMatchHistory()
+    override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> = channelFlow {
+        val accountUid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: LocalStorage(context).getCurrentProfile()?.uid
+        val collectorJob = launch {
+            localRepo.observeMatchHistory().collectLatest { entries ->
+                send(entries.filter { it.ownerUid.isEmpty() || it.ownerUid == accountUid }
+                    .take(remoteConfig.matchHistoryDisplayLimit))
+            }
+        }
+        val cloudUid = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { !it.isAnonymous }?.uid
+        if (cloudUid != null) {
+            runCatching {
+                val historyRef = FirebaseFirestore.getInstance().collection("users")
+                    .document(cloudUid).collection("matchHistory")
+                val remote = historyRef.orderBy("playedAtEpochMs", Query.Direction.DESCENDING)
+                    .limit(MATCH_HISTORY_LIMIT.toLong()).get().await()
+                val remoteEntries = remote.documents.mapNotNull { doc -> doc.toMatchHistoryEntry(cloudUid) }
+                val remoteIds = remoteEntries.map { it.id }.toSet()
+                val localEntries = localRepo.observeMatchHistory().first()
+                    .filter { it.ownerUid == cloudUid }
+                localRepo.mergeMatchHistory(remoteEntries)
+                localEntries.filterNot { it.id in remoteIds }.forEach { entry ->
+                    historyRef.document(entry.id).set(entry.toCloudMap()).await()
+                }
+                if (localEntries.any { it.id !in remoteIds }) pruneCloudMatchHistory(historyRef)
+            }.onFailure { error ->
+                AppErrorHandler.reportUnexpected(context, "load_match_history", error)
+                _notices.tryEmit("Showing saved match history. Cloud history is unavailable right now.")
+            }
+        }
+        collectorJob.join()
+    }
 
     override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
         val newlyCompleted = localRepo.completeTrickSchoolLesson(uid, displayName, lessonId)
@@ -100,6 +145,17 @@ class FirebaseStatsRepository(
             val latest = localRepo.getPlayerStats(uid) ?: return xpBreakdown
             val cloudUid = firebaseUser.uid
             writeCloudStats(FirebaseFirestore.getInstance(), cloudUid, latest)
+        }.onFailure { error ->
+            AppErrorHandler.reportUnexpected(context, "save_player_progress", error)
+            _notices.tryEmit("Match saved on this device. Cloud stats will sync when available.")
+        }
+        runCatching {
+            LocalStorage(context).getMatchHistory()
+                .firstOrNull { it.ownerUid == firebaseUser.uid && it.id == finalState.matchId }
+                ?.let { uploadMatchHistory(firebaseUser.uid, it) }
+        }.onFailure { error ->
+            AppErrorHandler.reportUnexpected(context, "save_match_history", error)
+            _notices.tryEmit("Match history saved on this device. Cloud sync is pending.")
         }
         return xpBreakdown
     }
@@ -128,6 +184,9 @@ class FirebaseStatsRepository(
             ), SetOptions.merge()).await()
             syncAccountProgress(cloudUid)
             cachedRemoteLeaderboard = null
+        }.onFailure { error ->
+            AppErrorHandler.reportUnexpected(context, "sync_display_name", error)
+            _notices.tryEmit("Name saved on this device. Cloud sync is pending.")
         }
     }
 
@@ -142,6 +201,9 @@ class FirebaseStatsRepository(
                     .collection("progress").document("state").get().await()
                 (if (progress.exists()) progress else firestore.collection("leaderboard")
                     .document(accountUid).get().await()).toPlayerStats(accountUid)
+            }.onFailure { error ->
+                AppErrorHandler.reportUnexpected(context, "load_account_progress_for_link", error)
+                _notices.tryEmit("Account progress could not be loaded. Saved progress will sync when available.")
             }.getOrNull()
         } else null
         val local = localRepo.getPlayerStats(accountUid)
@@ -153,6 +215,20 @@ class FirebaseStatsRepository(
         }
         if (accountBase != null) localRepo.savePlayerStats(accountBase)
         localRepo.mergeGuestProgress(guestUid, accountUid, displayName)
+        localRepo.claimGuestMatchHistory(guestUid, accountUid)
+        if (accountUser != null) {
+            runCatching {
+                val historyRef = FirebaseFirestore.getInstance().collection("users")
+                    .document(accountUid).collection("matchHistory")
+                localRepo.observeMatchHistory().first()
+                    .filter { it.ownerUid == accountUid }
+                    .forEach { historyRef.document(it.id).set(it.toCloudMap()).await() }
+                pruneCloudMatchHistory(historyRef)
+            }.onFailure { error ->
+                AppErrorHandler.reportUnexpected(context, "link_guest_history", error)
+                _notices.tryEmit("Guest history is on this device. Cloud sync is pending.")
+            }
+        }
         syncAccountProgress(accountUid)
         cachedRemoteLeaderboard = null
     }
@@ -173,6 +249,9 @@ class FirebaseStatsRepository(
             val merged = remote?.let { mergeMirroredStats(latest, it, uid, user.displayName.orEmpty()) } ?: latest
             localRepo.savePlayerStats(merged)
             writeCloudStats(firestore, user.uid, merged)
+        }.onFailure { error ->
+            AppErrorHandler.reportUnexpected(context, "sync_account_progress", error)
+            _notices.tryEmit("Progress is saved on this device. Cloud sync is pending.")
         }
         cachedRemoteLeaderboard = null
     }
@@ -191,12 +270,15 @@ class FirebaseStatsRepository(
             val firestore = FirebaseFirestore.getInstance()
             val deviceDocs = firestore.collection("users").document(uid)
                 .collection("devices").get().await().documents
+            val historyDocs = firestore.collection("users").document(uid)
+                .collection("matchHistory").get().await().documents
             firestore.batch().apply {
                 delete(firestore.collection("leaderboard").document(uid))
                 delete(firestore.collection("users").document(uid))
                 delete(firestore.collection("users").document(uid).collection("progress").document("state"))
                 delete(firestore.collection("users").document(uid).collection("profile").document("main"))
                 deviceDocs.forEach { delete(it.reference) }
+                historyDocs.forEach { delete(it.reference) }
             }.commit().await()
         }
         localRepo.deleteUserData(uid)
@@ -209,8 +291,10 @@ class FirebaseStatsRepository(
         }
 
         val now = System.currentTimeMillis()
+        val queryLimit = remoteConfig.leaderboardQueryLimit
         val cached = cachedRemoteLeaderboard
-        if (cached != null && now - lastFetchEpochMs < CACHE_TTL_MS) {
+        if (cached != null && cachedLeaderboardQueryLimit == queryLimit &&
+            now - lastFetchEpochMs < remoteConfig.leaderboardCacheMs) {
             FirebaseAnalyticsEvents.log(context, "leaderboard_cache_hit") {
                 putInt("returned_count", cached.size)
             }
@@ -224,14 +308,14 @@ class FirebaseStatsRepository(
             val snapshot = FirebaseFirestore.getInstance()
                 .collection("leaderboard")
                 .orderBy("totalPoints", Query.Direction.DESCENDING)
-                .limit(LEADERBOARD_QUERY_LIMIT.toLong())
+                .limit(queryLimit.toLong())
                 .get()
                 .await()
 
             FirebaseAnalyticsEvents.log(context, "leaderboard_query_loaded") {
                 putLong("query_duration_ms", SystemClock.elapsedRealtime() - queryStartedAtMs)
                 putInt("returned_count", snapshot.size())
-                putBoolean("limit_reached", snapshot.size() == LEADERBOARD_QUERY_LIMIT)
+                putBoolean("limit_reached", snapshot.size() == queryLimit)
                 putBoolean("from_cache", snapshot.metadata.isFromCache)
             }
 
@@ -254,6 +338,8 @@ class FirebaseStatsRepository(
                 )
             }
         }.onFailure { error ->
+            AppErrorHandler.reportUnexpected(context, "load_leaderboard", error)
+            _notices.tryEmit("Leaderboard unavailable. Showing saved results; tap Refresh to retry.")
             FirebaseAnalyticsEvents.log(context, "leaderboard_query_failed") {
                 putLong("query_duration_ms", SystemClock.elapsedRealtime() - queryStartedAtMs)
                 putString("error_type", error.javaClass.simpleName.take(40))
@@ -262,6 +348,7 @@ class FirebaseStatsRepository(
 
         return if (!remoteResult.isNullOrEmpty()) {
             cachedRemoteLeaderboard = remoteResult
+            cachedLeaderboardQueryLimit = queryLimit
             lastFetchEpochMs = now
             (remoteResult + LocalStatsRepository.defaultAiBotEntries())
                 .distinctBy { it.uid }
@@ -323,6 +410,49 @@ class FirebaseStatsRepository(
             .set(stats.toCloudMap(uid), SetOptions.merge()).await()
         firestore.collection("leaderboard").document(uid)
             .set(stats.toLeaderboardMap(uid)).await()
+    }
+
+    private suspend fun uploadMatchHistory(uid: String, entry: MatchHistoryEntry) {
+        val historyRef = FirebaseFirestore.getInstance().collection("users")
+            .document(uid).collection("matchHistory")
+        historyRef.document(entry.id).set(entry.toCloudMap()).await()
+        pruneCloudMatchHistory(historyRef)
+    }
+
+    private suspend fun pruneCloudMatchHistory(historyRef: com.google.firebase.firestore.CollectionReference) {
+        while (true) {
+            val recent = historyRef.orderBy("playedAtEpochMs", Query.Direction.DESCENDING)
+                .limit((MATCH_HISTORY_LIMIT * 2).toLong()).get().await().documents
+            if (recent.size <= MATCH_HISTORY_LIMIT) return
+            recent.drop(MATCH_HISTORY_LIMIT).forEach { it.reference.delete().await() }
+        }
+    }
+
+    private fun MatchHistoryEntry.toCloudMap(): Map<String, Any> = mapOf(
+        "schemaVersion" to 1,
+        "ownerUid" to ownerUid,
+        "mode" to mode.name,
+        "roundsPlayed" to roundsPlayed,
+        "finalScore" to finalScore,
+        "rankPosition" to rankPosition,
+        "exactBidsInMatch" to exactBidsInMatch,
+        "playedAtEpochMs" to playedAtEpochMs
+    )
+
+    private fun com.google.firebase.firestore.DocumentSnapshot.toMatchHistoryEntry(uid: String): MatchHistoryEntry? {
+        return runCatching {
+            if (getString("ownerUid") != uid || getLong("schemaVersion") != 1L) return@runCatching null
+            MatchHistoryEntry(
+                id = id,
+                ownerUid = uid,
+                mode = com.r2vstudios.trump.domain.model.GameMode.valueOf(getString("mode") ?: return@runCatching null),
+                roundsPlayed = (getLong("roundsPlayed") ?: return@runCatching null).toInt(),
+                finalScore = (getLong("finalScore") ?: return@runCatching null).toInt(),
+                rankPosition = (getLong("rankPosition") ?: return@runCatching null).toInt(),
+                exactBidsInMatch = (getLong("exactBidsInMatch") ?: return@runCatching null).toInt(),
+                playedAtEpochMs = getLong("playedAtEpochMs") ?: return@runCatching null
+            )
+        }.getOrNull()
     }
 
     private fun PlayerStats.toLeaderboardMap(uid: String): Map<String, Any> = mapOf(
@@ -410,8 +540,7 @@ class FirebaseStatsRepository(
     }
 
     private companion object {
-        const val CACHE_TTL_MS = 60_000L
-        const val LEADERBOARD_QUERY_LIMIT = 100
+        const val MATCH_HISTORY_LIMIT = 50
         const val LEGACY_PROGRESS_SCHEMA_VERSION = 0L
         const val PROGRESS_SCHEMA_VERSION = 1
         const val PROFILE_SCHEMA_VERSION = 1

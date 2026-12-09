@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -33,10 +34,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -53,6 +56,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
@@ -83,6 +88,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -308,6 +314,8 @@ fun HomeScreen(
         }
     ) {
         val tc = TrumpTheme.colors
+        val headerXp = (playerStats?.experiencePoints ?: 0).coerceAtLeast(0)
+        val headerLevelProgress = (headerXp % 100) / 100f
         val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
         Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(
@@ -341,95 +349,146 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             // Header actions keep account and preferences one tap away without a drawer.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = tc.surfaceElevated,
-                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.62f)),
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .widthIn(max = 196.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onOpenFullProfile)
+                Row(
+                    modifier = Modifier.weight(1f, fill = false)
+                        .clickable(onClick = onOpenFullProfile).padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Box(modifier = Modifier.size(46.dp)) {
                         Surface(
                             shape = CircleShape,
                             color = tc.goldSoft,
-                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.72f)),
-                            modifier = Modifier.size(34.dp)
+                            border = BorderStroke(2.dp, Color(0xFFD4AF37)),
+                            modifier = Modifier.fillMaxSize()
                         ) {
                             UserAvatarContent(
                                 photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
                                 fallbackText = preferences.avatarIcon,
                                 fallbackColor = tc.textPrimary,
-                                fallbackFontSize = 17.sp
+                                fallbackFontSize = 20.sp
                             )
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            Text(
-                                text = userProfile?.displayName?.ifBlank { "Player" } ?: "Player",
-                                color = tc.textPrimary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFD4AF37),
+                            border = BorderStroke(1.dp, Color(0xFFFAF6EE)),
+                            modifier = Modifier.size(18.dp).align(Alignment.BottomEnd)
+                                .offset(x = 3.dp, y = 3.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "${headerXp / 100 + 1}",
+                                    color = Color(0xFF231709),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.widthIn(max = 150.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = userProfile?.displayName?.ifBlank { "Player" } ?: "Player",
+                            color = Color(0xFF231709),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            modifier = Modifier.width(112.dp).height(18.dp).clip(CircleShape)
+                                .background(Color(0xFFE5DCC5))
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxHeight()
+                                    .fillMaxWidth(headerLevelProgress)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFD4AF37))
                             )
                             Text(
-                                text = "LEVEL ${(playerStats?.experiencePoints ?: 0).coerceAtLeast(0) / 100 + 1}",
-                                color = tc.gold,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp,
-                                maxLines = 1
+                                text = "${headerXp % 100}/100 XP",
+                                color = Color(0xFF231709),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.Center),
+                                maxLines = 1,
+                                style = TextStyle(
+                                    lineHeight = 10.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                )
                             )
                         }
                     }
                 }
                 Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = tc.goldSoft,
-                        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenCoinWallet)
+                    Box(
+                        modifier = Modifier.clickable(onClick = onOpenCoinWallet).padding(start = 10.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFEAE0CA),
+                            border = BorderStroke(1.dp, Color(0xFFD4AF37)),
+                            modifier = Modifier.align(Alignment.CenterStart).height(28.dp)
+                                .clip(RoundedCornerShape(999.dp))
                         ) {
-                            GoldCoinBadge(size = 27.dp)
-                            Text(
-                                text = (playerStats?.coins ?: 0).toString(),
-                                color = tc.textPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                modifier = Modifier.padding(start = 34.dp, end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = (playerStats?.coins ?: 0).toString(),
+                                    color = Color(0xFF231709),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFD4AF37),
+                                    modifier = Modifier.size(20.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Add,
+                                            contentDescription = "Open coin store",
+                                            tint = Color(0xFF231709),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
+                        GoldCoinBadge(
+                            size = 34.dp,
+                            modifier = Modifier.align(Alignment.CenterStart).offset(x = (-5).dp)
+                        )
                     }
                     IconButton(
                         onClick = { showSettingsDialog = true },
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFAF6EE))
+                            .border(1.5.dp, Color(0xFFD4AF37), CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
                             contentDescription = "Settings",
-                            tint = tc.textPrimary,
-                            modifier = Modifier.size(22.dp)
+                            tint = Color(0xFFC89D54),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -440,7 +499,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .then(if (scrollFallback) Modifier else Modifier.weight(1f))
                     .fillMaxWidth()
-                    .padding(vertical = if (scrollFallback) 4.dp else 0.dp),
+                    .padding(vertical = if (scrollFallback) 4.dp else 0.dp)
+                    .graphicsLayer { translationY = -12.dp.toPx() },
                 contentAlignment = Alignment.Center
             ) {
                 this@Column.AnimatedVisibility(
@@ -492,7 +552,6 @@ fun HomeScreen(
                                         width = if (veryShortLayout) 44.dp else if (compactLayout) 54.dp else 72.dp,
                                         height = if (veryShortLayout) 64.dp else if (compactLayout) 78.dp else 104.dp,
                                         isWinnerGlow = card == Card.ACE_OF_SPADES,
-                                        bottomRightIndexInset = if (card.suit == Suit.CLUBS && card.rank == Rank.JACK) 8.dp else 5.dp,
                                         modifier = Modifier.graphicsLayer {
                                             rotationZ = angle
                                             translationY = yShift
@@ -538,7 +597,8 @@ fun HomeScreen(
                 enter = slideInVertically(
                     initialOffsetY = { it / 3 },
                     animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
-                ) + fadeIn(tween(260))
+                ) + fadeIn(tween(260)),
+                modifier = Modifier.graphicsLayer { translationY = -8.dp.toPx() }
             ) {
                 Column(
                     modifier = Modifier
@@ -570,12 +630,14 @@ fun HomeScreen(
 
                     CompactModeCard(
                         title = "PLAY ONLINE",
-                        subtitle = if (onlinePlayersCount >= 10) "Quick Match · $onlinePlayersCount players online" else "Quick Match · Find a table",
+                        subtitle = "Quick Match · Find a table",
                         visual = ModeTileVisual.ONLINE,
+                        onlinePlayersCount = onlinePlayersCount,
                         onClick = { showOnlineSetupDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         compactLayout = compactLayout,
-                        primary = true
+                        primary = true,
+                        vibrateEnabled = preferences.vibrateEnabled
                     )
 
                     Row(
@@ -588,7 +650,8 @@ fun HomeScreen(
                             visual = ModeTileVisual.FRIENDS,
                             onClick = { showFriendsSetupDialog = true },
                             modifier = Modifier.weight(1f),
-                            compactLayout = compactLayout
+                            compactLayout = compactLayout,
+                            vibrateEnabled = preferences.vibrateEnabled
                         )
                         CompactModeCard(
                             title = "VS COMPUTER",
@@ -596,7 +659,8 @@ fun HomeScreen(
                             visual = ModeTileVisual.COMPUTER,
                             onClick = { showSoloSetupDialog = true },
                             modifier = Modifier.weight(1f),
-                            compactLayout = compactLayout
+                            compactLayout = compactLayout,
+                            vibrateEnabled = preferences.vibrateEnabled
                         )
                     }
                     if (playerStats?.dailyCoinQuestEpochDay != LocalDate.now().toEpochDay()) {
@@ -889,7 +953,9 @@ private fun CompactModeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compactLayout: Boolean = false,
-    primary: Boolean = false
+    primary: Boolean = false,
+    vibrateEnabled: Boolean = true,
+    onlinePlayersCount: Int = 0
 ) {
     val tc = TrumpTheme.colors
     val accent = when (visual) {
@@ -912,7 +978,11 @@ private fun CompactModeCard(
         label = "modeCardScale"
     )
     val borderColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (pressed) tc.goldBright else if (primary) tc.gold else tc.border,
+        targetValue = if (pressed) tc.goldBright else when (visual) {
+            ModeTileVisual.FRIENDS -> Color(0xFFD4AF37)
+            ModeTileVisual.COMPUTER -> Color(0xFFC5B393)
+            else -> if (primary) tc.gold else tc.border
+        },
         animationSpec = tween(120),
         label = "modeCardBorder"
     )
@@ -920,13 +990,25 @@ private fun CompactModeCard(
     Box(
         modifier = modifier
             .scale(pressScale)
+            .then(
+                if (primary) Modifier.shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = Color(0x2E231709),
+                    spotColor = Color(0x2E231709)
+                ) else Modifier
+            )
             .clip(RoundedCornerShape(18.dp))
-            .background(if (primary) tc.gold.copy(alpha = 0.76f) else tc.border.copy(alpha = 0.8f))
+            .background(when (visual) {
+                ModeTileVisual.FRIENDS -> Color(0xFFD4AF37)
+                ModeTileVisual.COMPUTER -> Color(0xFFC5B393)
+                else -> if (primary) tc.gold.copy(alpha = 0.76f) else tc.border.copy(alpha = 0.8f)
+            })
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (vibrateEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
                 }
             )
@@ -936,8 +1018,12 @@ private fun CompactModeCard(
                 .fillMaxWidth()
                 .padding(bottom = lipHeight),
             shape = RoundedCornerShape(18.dp),
-            color = if (primary) EspressoBtnTop else tc.surface,
-            border = BorderStroke(if (primary) 1.8.dp else 1.dp, borderColor)
+            color = when (visual) {
+                ModeTileVisual.FRIENDS -> Color(0xFFFAF6EE)
+                ModeTileVisual.COMPUTER -> Color(0xFFEFE6D3)
+                else -> if (primary) EspressoBtnTop else tc.surface
+            },
+            border = BorderStroke(if (primary) 1.8.dp else 1.5.dp, borderColor)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -987,19 +1073,33 @@ private fun CompactModeCard(
                             )
                             Text(
                                 text = subtitle,
-                                color = EspressoBtnText.copy(alpha = 0.88f),
-                                fontSize = 10.5.sp,
+                                color = EspressoBtnText.copy(alpha = 0.90f),
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open $title",
-                            tint = BrassGoldBright,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OnlineStatusPill(onlinePlayersCount = onlinePlayersCount)
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFD4AF37),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = "Open $title",
+                                        tint = Color(0xFF231709),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 } else {
                     Column(
@@ -1022,14 +1122,69 @@ private fun CompactModeCard(
                         )
                         Text(
                             text = subtitle,
-                            color = tc.textSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            color = tc.textPrimary.copy(alpha = 0.88f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineStatusPill(onlinePlayersCount: Int) {
+    val isBusy = onlinePlayersCount >= 25
+    val pulse = rememberInfiniteTransition(label = "onlineStatusPulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "onlineStatusDotAlpha"
+    )
+    Surface(
+        modifier = Modifier.height(28.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0x1FFAF6EE),
+        border = BorderStroke(1.dp, Color(0x4DD4AF37))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (isBusy) {
+                Box(
+                    modifier = Modifier.size(7.dp).graphicsLayer { alpha = dotAlpha }
+                        .background(Color(0xFF62C47A), CircleShape)
+                )
+                Text(
+                    text = "$onlinePlayersCount Online",
+                    color = Color(0xFFFAF6EE),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Bolt,
+                    contentDescription = null,
+                    tint = Color(0xFFD4AF37),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Instant Match",
+                    color = Color(0xFFFAF6EE),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -1319,14 +1474,11 @@ private fun ModeSceneGraphic(
                     val w = size.width
                     val h = size.height
                     val centerY = h / 2f
-
-                    // Left & Right golden friend phones
                     val phoneW = 21.dp.toPx()
                     val phoneH = 32.dp.toPx()
                     val leftX = 12.dp.toPx()
                     val rightX = w - 12.dp.toPx() - phoneW
                     val phoneTop = centerY - phoneH / 2f
-
                     listOf(leftX to -8f, rightX to 8f).forEach { (px, tilt) ->
                         val center = Offset(px + phoneW / 2f, centerY)
                         rotate(degrees = tilt, pivot = center) {
@@ -1356,37 +1508,49 @@ private fun ModeSceneGraphic(
                             )
                         }
                     }
-
-                    // Dotted connection arcs
                     val arcStart = leftX + phoneW + 3.dp.toPx()
                     val arcEnd = rightX - 3.dp.toPx()
-                    val dotCount = 11
-                    for (i in 0 until dotCount) {
-                        val t = i.toFloat() / (dotCount - 1)
+                    for (i in 0 until 11) {
+                        val t = i / 10f
                         val x = arcStart + (arcEnd - arcStart) * t
                         val archOffset = sin(t * PI).toFloat() * 14.dp.toPx()
-                        val active = ((i / dotCount.toFloat() - loopPhase + 1f) % 1f) < 0.25f
-                        val c = if (active) Color(0xFFFF7A76) else CreamSurface.copy(alpha = 0.55f)
-                        val r = if (active) 1.8.dp.toPx() else 1.2.dp.toPx()
-                        drawCircle(c, r, Offset(x, centerY - archOffset - 2.dp.toPx()))
-                        drawCircle(c, r, Offset(x, centerY + archOffset + 2.dp.toPx()))
+                        val active = ((i / 11f - loopPhase + 1f) % 1f) < 0.25f
+                        val dotColor = if (active) BrassGoldBright else CreamSurface.copy(alpha = 0.68f)
+                        val dotRadius = if (active) 1.8.dp.toPx() else 1.2.dp.toPx()
+                        drawCircle(dotColor, dotRadius, Offset(x, centerY - archOffset - 2.dp.toPx()))
+                        drawCircle(dotColor, dotRadius, Offset(x, centerY + archOffset + 2.dp.toPx()))
                     }
 
-                    // Animated twin beating hearts in center
-                    fun drawMiniHeart(cx: Float, cy: Float, hs: Float, tint: Color) {
-                        val heart = Path().apply {
-                            moveTo(cx, cy + hs * 0.45f)
-                            cubicTo(cx - hs * 0.9f, cy - hs * 0.1f, cx - hs * 0.55f, cy - hs * 0.75f, cx, cy - hs * 0.25f)
-                            cubicTo(cx + hs * 0.55f, cy - hs * 0.75f, cx + hs * 0.9f, cy - hs * 0.1f, cx, cy + hs * 0.45f)
-                            close()
+                    // Retain the gently pulsing crossed-card accent at the center.
+                    val cardWidth = 13.dp.toPx() * pulse
+                    val cardHeight = 19.dp.toPx() * pulse
+                    listOf(-15f to -3.dp.toPx(), 15f to 3.dp.toPx()).forEach { (angle, shift) ->
+                        val cardLeft = w / 2f - cardWidth / 2f + shift
+                        val cardTop = centerY - cardHeight / 2f
+                        rotate(angle, pivot = Offset(w / 2f + shift, centerY)) {
+                            drawRoundRect(
+                                color = Color(0xFFFFF8EC),
+                                topLeft = Offset(cardLeft, cardTop),
+                                size = Size(cardWidth, cardHeight),
+                                cornerRadius = CornerRadius(2.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = BrassGoldBright,
+                                topLeft = Offset(cardLeft, cardTop),
+                                size = Size(cardWidth, cardHeight),
+                                cornerRadius = CornerRadius(2.dp.toPx()),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                            val pip = Path().apply {
+                                moveTo(w / 2f + shift, centerY - 4.dp.toPx())
+                                lineTo(w / 2f + shift + 3.dp.toPx(), centerY)
+                                lineTo(w / 2f + shift, centerY + 4.dp.toPx())
+                                lineTo(w / 2f + shift - 3.dp.toPx(), centerY)
+                                close()
+                            }
+                            drawPath(pip, color = BrassGold)
                         }
-                        drawPath(heart, color = tint)
-                        drawPath(heart, color = BrassGoldBright.copy(alpha = 0.85f), style = Stroke(width = 1.2.dp.toPx()))
                     }
-
-                    val heartSize = 21.dp.toPx() * pulse
-                    drawMiniHeart(w / 2f - 9.5.dp.toPx(), centerY, heartSize, Color(0xFFE53935))
-                    drawMiniHeart(w / 2f + 9.5.dp.toPx(), centerY, heartSize * 0.96f, Color(0xFFD32F2F))
                 }
             }
 
@@ -1395,7 +1559,6 @@ private fun ModeSceneGraphic(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Static Human Player chip
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = CreamSurface,
@@ -1411,8 +1574,6 @@ private fun ModeSceneGraphic(
                             )
                         }
                     }
-
-                    // Static VS label
                     Text(
                         text = "VS",
                         color = BrassGoldBright,
@@ -1420,8 +1581,6 @@ private fun ModeSceneGraphic(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Black
                     )
-
-                    // Animated theme-matched Bot character
                     RoyalBotAvatar(
                         size = 34.dp,
                         isThinking = true,
