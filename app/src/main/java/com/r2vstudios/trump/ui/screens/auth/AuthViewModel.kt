@@ -5,11 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
+import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import com.r2vstudios.trump.domain.repository.StatsRepository
-import com.r2vstudios.trump.data.local.LocalStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,36 +59,6 @@ class AuthViewModel(
         }
     }
 
-    fun signInWithEmail(email: String, password: String) {
-        viewModelScope.launch {
-            val previousUser = _currentUser.value
-            _isBusy.value = true
-            _statusMessage.value = null
-            authRepository.signInWithEmail(email, password)
-                .onSuccess {
-                    syncSignedInProgress(previousUser, it)
-                    if (_statusMessage.value == null) _statusMessage.value = "Signed in as ${it.displayName}"
-                }
-                .onFailure { _statusMessage.value = errorText("email_sign_in", it) }
-            _isBusy.value = false
-        }
-    }
-
-    fun registerWithEmail(displayName: String, email: String, password: String) {
-        viewModelScope.launch {
-            val previousUser = _currentUser.value
-            _isBusy.value = true
-            _statusMessage.value = null
-            authRepository.registerWithEmail(displayName, email, password)
-                .onSuccess {
-                    syncSignedInProgress(previousUser, it)
-                    if (_statusMessage.value == null) _statusMessage.value = "Account saved for ${it.displayName}"
-                }
-                .onFailure { _statusMessage.value = errorText("create_account", it) }
-            _isBusy.value = false
-        }
-    }
-
     fun signInWithGoogle(result: GoogleSignInResult) {
         viewModelScope.launch {
             val previousUser = _currentUser.value
@@ -101,6 +71,7 @@ class AuthViewModel(
             )
                 .onSuccess {
                     _currentUser.value = it
+                    updateSuggestedPlayerHandle(it, result.displayName, preferPlayGames = false)
                     val earnedClubStar = syncSignedInProgress(previousUser, it, grantGoogleReward = true)
                     if (_statusMessage.value == null) {
                         _statusMessage.value = if (earnedClubStar) {
@@ -129,6 +100,7 @@ class AuthViewModel(
             )
                 .onSuccess {
                     _currentUser.value = it
+                    updateSuggestedPlayerHandle(it, result.displayName, preferPlayGames = true)
                     syncSignedInProgress(previousUser, it)
                     if (_statusMessage.value == null) {
                         _statusMessage.value = if (previousUser?.let { previous -> previous.uid == it.uid && !previous.isGuest } == true) {
@@ -182,6 +154,32 @@ class AuthViewModel(
             appContext?.let { AppErrorHandler.reportUnexpected(it, "link_account_progress", error) }
             _statusMessage.value = "Signed in. Your progress is saved on this device and will sync when available."
         }.getOrDefault(false)
+    }
+
+    private suspend fun updateSuggestedPlayerHandle(
+        user: UserProfile,
+        signInDisplayName: String?,
+        preferPlayGames: Boolean
+    ) {
+        val context = appContext ?: return
+        val storage = LocalStorage(context)
+        val preferences = storage.getAppPreferences()
+        if (preferences.playerHandleCustom) return
+
+        val playGamesName = user.authProviderLabels["playgames.google.com"]
+            ?.takeIf { it.isNotBlank() }
+            ?: signInDisplayName?.takeIf { preferPlayGames && it.isNotBlank() }
+        val googleName = signInDisplayName?.takeIf { !preferPlayGames && it.isNotBlank() }
+            ?: user.displayName.takeIf {
+                "google.com" in user.authProviderIds && it.isNotBlank() && !it.equals("Player", ignoreCase = true)
+            }
+        val suggestedName = (playGamesName ?: googleName)
+            ?.replace(Regex("[^a-zA-Z0-9_]"), "")
+            ?.take(16)
+            ?.takeIf { it.length >= 3 }
+            ?: "Player"
+
+        storage.saveAppPreferences(preferences.copy(playerHandle = suggestedName, playerHandleCustom = false))
     }
 
     fun showStatusMessage(message: String) {

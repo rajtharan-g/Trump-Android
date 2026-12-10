@@ -5,6 +5,7 @@ import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.CoinShopItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -19,11 +20,12 @@ interface StatsRepository {
         localPlayerId: String
     ): MatchXpBreakdown
     suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean
-    suspend fun purchaseCosmetic(uid: String, displayName: String, cosmeticId: String): Boolean = false
+    suspend fun purchaseCosmetic(uid: String, displayName: String, item: CoinShopItem): Boolean = false
     suspend fun syncDisplayName(uid: String, displayName: String)
     suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {}
     suspend fun syncAccountProgress(uid: String) {}
     suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean = false
     suspend fun deleteUserData(uid: String)
-    suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry>
+    /** Returns null when no global rankings are available. An empty list is a successful empty query. */
+    suspend fun getLeaderboard(currentUid: String?, forceRefresh: Boolean = false): List<LeaderboardEntry>?
 }

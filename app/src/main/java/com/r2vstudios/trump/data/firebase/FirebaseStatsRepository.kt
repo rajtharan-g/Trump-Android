@@ -5,8 +5,11 @@ import android.os.SystemClock
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.r2vstudios.trump.data.local.LocalStatsRepository
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
@@ -14,6 +17,7 @@ import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,7 +31,8 @@ import kotlinx.coroutines.tasks.await
 class FirebaseStatsRepository(
     private val context: Context,
     private val localRepo: LocalStatsRepository,
-    private val remoteConfig: RemoteConfigManager
+    private val remoteConfig: RemoteConfigManager,
+    private val storeCatalog: FirebaseStoreCatalogRepository
 ) : StatsRepository {
 
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -122,8 +127,11 @@ class FirebaseStatsRepository(
         return newlyCompleted
     }
 
-    override suspend fun purchaseCosmetic(uid: String, displayName: String, cosmeticId: String): Boolean {
-        val purchased = localRepo.purchaseCosmetic(uid, displayName, cosmeticId)
+    override suspend fun purchaseCosmetic(uid: String, displayName: String, item: CoinShopItem): Boolean {
+        val currentItem = runCatching { storeCatalog.currentItemForPurchase(item) }
+            .onFailure { AppErrorHandler.reportUnexpected(context, "verify_store_item", it) }
+            .getOrNull() ?: return false
+        val purchased = localRepo.purchaseCosmetic(uid, displayName, currentItem)
         if (purchased) syncAccountProgress(uid)
         return purchased
     }
@@ -135,7 +143,7 @@ class FirebaseStatsRepository(
         localPlayerId: String
     ): MatchXpBreakdown {
         val xpBreakdown = localRepo.recordCompletedMatch(uid, displayName, finalState, localPlayerId)
-        cachedRemoteLeaderboard = null
+        lastFetchEpochMs = 0L
 
         if (!FirebaseAvailability.isConfigured(context)) return xpBreakdown
         val firebaseUser = FirebaseAuth.getInstance().currentUser
@@ -166,9 +174,7 @@ class FirebaseStatsRepository(
         if (cleanName.isEmpty()) return
 
         localRepo.syncDisplayName(uid, cleanName)
-        cachedRemoteLeaderboard = cachedRemoteLeaderboard?.map { entry ->
-            if (entry.uid == uid) entry.copy(displayName = cleanName) else entry
-        }
+        lastFetchEpochMs = 0L
 
         if (!FirebaseAvailability.isConfigured(context)) return
         val cloudUid = FirebaseAuth.getInstance().currentUser
@@ -184,7 +190,7 @@ class FirebaseStatsRepository(
                 "updatedAtMs" to System.currentTimeMillis()
             ), SetOptions.merge()).await()
             syncAccountProgress(cloudUid)
-            cachedRemoteLeaderboard = null
+            lastFetchEpochMs = 0L
         }.onFailure { error ->
             AppErrorHandler.reportUnexpected(context, "sync_display_name", error)
             _notices.tryEmit("Name saved on this device. Cloud sync is pending.")
@@ -231,7 +237,7 @@ class FirebaseStatsRepository(
             }
         }
         syncAccountProgress(accountUid)
-        cachedRemoteLeaderboard = null
+        lastFetchEpochMs = 0L
     }
 
     override suspend fun syncAccountProgress(uid: String) {
@@ -254,7 +260,7 @@ class FirebaseStatsRepository(
             AppErrorHandler.reportUnexpected(context, "sync_account_progress", error)
             _notices.tryEmit("Progress is saved on this device. Cloud sync is pending.")
         }
-        cachedRemoteLeaderboard = null
+        lastFetchEpochMs = 0L
     }
 
     override suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean {
@@ -262,7 +268,7 @@ class FirebaseStatsRepository(
             ?.takeIf { it.isAccountBacked() && it.uid == uid } ?: return false
         val granted = localRepo.grantAccountLinkReward(uid, displayName.ifBlank { user.displayName.orEmpty() }, avatar)
         if (granted) syncAccountProgress(uid)
-        cachedRemoteLeaderboard = null
+        lastFetchEpochMs = 0L
         return granted
     }
 
@@ -283,81 +289,93 @@ class FirebaseStatsRepository(
             }.commit().await()
         }
         localRepo.deleteUserData(uid)
+        lastFetchEpochMs = 0L
         cachedRemoteLeaderboard = null
     }
 
-    override suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry> {
-        if (!FirebaseAvailability.isConfigured(context)) {
-            return localRepo.getLeaderboard(currentUid)
+    override suspend fun getLeaderboard(
+        currentUid: String?,
+        forceRefresh: Boolean
+    ): List<LeaderboardEntry>? {
+        if (!FirebaseAvailability.isConfigured(context) || FirebaseAuth.getInstance().currentUser == null) {
+            return null
         }
 
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         val queryLimit = remoteConfig.leaderboardQueryLimit
-        val cached = cachedRemoteLeaderboard
-        if (cached != null && cachedLeaderboardQueryLimit == queryLimit &&
-            now - lastFetchEpochMs < remoteConfig.leaderboardCacheMs) {
+        val cached = cachedRemoteLeaderboard?.takeIf { cachedLeaderboardQueryLimit == queryLimit }
+        if (!forceRefresh && cached != null && lastFetchEpochMs != 0L &&
+            now - lastFetchEpochMs < remoteConfig.leaderboardCacheMs
+        ) {
             FirebaseAnalyticsEvents.log(context, "leaderboard_cache_hit") {
                 putInt("returned_count", cached.size)
             }
-            return (cached.map { it.copy(isCurrentUser = it.uid == currentUid) } + LocalStatsRepository.defaultAiBotEntries())
-                .distinctBy { it.uid }
-                .sortedByDescending { it.totalPoints }
+            return cached.map { it.copy(isCurrentUser = it.uid == currentUid) }
         }
 
-        val queryStartedAtMs = SystemClock.elapsedRealtime()
-        val remoteResult = runCatching {
-            val snapshot = FirebaseFirestore.getInstance()
-                .collection("leaderboard")
-                .orderBy("totalPoints", Query.Direction.DESCENDING)
-                .limit(queryLimit.toLong())
-                .get()
-                .await()
-
-            FirebaseAnalyticsEvents.log(context, "leaderboard_query_loaded") {
-                putLong("query_duration_ms", SystemClock.elapsedRealtime() - queryStartedAtMs)
-                putInt("returned_count", snapshot.size())
-                putBoolean("limit_reached", snapshot.size() == queryLimit)
-                putBoolean("from_cache", snapshot.metadata.isFromCache)
-            }
-
-            snapshot.documents.mapNotNull { doc ->
-                val uid = doc.getString("uid") ?: doc.id
-                val name = doc.getString("displayName") ?: "Player"
-                LeaderboardEntry(
-                    uid = uid,
-                    displayName = name,
-                    totalPoints = (doc.getLong("totalPoints") ?: 0L).toInt(),
-                    gamesWon = (doc.getLong("gamesWon") ?: 0L).toInt(),
-                    gamesPlayed = (doc.getLong("gamesPlayed") ?: 0L).toInt(),
-                    bidAccuracyPercent = (doc.getLong("bidAccuracyPercent") ?: 0L).toInt(),
-                    bestMatchScore = (doc.getLong("bestMatchScore") ?: 0L).toInt(),
-                    roundsPlayed = (doc.getLong("roundsPlayed") ?: 0L).toInt(),
-                    exactBidsHit = (doc.getLong("exactBidsHit") ?: 0L).toInt(),
-                    experiencePoints = (doc.getLong("experiencePoints") ?: 0L).toInt(),
-                    isCurrentUser = uid == currentUid,
-                    countryCode = doc.getString("countryCode").orEmpty()
-                )
-            }
-        }.onFailure { error ->
+        val query = FirebaseFirestore.getInstance()
+            .collection("leaderboard")
+            .orderBy("totalPoints", Query.Direction.DESCENDING)
+            .limit(queryLimit.toLong())
+        val snapshot = try {
+            query.get(Source.SERVER).await()
+        } catch (error: FirebaseFirestoreException) {
             AppErrorHandler.reportUnexpected(context, "load_leaderboard", error)
-            _notices.tryEmit("Leaderboard unavailable. Showing saved results; tap Refresh to retry.")
             FirebaseAnalyticsEvents.log(context, "leaderboard_query_failed") {
-                putLong("query_duration_ms", SystemClock.elapsedRealtime() - queryStartedAtMs)
-                putString("error_type", error.javaClass.simpleName.take(40))
+                putLong("query_duration_ms", SystemClock.elapsedRealtime() - now)
+                putString("error_type", error.code.name)
             }
-        }.getOrNull()
 
-        return if (!remoteResult.isNullOrEmpty()) {
-            cachedRemoteLeaderboard = remoteResult
-            cachedLeaderboardQueryLimit = queryLimit
-            lastFetchEpochMs = now
-            (remoteResult + LocalStatsRepository.defaultAiBotEntries())
-                .distinctBy { it.uid }
-                .sortedByDescending { it.totalPoints }
-        } else {
-            localRepo.getLeaderboard(currentUid)
+            val saved = if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                error.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+            ) {
+                cachedRemoteLeaderboard = null
+                lastFetchEpochMs = 0L
+                null
+            } else {
+                cached?.takeIf { it.isNotEmpty() } ?: try {
+                    query.get(Source.CACHE).await().toLeaderboardEntries().takeIf { it.isNotEmpty() }
+                } catch (_: FirebaseFirestoreException) {
+                    null
+                }
+            }
+            if (saved != null) {
+                _notices.tryEmit("Showing saved rankings. Tap Refresh to retry.")
+            }
+            return saved?.map { it.copy(isCurrentUser = it.uid == currentUid) }
         }
+
+        val entries = snapshot.toLeaderboardEntries()
+        cachedRemoteLeaderboard = entries
+        lastFetchEpochMs = SystemClock.elapsedRealtime()
+        cachedLeaderboardQueryLimit = queryLimit
+        FirebaseAnalyticsEvents.log(context, "leaderboard_query_loaded") {
+            putLong("query_duration_ms", lastFetchEpochMs - now)
+            putInt("returned_count", entries.size)
+            putBoolean("limit_reached", entries.size == queryLimit)
+            putBoolean("from_cache", false)
+        }
+        return entries.map { it.copy(isCurrentUser = it.uid == currentUid) }
     }
+
+    private fun QuerySnapshot.toLeaderboardEntries(): List<LeaderboardEntry> =
+        documents.filterNot { it.metadata.hasPendingWrites() }.map { doc ->
+            val uid = doc.get("uid") as? String ?: doc.id
+            val name = doc.get("displayName") as? String ?: "Player"
+            LeaderboardEntry(
+                uid = uid,
+                displayName = name,
+                totalPoints = (doc.get("totalPoints") as? Number)?.toInt() ?: 0,
+                gamesWon = (doc.get("gamesWon") as? Number)?.toInt() ?: 0,
+                gamesPlayed = (doc.get("gamesPlayed") as? Number)?.toInt() ?: 0,
+                bidAccuracyPercent = (doc.get("bidAccuracyPercent") as? Number)?.toInt() ?: 0,
+                bestMatchScore = (doc.get("bestMatchScore") as? Number)?.toInt() ?: 0,
+                roundsPlayed = (doc.get("roundsPlayed") as? Number)?.toInt() ?: 0,
+                exactBidsHit = (doc.get("exactBidsHit") as? Number)?.toInt() ?: 0,
+                experiencePoints = (doc.get("experiencePoints") as? Number)?.toInt() ?: 0,
+                countryCode = (doc.get("countryCode") as? String).orEmpty()
+            )
+        }
 
     private fun com.google.firebase.firestore.DocumentSnapshot.toCoinTransactions(): Map<String, Int> =
         (get("coinTransactions") as? Map<*, *>)

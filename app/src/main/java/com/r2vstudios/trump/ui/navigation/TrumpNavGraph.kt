@@ -116,6 +116,7 @@ fun TrumpNavGraph(
     val pushSnackbarHostState = remember { SnackbarHostState() }
     val isNetworkOnline by container.isNetworkOnline.collectAsStateWithLifecycle()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
+    val storeCatalog by container.storeCatalogRepository.state.collectAsStateWithLifecycle()
     val configVersionTick by container.remoteConfigManager.configVersionTick.collectAsStateWithLifecycle()
     val firstRoundSpotlightEnabled = remember(configVersionTick) {
         container.remoteConfigManager.firstRoundSpotlightEnabled
@@ -337,6 +338,8 @@ fun TrumpNavGraph(
                 gamesPlayed = homeUiState.playerStats.gamesPlayed,
                 homePlayerStats = homeUiState.playerStats,
                 profileStats = profileUiState.stats,
+                storeCatalog = storeCatalog,
+                onRefreshStoreCatalog = container::refreshStoreCatalog,
                 profileHistory = profileUiState.history,
                 onlinePlayersCount = homeUiState.onlinePlayersCount,
                 isNetworkOnline = isNetworkOnline,
@@ -406,13 +409,13 @@ fun TrumpNavGraph(
                 completedLessons = completedLessons,
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
                 soundEffectsManager = container.soundEffectsManager,
-                onPurchaseCosmetic = { cosmeticId ->
+                onPurchaseCosmetic = { item ->
                     val purchased = container.statsRepository.purchaseCosmetic(
                         uid = currentUser?.uid ?: "local_guest",
                         displayName = currentUser?.displayName ?: "Player",
-                        cosmeticId = cosmeticId
+                        item = item
                     )
-                    if (purchased) FirebaseAnalyticsEvents.log(context, "cosmetic_purchased") { putString("item_id", cosmeticId.take(100)) }
+                    if (purchased) FirebaseAnalyticsEvents.log(context, "cosmetic_purchased") { putString("item_id", item.id.take(100)) }
                     purchased
                 }
             )
@@ -606,7 +609,7 @@ fun TrumpNavGraph(
                 currentHandle = preferences.playerHandle,
                 onSaveInGameProfile = { handle, avatar ->
                     container.updatePreferences {
-                        it.copy(playerHandle = handle, avatarIcon = avatar, useCustomAvatar = true)
+                        it.copy(playerHandle = handle, playerHandleCustom = true, avatarIcon = avatar, useCustomAvatar = true)
                     }
                 },
                 onAccountDeleted = {
@@ -663,6 +666,7 @@ fun TrumpNavGraph(
                 onOpenInviteRoom = { roomCode ->
                     navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode))
                 },
+                onOpenRewards = { navController.navigate(Routes.PROFILE) },
                 onCreateInviteRoom = {
                     navController.navigate(Routes.onlineLobby(quick = false, deals = 3, create = true))
                 },

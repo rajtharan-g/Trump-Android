@@ -17,23 +17,40 @@ class LeaderboardViewModel(
     private val statsRepository: StatsRepository
 ) : ViewModel() {
 
-    private val _entries = MutableStateFlow<List<LeaderboardEntry>>(emptyList())
-    val entries: StateFlow<List<LeaderboardEntry>> = _entries.asStateFlow()
+    private val _entries = MutableStateFlow<List<LeaderboardEntry>?>(null)
+    val entries: StateFlow<List<LeaderboardEntry>?> = _entries.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     init {
-        refresh()
+        viewModelScope.launch {
+            try {
+                loadRankings(forceRefresh = false)
+            } finally {
+                _isLoading.value = false
+            }
+        }
     }
 
-    fun refresh() {
+    fun refresh(): Boolean {
+        if (_isLoading.value || !_isRefreshing.compareAndSet(false, true)) return false
         viewModelScope.launch {
-            _isLoading.value = true
-            val currentUid = authRepository.currentUser.firstOrNull()?.uid
-            _entries.value = statsRepository.getLeaderboard(currentUid)
-            _isLoading.value = false
+            try {
+                loadRankings(forceRefresh = true)
+            } finally {
+                _isRefreshing.value = false
+            }
         }
+        return true
+    }
+
+    private suspend fun loadRankings(forceRefresh: Boolean) {
+        val currentUid = authRepository.currentUser.firstOrNull()?.uid
+        _entries.value = statsRepository.getLeaderboard(currentUid, forceRefresh)
     }
 
     class Factory(

@@ -16,32 +16,31 @@ A 52-card trick-prediction Android game built with **Kotlin**, **Jetpack Compose
 - **Play with Friends (Private Rooms):** Create a 6-character room code or join by code, toggle Ready, and fill open seats with bots.
 - **Accounts, Stats & Leaderboard:** Google Sign-In, Email/Password, and Anonymous Guest auth via Firebase Auth, plus Cloud Firestore global leaderboard rankings (with local stats & match history fallback).
 
-## Running in Android Studio
-1. Open `/Users/rajtharangopal/Documents/Github/Trump` in **Android Studio** (JDK 17 or 21).
-2. Let Android Studio sync Gradle (downloads dependencies from `gradle/libs.versions.toml`).
-3. Make sure `app/google-services.json` includes `firebase_url` (from Realtime Database) and run the `app` configuration on an emulator or Android device (API 26+).
+## Android environments
 
-## Enabling Firebase (Online Multiplayer, Cloud Accounts & Global Leaderboard)
-`app/build.gradle.kts` checks for `app/google-services.json` automatically:
-1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/) and register Android package `com.r2vstudios.trump`.
-2. Enable:
-   - **Authentication** → Email/Password, Anonymous, and **Google** sign-in
-   - **Realtime Database** (v1 room fields under `rooms/{roomCode}` and match fields under `rooms/{roomCode}/game`)
-   - **Cloud Firestore** (private player progress under `users/{uid}/progress/state` and public ranking projections under `leaderboard/{uid}`)
-3. In **Project settings → Your apps**, add your **SHA-1** certificate fingerprint(s) (debug SHA-1 from Android Studio `signingReport`, and later your **Play App Signing** SHA-1 from Google Play Console) so Google Sign-In works in both debug and Play Store builds.
-4. Download `google-services.json` and place it at `app/google-services.json` (see `app/google-services.json.template` for reference).
-5. Re-sync Gradle and run the app.
+| Environment | Variant | Application ID | Firebase config |
+| --- | --- | --- | --- |
+| Dev | `devDebug` | `com.r2vstudios.trump.dev` | `app/src/dev/google-services.json` |
+| Production | `prodDebug`, `prodRelease` | `com.r2vstudios.trump` | `app/src/prod/google-services.json` |
 
-Deploy the database rules from the repository root with `firebase deploy --only database,firestore --project trump-576bd`.
+In Android Studio, select `devDebug` in **Build Variants** to run Trump Dev on an API 28+ device or emulator. To build an APK, run `./gradlew :app:assembleDevDebug`. For Google Play, run `./gradlew :app:bundleProdRelease` with the release upload key configured. The legacy `app/google-services.json` location is also accepted for production.
+
+### Setting up Dev Firebase
+
+1. Create a separate project in the [Firebase Console](https://console.firebase.google.com/) and register `com.r2vstudios.trump.dev`.
+2. Enable Anonymous, Email/Password, and Google sign-in, create Realtime Database and Cloud Firestore, and add the SHA-1 of the key that signs Dev. If the local `trump-dev-debug.jks` is present at the repo root, `devDebug` uses its `trumpdevdebug` entry. Run `keytool -list -v -keystore trump-dev-debug.jks -alias trumpdevdebug` to see its fingerprints. Otherwise, `devDebug` uses the standard Android debug key. Download the config after setting these up so it includes the OAuth client and `firebase_url`. Save it to `app/src/dev/google-services.json`.
+3. From the repository root, deploy rules and indexes with `firebase deploy --only database,firestore --project <dev-project-id>`. Seed the dev Firestore `storeItems` collection using [the catalog schema](docs/store-catalog.md).
+4. The app uses `https://<dev-project-id>.web.app/join` for Dev invites. Deploy Hosting explicitly to the Dev project. Serve a Digital Asset Links entry at `/.well-known/assetlinks.json` for `com.r2vstudios.trump.dev` and the SHA-256 certificate fingerprint of the distributed APK so Android can verify the links. Play Games sign-in remains production-only until a Dev Play Games configuration is available.
 
 ### Firebase data layout
 - Realtime Database stores room metadata and player seats as fields under `rooms/{roomCode}`, and match state as fields under `rooms/{roomCode}/game`. Quick Match writes both the legacy `openRoomCode_3` / `openRoomCode_5` pointers and the newer timestamped open-room entries.
 - Firestore stores profile data under `users/{uid}/profile/main`, notification tokens under `users/{uid}/devices/{token}`, versioned private progression under `users/{uid}/progress/state`, and the latest 50 private match summaries under `users/{uid}/matchHistory/{matchId}`.
+- The Trump Store catalog lives in Firestore `storeItems/{itemId}`. The app caches only successfully fetched items; it does not ship a catalog or prices. Purchases re-read the item from the server before charging coins. Equipped card back and table theme sync through `users/{uid}/profile/main` and remain cached in device preferences.
 - `leaderboard/{uid}` is a small queryable projection containing only fields needed to rank and display players.
 - The pre-launch wire format and cross-version compatibility/migration policy are documented in [docs/firebase-schema-migrations.md](docs/firebase-schema-migrations.md).
 
 ### Leaderboard query and scaling
-- The remote leaderboard orders by `totalPoints` descending and reads up to the Remote Config query limit (default 100, maximum 200). The screen paginates those downloaded entries locally, so rankings cover only that result set.
+- The remote leaderboard orders by `totalPoints` descending and reads up to the Remote Config query limit (default 100, maximum 200). The screen paginates those downloaded entries locally, so rankings cover only that result set. Offline fallback uses saved Firestore rankings. Bot benchmarks and unsynced local player scores are excluded from global rankings.
 - Firestore automatically maintains the descending single-field index used by this query. `firestore.indexes.json` stays empty until a real compound query is added; avoid creating unused indexes.
 - Analytics records query latency, result count, cache source, and whether the configured query limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
 - Remote Config controls the history display limit (10–50, default 50), leaderboard query limit (20–200, default 100), leaderboard cache duration (15–600 seconds, default 60), and Quick Match wait range (default 1.2–3 seconds). It also controls background reminders (enabled by default), unfinished-match delay (1–48 hours, default 6), streak delay (1–72 hours, default 22), reminder cooldown (12–168 hours, default 48), and the first-round spotlight (enabled by default). Local defaults apply before a fetch or when offline. Cloud match-history retention remains fixed at 50.

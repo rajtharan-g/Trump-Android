@@ -9,8 +9,6 @@ interface AuthRepository {
 
     fun hasSignedInUser(): Boolean
     suspend fun signInAsGuest(displayName: String): Result<UserProfile>
-    suspend fun signInWithEmail(email: String, password: String): Result<UserProfile>
-    suspend fun registerWithEmail(displayName: String, email: String, password: String): Result<UserProfile>
     suspend fun signInWithGoogleIdToken(
         idToken: String,
         preferredName: String? = null,

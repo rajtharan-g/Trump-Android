@@ -3,6 +3,7 @@ package com.r2vstudios.trump.data.local
 import com.r2vstudios.trump.domain.model.BadgeReward
 import com.r2vstudios.trump.domain.model.CoinCalculator
 import com.r2vstudios.trump.domain.model.CoinShopCatalog
+import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.GameMode
 import com.r2vstudios.trump.domain.model.GamePhase
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
@@ -256,12 +257,12 @@ class LocalStatsRepository(
         }
     }
 
-    override suspend fun purchaseCosmetic(uid: String, displayName: String, cosmeticId: String): Boolean {
-        val item = CoinShopCatalog.items.firstOrNull { it.id == cosmeticId } ?: return false
+    override suspend fun purchaseCosmetic(uid: String, displayName: String, item: CoinShopItem): Boolean {
         ensureLegacyDataMigrated()
         val updated = database.withTransaction {
             val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
-            if (CoinShopCatalog.isOwned(item, current) || current.coins < item.price) return@withTransaction null
+            if (CoinShopCatalog.isOwned(item, current) ||
+                "purchase_${item.id}" in current.coinTransactions || current.coins < item.price) return@withTransaction null
             current.copy(
                 displayName = displayName.ifBlank { current.displayName },
                 coinTransactions = current.coinTransactions + ("purchase_${item.id}" to -item.price),
@@ -367,41 +368,10 @@ class LocalStatsRepository(
         storage.clearMatchHistory()
     }
 
-    override suspend fun getLeaderboard(currentUid: String?): List<LeaderboardEntry> {
-        ensureLegacyDataMigrated()
-        val localEntries = dao.getAllPlayerStats().mapNotNull { entity ->
-            runCatching { storage.json.decodeFromString<PlayerStats>(entity.payload) }.getOrNull()
-        }.map { stats ->
-            LeaderboardEntry(
-                uid = stats.uid,
-                displayName = stats.displayName,
-                totalPoints = stats.totalPoints,
-                gamesWon = stats.gamesWon,
-                gamesPlayed = stats.gamesPlayed,
-                bidAccuracyPercent = stats.bidAccuracyPercent,
-                bestMatchScore = stats.bestMatchScore,
-                roundsPlayed = stats.roundsPlayed,
-                exactBidsHit = stats.exactBidsHit,
-                experiencePoints = stats.experiencePoints,
-                isCurrentUser = stats.uid == currentUid
-            )
-        }
-
-        val botBenchmarks = defaultAiBotEntries()
-
-        return (localEntries + botBenchmarks)
-            .distinctBy { it.uid }
-            .sortedByDescending { it.totalPoints }
-    }
-
-    companion object {
-        fun defaultAiBotEntries(): List<LeaderboardEntry> = listOf(
-            LeaderboardEntry("bot_nova", "Nova", 148, 12, 22, 68, 34, roundsPlayed = 66, exactBidsHit = 45, experiencePoints = 360, isBot = true),
-            LeaderboardEntry("bot_vikram", "Vikram", 112, 8, 18, 61, 28, roundsPlayed = 54, exactBidsHit = 33, experiencePoints = 260, isBot = true),
-            LeaderboardEntry("bot_aria", "Aria", 76, 5, 14, 55, 22, roundsPlayed = 42, exactBidsHit = 23, experiencePoints = 180, isBot = true),
-            LeaderboardEntry("bot_kai", "Kai", 54, 4, 12, 50, 18, roundsPlayed = 36, exactBidsHit = 18, experiencePoints = 130, isBot = true)
-        )
-    }
+    override suspend fun getLeaderboard(
+        currentUid: String?,
+        forceRefresh: Boolean
+    ): List<LeaderboardEntry>? = null
 
     private suspend fun getPlayerStatsFromRoom(uid: String): PlayerStats? =
         dao.getPlayerStats(uid)?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }

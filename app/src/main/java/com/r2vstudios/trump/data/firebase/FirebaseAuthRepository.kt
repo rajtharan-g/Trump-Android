@@ -3,7 +3,6 @@ package com.r2vstudios.trump.data.firebase
 import android.content.Context
 import android.net.Uri
 import com.google.firebase.auth.AuthCredential
-import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -71,45 +70,6 @@ class FirebaseAuthRepository(
             val cleanName = displayName.trim().ifEmpty { GuestNameGenerator.next() }
             val result = auth.signInAnonymously().await()
             val user = result.user ?: error("Anonymous sign-in returned no user.")
-            user.updateProfile(
-                userProfileChangeRequest { this.displayName = cleanName }
-            ).await()
-            user.toUserProfile(overrideName = cleanName)
-        }
-    }
-
-    override suspend fun signInWithEmail(email: String, password: String): Result<UserProfile> {
-        if (!isFirebaseConfigured) {
-            return localFallback.signInWithEmail(email, password)
-        }
-        return runCatching {
-            val auth = FirebaseAuth.getInstance()
-            val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
-            val user = result.user ?: error("Email sign-in failed.")
-            user.toUserProfile()
-        }
-    }
-
-    override suspend fun registerWithEmail(
-        displayName: String,
-        email: String,
-        password: String
-    ): Result<UserProfile> {
-        if (!isFirebaseConfigured) {
-            return localFallback.registerWithEmail(displayName, email, password)
-        }
-        return runCatching {
-            val auth = FirebaseAuth.getInstance()
-            val cleanName = displayName.trim().ifEmpty { "Player" }
-            val existingGuest = auth.currentUser?.takeIf { it.isAnonymous && !it.hasExternalSignInProvider() }
-            val user = if (existingGuest != null) {
-                // Link anonymous guest to email so UID, points, XP, and leaderboard rank stay unified.
-                val credential = EmailAuthProvider.getCredential(email.trim(), password)
-                existingGuest.linkWithCredential(credential).await().user ?: existingGuest
-            } else {
-                auth.createUserWithEmailAndPassword(email.trim(), password).await().user
-                    ?: error("Registration failed.")
-            }
             user.updateProfile(
                 userProfileChangeRequest { this.displayName = cleanName }
             ).await()
@@ -280,8 +240,14 @@ class FirebaseAuthRepository(
         val linkedProviders = providerData.mapNotNull { it.providerId.takeIf(String::isNotBlank) }.toSet()
         val providerLabels = providerData.mapNotNull { info ->
             info.providerId.takeIf(String::isNotBlank)?.let { providerId ->
-                val label = info.email?.takeIf { it.isNotBlank() }
-                    ?: info.displayName?.takeIf { it.isNotBlank() }
+                val label = when (providerId) {
+                    "playgames.google.com" -> info.displayName?.takeIf { it.isNotBlank() }
+                        ?: info.email?.takeIf { it.isNotBlank() }
+                    "google.com" -> info.email?.takeIf { it.isNotBlank() }
+                        ?: info.displayName?.takeIf { it.isNotBlank() }
+                    else -> info.displayName?.takeIf { it.isNotBlank() }
+                        ?: info.email?.takeIf { it.isNotBlank() }
+                }
                 label?.let { providerId to it }
             }
         }.toMap()

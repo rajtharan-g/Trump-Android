@@ -17,7 +17,33 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.r2vstudios.trump.R
 
-private val fallbackPalette = listOf(Color(0xFFFFC66D), Color(0xFFB94B27))
+private val avatarBackdrops = mapOf(
+    "🦁" to listOf(Color(0xFFFFE8B5), Color(0xFFF2D08A)),
+    "♠" to listOf(Color(0xFFE4EAF3), Color(0xFFCCD7E7)),
+    "😎" to listOf(Color(0xFFDFF1F5), Color(0xFFBFE0E9)),
+    "🦊" to listOf(Color(0xFFFFE3CF), Color(0xFFF3C5A4)),
+    "🐸" to listOf(Color(0xFFE3F1D9), Color(0xFFC8E1B7)),
+    "🐍" to listOf(Color(0xFFDFF1E8), Color(0xFFBDE0D0)),
+    "🦅" to listOf(Color(0xFFF2E8D3), Color(0xFFE1CFA7)),
+    "🦄" to listOf(Color(0xFFF1E4FA), Color(0xFFDCC8EE)),
+    "🐉" to listOf(Color(0xFFDDF0EC), Color(0xFFBBDDD6)),
+    "🦉" to listOf(Color(0xFFF0E8DC), Color(0xFFDDD0BD)),
+    "👑" to listOf(Color(0xFFFFF0C7), Color(0xFFEED995)),
+    "🔥" to listOf(Color(0xFFFFE1D8), Color(0xFFF3BFB0)),
+    "✨" to listOf(Color(0xFFEDE5FA), Color(0xFFD5C8EF))
+)
+private val fallbackBackdropPalettes = listOf(
+    listOf(Color(0xFFE7E0F0), Color(0xFFD5CAE5)),
+    listOf(Color(0xFFDDEAE5), Color(0xFFC5DDD4)),
+    listOf(Color(0xFFF2E2CD), Color(0xFFE5CFB1)),
+    listOf(Color(0xFFDCE7F1), Color(0xFFC5D6E8)),
+    listOf(Color(0xFFF5DFE3), Color(0xFFEAC8D0))
+)
+
+private fun avatarBackdropPalette(icon: String): List<Color> = avatarBackdrops[icon]
+    ?: fallbackBackdropPalettes[Math.floorMod(icon.hashCode(), fallbackBackdropPalettes.size)]
+
+fun avatarBackgroundColor(icon: String): Color = avatarBackdropPalette(icon).first()
 
 private val notoLottieMap = mapOf(
     // Card & Game Symbols
@@ -82,13 +108,7 @@ fun AnimojiAvatar(icon: String, modifier: Modifier = Modifier) {
     }
 
     BoxWithConstraints(
-        modifier = modifier.then(
-            if (composition == null) {
-                Modifier.background(Brush.linearGradient(fallbackPalette))
-            } else {
-                Modifier
-            }
-        ),
+        modifier = modifier.background(Brush.linearGradient(avatarBackdropPalette(icon))),
         contentAlignment = Alignment.Center
     ) {
         if (composition != null) {

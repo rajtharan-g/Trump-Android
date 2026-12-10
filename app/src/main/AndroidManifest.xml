@@ -15,9 +15,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Trump">
         <meta-data
-            android:name="com.google.android.gms.games.APP_ID"
-            android:value="@string/game_services_project_id" />
-        <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@mipmap/ic_launcher" />
         <meta-data
@@ -38,7 +35,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:host="trump-576bd.web.app"
+                    android:host="${inviteHost}"
                     android:pathPrefix="/join/"
                     android:scheme="https" />
                 <data android:path="/join" />
@@ -49,7 +46,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:host="join"
-                    android:scheme="trump52" />
+                    android:scheme="${inviteScheme}" />
             </intent-filter>
         </activity>
 

@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import com.r2vstudios.trump.data.firebase.FirebaseAuthRepository
 import com.r2vstudios.trump.data.firebase.FirebaseOnlineMatchRepository
 import com.r2vstudios.trump.data.firebase.FirebaseStatsRepository
+import com.r2vstudios.trump.data.firebase.FirebaseStoreCatalogRepository
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.data.local.LocalAuthRepository
@@ -26,6 +28,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
@@ -38,7 +42,8 @@ class AppContainer(context: Context) {
 
     val authRepository: AuthRepository = FirebaseAuthRepository(appContext, localAuthRepository)
     val remoteConfigManager: RemoteConfigManager = RemoteConfigManager(appContext)
-    val statsRepository: StatsRepository = FirebaseStatsRepository(appContext, localStatsRepository, remoteConfigManager)
+    val storeCatalogRepository = FirebaseStoreCatalogRepository(appContext, localStorage)
+    val statsRepository: StatsRepository = FirebaseStatsRepository(appContext, localStatsRepository, remoteConfigManager, storeCatalogRepository)
     val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val soundEffectsManager: SoundEffectsManager = SoundEffectsManager()
     val notificationInbox: NotificationInboxStore = NotificationInboxStore.get(appContext).apply {
@@ -58,6 +63,31 @@ class AppContainer(context: Context) {
         applicationScope.launch {
             localStorage.migrateAppPreferencesToDataStore()
             localStorage.observeAppPreferences().collect { _appPreferences.value = it }
+        }
+        applicationScope.launch {
+            authRepository.currentUser.collectLatest { user ->
+                if (user == null) return@collectLatest
+                val beforeFetch = _appPreferences.value
+                runCatching { storeCatalogRepository.fetchEquippedAppearance(user.uid) }
+                    .onSuccess { cloud ->
+                        val current = _appPreferences.value
+                        if (cloud == null || current.storeAppearanceUpdatedAtMs > cloud.updatedAtMs ||
+                            current.cardBackStyle != beforeFetch.cardBackStyle || current.tableTheme != beforeFetch.tableTheme) {
+                            runCatching { storeCatalogRepository.saveEquippedAppearance(user.uid, current) }
+                                .onFailure { AppErrorHandler.reportUnexpected(appContext, "sync_store_appearance", it) }
+                        } else if (cloud.updatedAtMs > current.storeAppearanceUpdatedAtMs ||
+                            cloud.cardBack != current.cardBackStyle || cloud.tableTheme != current.tableTheme) {
+                            val merged = current.copy(
+                                cardBackStyle = cloud.cardBack,
+                                tableTheme = cloud.tableTheme,
+                                storeAppearanceUpdatedAtMs = cloud.updatedAtMs
+                            )
+                            _appPreferences.value = merged
+                            localStorage.saveAppPreferences(merged)
+                        }
+                    }
+                    .onFailure { AppErrorHandler.reportUnexpected(appContext, "load_store_appearance", it) }
+            }
         }
         soundEffectsManager.setMuted(!_appPreferences.value.soundEnabled)
         soundEffectsManager.setMusicEnabled(_appPreferences.value.musicEnabled)
@@ -92,14 +122,30 @@ class AppContainer(context: Context) {
     }
 
     fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
-        val updated = transform(_appPreferences.value)
+        val previous = _appPreferences.value
+        val transformed = transform(previous)
+        val updated = if (transformed.cardBackStyle != previous.cardBackStyle ||
+            transformed.tableTheme != previous.tableTheme) {
+            transformed.copy(storeAppearanceUpdatedAtMs = System.currentTimeMillis())
+        } else transformed
         _appPreferences.value = updated
-        applicationScope.launch { localStorage.saveAppPreferences(updated) }
+        applicationScope.launch {
+            localStorage.saveAppPreferences(updated)
+            if (updated.storeAppearanceUpdatedAtMs != previous.storeAppearanceUpdatedAtMs) {
+                val user = authRepository.currentUser.firstOrNull()
+                if (user != null) runCatching { storeCatalogRepository.saveEquippedAppearance(user.uid, updated) }
+                    .onFailure { AppErrorHandler.reportUnexpected(appContext, "save_store_appearance", it) }
+            }
+        }
         soundEffectsManager.setMuted(!updated.soundEnabled)
         soundEffectsManager.setMusicEnabled(updated.musicEnabled)
         if (!updated.notificationsEnabled) {
             NotificationHelper.cancelActiveMatchNotifications(appContext)
             NotificationHelper.cancelScheduledReminder(appContext)
         }
+    }
+
+    fun refreshStoreCatalog(force: Boolean = false) {
+        applicationScope.launch { storeCatalogRepository.refresh(force) }
     }
 }

@@ -63,6 +63,8 @@ import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.StoreCatalogState
+import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
@@ -92,6 +94,8 @@ fun HomeHubScreen(
     gamesPlayed: Int,
     homePlayerStats: PlayerStats?,
     profileStats: PlayerStats,
+    storeCatalog: StoreCatalogState,
+    onRefreshStoreCatalog: (Boolean) -> Unit,
     profileHistory: List<MatchHistoryEntry>,
     onlinePlayersCount: Int,
     isNetworkOnline: Boolean,
@@ -127,9 +131,12 @@ fun HomeHubScreen(
     completedLessons: Set<String> = emptySet(),
     onCompleteLesson: (String) -> Unit = {},
     soundEffectsManager: SoundEffectsManager? = null,
-    onPurchaseCosmetic: suspend (String) -> Boolean = { false }
+    onPurchaseCosmetic: suspend (CoinShopItem) -> Boolean = { false }
 ) {
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
+    LaunchedEffect(destination, userProfile?.uid) {
+        if (destination == HomeHubDestination.STORE) onRefreshStoreCatalog(false)
+    }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
@@ -225,6 +232,7 @@ fun HomeHubScreen(
                     onDismissNotification = onDismissNotification,
                     onClearAll = onClearNotifications,
                     onOpenInviteRoom = onOpenInviteRoom,
+                    onOpenRewards = { showProfilePopup = true },
                     onCreateInviteRoom = { onPrivateRoom(3) },
                     onBack = { destination = HomeHubDestination.PLAY },
                     showBackButton = false,
@@ -233,8 +241,10 @@ fun HomeHubScreen(
 
                 HomeHubDestination.STORE -> TrumpClubStoreScreen(
                     stats = profileStats,
+                    catalog = storeCatalog,
                     activeCardBack = preferences.cardBackStyle,
                     activeTableTheme = preferences.tableTheme,
+                    onRefreshCatalog = { onRefreshStoreCatalog(true) },
                     onEquip = { item -> onUpdatePreferences { current ->
                         when (item.kind) {
                             com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
@@ -244,7 +254,7 @@ fun HomeHubScreen(
                     onDismiss = { destination = HomeHubDestination.PLAY },
                     onOpenProgress = { destination = HomeHubDestination.PROGRESS },
                     onOpenLearn = { destination = HomeHubDestination.LEARN },
-                    onPurchase = { item -> onPurchaseCosmetic(item.id) }
+                    onPurchase = onPurchaseCosmetic
                 )
 
             }

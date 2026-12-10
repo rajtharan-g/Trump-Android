@@ -53,22 +53,6 @@ class LocalAuthRepository(
         return Result.success(profile)
     }
 
-    override suspend fun signInWithEmail(email: String, password: String): Result<UserProfile> {
-        return Result.failure(
-            IllegalStateException("Cloud email sign-in requires Firebase (add google-services.json). You can continue playing offline as a local profile.")
-        )
-    }
-
-    override suspend fun registerWithEmail(
-        displayName: String,
-        email: String,
-        password: String
-    ): Result<UserProfile> {
-        return Result.failure(
-            IllegalStateException("Cloud registration requires Firebase (add google-services.json). You can continue playing offline as a local profile.")
-        )
-    }
-
     override suspend fun signInWithGoogleIdToken(
         idToken: String,
         preferredName: String?,

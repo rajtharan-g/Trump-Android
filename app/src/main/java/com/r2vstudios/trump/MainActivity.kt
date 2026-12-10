@@ -130,8 +130,8 @@ class MainActivity : ComponentActivity() {
 
         if (intent?.action != Intent.ACTION_VIEW) return null
         val data: Uri = intent.data ?: return null
-        val isSupportedLink = (data.scheme == "trump52" && data.host == "join") ||
-            (data.scheme == "https" && data.host == "trump-576bd.web.app")
+        val isSupportedLink = (data.scheme == BuildConfig.INVITE_SCHEME && data.host == "join") ||
+            (data.scheme == "https" && data.host == BuildConfig.INVITE_HOST)
         if (!isSupportedLink) return null
 
         val queryCode = data.getQueryParameter("code")

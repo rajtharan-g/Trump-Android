@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.domain.model.OnlineSeat
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.RoomStatus
@@ -900,7 +901,7 @@ private fun TableLobbySeatNode(
 }
 
 private fun buildInviteMessage(roomCode: String): String {
-    return "Join my Trump table:\nhttps://trump-576bd.web.app/join/$roomCode\nCode: $roomCode"
+    return "Join my Trump table:\nhttps://${BuildConfig.INVITE_HOST}/join/$roomCode\nCode: $roomCode"
 }
 
 private fun shareInvite(context: Context, message: String, preferWhatsApp: Boolean) {

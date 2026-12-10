@@ -213,31 +213,29 @@ object CoinCalculator {
         exactHits.coerceAtLeast(0).coerceAtMost(MAX_EXACT_BID_BONUS) * EXACT_BID
 }
 
+@Serializable
 enum class CoinCosmeticKind { CARD_BACK, TABLE_THEME }
 
+@Serializable
 data class CoinShopItem(
     val id: String,
     val key: String,
     val name: String,
     val description: String,
     val price: Int,
-    val kind: CoinCosmeticKind
+    val kind: CoinCosmeticKind,
+    val rarity: String = "CLUB_CLASSIC",
+    val sortOrder: Int = 0
+)
+
+data class StoreCatalogState(
+    val items: List<CoinShopItem> = emptyList(),
+    val hasSnapshot: Boolean = false,
+    val isLoading: Boolean = false,
+    val error: String? = null
 )
 
 object CoinShopCatalog {
-    val items = listOf(
-        CoinShopItem("card_back:CRIMSON", "CRIMSON", "Crimson Royal", "Deep crimson with a gold spade and filigree.", 40, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("card_back:SAPPHIRE", "SAPPHIRE", "Midnight Sapphire", "Royal navy with gold star filigree.", 55, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("table_theme:ESPRESSO_LOUNGE", "ESPRESSO_LOUNGE", "Espresso Mahogany", "Dark walnut with a brass edge.", 50, CoinCosmeticKind.TABLE_THEME),
-        CoinShopItem("table_theme:MIDNIGHT_VELVET", "MIDNIGHT_VELVET", "Midnight Velvet Table", "Deep navy felt framed in gold.", 85, CoinCosmeticKind.TABLE_THEME),
-        CoinShopItem("table_theme:BURGUNDY_PARLOUR", "BURGUNDY_PARLOUR", "Burgundy Parlour Table", "Rich red velvet with gold corner trim.", 110, CoinCosmeticKind.TABLE_THEME),
-        CoinShopItem("card_back:IMPERIAL", "IMPERIAL", "Imperial Master", "Royal blue and crimson with gold filigree.", 120, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("card_back:EMERALD", "EMERALD", "Emerald Deck", "Forest green and gold filigree.", 0, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("card_back:GOLD", "GOLD", "Gold Deck", "Brushed brass and ivory.", 0, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("card_back:ONYX", "ONYX", "Onyx Deck", "Charcoal black with gold detailing.", 0, CoinCosmeticKind.CARD_BACK),
-        CoinShopItem("table_theme:ROYAL_EMERALD", "ROYAL_EMERALD", "Royal Felt Table", "Classic club emerald.", 0, CoinCosmeticKind.TABLE_THEME)
-    )
-
     fun isOwned(item: CoinShopItem, stats: PlayerStats): Boolean = when (item.kind) {
         CoinCosmeticKind.CARD_BACK -> item.price == 0 || item.key in stats.unlockedCardBacks
         CoinCosmeticKind.TABLE_THEME -> item.price == 0 || item.key in stats.unlockedTableThemes

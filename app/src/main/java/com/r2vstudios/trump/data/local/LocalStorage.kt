@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
+import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.UserProfile
@@ -26,13 +27,15 @@ private val Context.settingsDataStore by preferencesDataStore(name = "trump_sett
 
 @Serializable
 data class AppPreferences(
-    val playerHandle: String = "tharanit99",
+    val playerHandle: String = "Player",
+    val playerHandleCustom: Boolean = false,
     val avatarIcon: String = "🦁",
     val useCustomAvatar: Boolean = false,
     val countryCode: String = "",
     val showCountryInOnline: Boolean = false,
     val tableTheme: String = "ROYAL_EMERALD",
     val cardBackStyle: String = "EMERALD",
+    val storeAppearanceUpdatedAtMs: Long = 0L,
     val appearanceMode: String = "LIGHT",
     val appearanceChosenByUser: Boolean = false,
     val musicEnabled: Boolean = false,
@@ -110,15 +113,28 @@ class LocalStorage(context: Context) {
             .apply()
     }
 
+    fun getFetchedStoreItems(): List<CoinShopItem>? {
+        val raw = prefs.getString(KEY_FETCHED_STORE_ITEMS, null) ?: return null
+        return runCatching { json.decodeFromString<List<CoinShopItem>>(raw) }.getOrNull()
+    }
+
+    fun saveFetchedStoreItems(items: List<CoinShopItem>) {
+        prefs.edit()
+            .putString(KEY_FETCHED_STORE_ITEMS, json.encodeToString(items))
+            .putLong(KEY_FETCHED_STORE_ITEMS_AT_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun getFetchedStoreItemsAtMs(): Long = prefs.getLong(KEY_FETCHED_STORE_ITEMS_AT_MS, 0L)
+
     fun getAppPreferences(): AppPreferences {
         val raw = prefs.getString(KEY_APP_PREFS, null) ?: return AppPreferences()
-        val decoded = runCatching { json.decodeFromString<AppPreferences>(raw) }.getOrDefault(AppPreferences())
+        val decoded = runCatching { decodeAppPreferences(raw) }.getOrDefault(AppPreferences())
         // Migrate old implicit SYSTEM default (from before LIGHT was default) once to LIGHT
-        return if (!decoded.appearanceChosenByUser && decoded.appearanceMode == "SYSTEM") {
+        val appearanceMigrated = if (!decoded.appearanceChosenByUser && decoded.appearanceMode == "SYSTEM") {
             decoded.copy(appearanceMode = "LIGHT")
-        } else {
-            decoded
-        }
+        } else decoded
+        return appearanceMigrated.withGenericHandleDefault()
     }
 
     fun observeAppPreferences(): Flow<AppPreferences> = settingsDataStore.data
@@ -127,17 +143,23 @@ class LocalStorage(context: Context) {
         }
         .map { values ->
             values[APP_PREFERENCES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString<AppPreferences>(raw) }.getOrDefault(getAppPreferences())
+                runCatching { decodeAppPreferences(raw) }.getOrDefault(getAppPreferences())
             } ?: getAppPreferences()
         }
 
     suspend fun migrateAppPreferencesToDataStore() {
         val currentData = settingsDataStore.data.first()
-        if (APP_PREFERENCES_KEY !in currentData) {
-            val legacyValue = json.encodeToString(getAppPreferences())
+        val storedRaw = currentData[APP_PREFERENCES_KEY]
+        val storedPreferences = storedRaw?.let { raw ->
+            runCatching { decodeAppPreferences(raw) }.getOrDefault(getAppPreferences())
+        } ?: getAppPreferences()
+        val normalizedPreferences = storedPreferences.withGenericHandleDefault()
+        val normalizedRaw = json.encodeToString(normalizedPreferences)
+        if (storedRaw != normalizedRaw) {
             settingsDataStore.edit { values ->
-                if (APP_PREFERENCES_KEY !in values) values[APP_PREFERENCES_KEY] = legacyValue
+                values[APP_PREFERENCES_KEY] = normalizedRaw
             }
+            prefs.edit().putString(KEY_APP_PREFS, normalizedRaw).apply()
         }
     }
 
@@ -217,11 +239,24 @@ class LocalStorage(context: Context) {
             .apply()
     }
 
+    private fun decodeAppPreferences(raw: String): AppPreferences {
+        val decoded = json.decodeFromString<AppPreferences>(raw)
+        val hasCustomHandleFlag = raw.contains("\"playerHandleCustom\"")
+        val migratedCustomFlag = if (!hasCustomHandleFlag && !decoded.playerHandle.equals("tharanit99", ignoreCase = true)) {
+            decoded.copy(playerHandleCustom = true)
+        } else {
+            decoded
+        }
+        return migratedCustomFlag.withGenericHandleDefault()
+    }
+
     private companion object {
         val APP_PREFERENCES_KEY = stringPreferencesKey("app_preferences")
         const val KEY_PROFILE = "current_profile"
         const val KEY_STATS_PREFIX = "stats_"
         const val KEY_HISTORY = "match_history"
+        const val KEY_FETCHED_STORE_ITEMS = "fetched_store_items"
+        const val KEY_FETCHED_STORE_ITEMS_AT_MS = "fetched_store_items_at_ms"
         const val KEY_APP_PREFS = "app_preferences"
         const val KEY_FIRST_PLAY_COMPLETED = "first_play_flow_completed"
         const val KEY_STATS_ROOM_MIGRATED = "stats_room_migrated"
@@ -234,3 +269,10 @@ class LocalStorage(context: Context) {
         const val GUEST_SAVE_PROMPT_MATCH_INTERVAL = 3
     }
 }
+
+private fun AppPreferences.withGenericHandleDefault(): AppPreferences =
+    if (!playerHandleCustom && playerHandle.equals("tharanit99", ignoreCase = true)) {
+        copy(playerHandle = "Player")
+    } else {
+        this
+    }

@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -103,9 +104,19 @@ fun UserAvatarContent(
         )
     } else {
         if (isAnimatedEmojiSupported(fallbackText)) {
-            AnimojiAvatar(icon = fallbackText, modifier = modifier.fillMaxSize())
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(avatarBackgroundColor(fallbackText)),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimojiAvatar(icon = fallbackText, modifier = Modifier.fillMaxSize())
+            }
         } else {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = modifier.fillMaxSize().background(avatarBackgroundColor(fallbackText)),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     text = fallbackText,
                     color = fallbackColor,

@@ -96,6 +96,10 @@
       border: none;
       margin-bottom: 10px;
     }
+    .btn[hidden] {
+      display: none;
+    }
+
     .btn-primary {
       background: linear-gradient(180deg, var(--btn-top), var(--btn-bottom));
       color: var(--btn-text);
@@ -144,21 +148,32 @@
       var code = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 
       var playStoreUrl = "https://play.google.com/store/apps/details?id=com.r2vstudios.trump";
+      var isDev = /\.(web\.app|firebaseapp\.com)$/.test(window.location.hostname) &&
+        window.location.hostname.split(".")[0] !== "trump-576bd";
+      var appPackage = isDev ? "com.r2vstudios.trump.dev" : "com.r2vstudios.trump";
+      var appScheme = isDev ? "trump52-dev" : "trump52";
       var openBtn = document.getElementById("openAppBtn");
       var copyBtn = document.getElementById("copyCodeBtn");
       var codeBox = document.getElementById("codeBox");
       var codeText = document.getElementById("codeText");
       var statusMsg = document.getElementById("statusMsg");
 
+      if (isDev) {
+        document.getElementById("playStoreBtn").hidden = true;
+        openBtn.textContent = "Open in Trump Dev";
+      }
+
       var isAndroid = /Android/i.test(navigator.userAgent);
       if (code.length >= 4) {
         codeBox.hidden = false;
         copyBtn.hidden = false;
         codeText.textContent = code;
-        var fallback = encodeURIComponent(playStoreUrl);
+        var fallback = isDev ? "" : ";S.browser_fallback_url=" + encodeURIComponent(playStoreUrl);
         openBtn.href = isAndroid
-          ? "intent://join/" + code + "#Intent;scheme=trump52;package=com.r2vstudios.trump;S.browser_fallback_url=" + fallback + ";end"
-          : "trump52://join/" + code;
+          ? "intent://join/" + code + "#Intent;scheme=" + appScheme + ";package=" + appPackage + fallback + ";end"
+          : appScheme + "://join/" + code;
+      } else if (isDev) {
+        openBtn.hidden = true;
       } else {
         openBtn.href = playStoreUrl;
         openBtn.textContent = "Get Trump App";

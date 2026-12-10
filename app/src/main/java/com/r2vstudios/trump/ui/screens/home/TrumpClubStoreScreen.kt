@@ -69,6 +69,7 @@ import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.CoinShopCatalog
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.StoreCatalogState
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.TableThemeOption
@@ -93,8 +94,10 @@ private val BrightGold = Color(0xFFF3BA44)
 @Composable
 fun TrumpClubStoreScreen(
     stats: PlayerStats,
+    catalog: StoreCatalogState,
     activeCardBack: String,
     activeTableTheme: String,
+    onRefreshCatalog: () -> Unit,
     onEquip: (CoinShopItem) -> Unit,
     onDismiss: () -> Unit,
     onOpenProgress: () -> Unit,
@@ -102,6 +105,7 @@ fun TrumpClubStoreScreen(
     onPurchase: suspend (CoinShopItem) -> Boolean
 ) {
     val tc = TrumpTheme.colors
+    val storeItems = catalog.items
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(StoreTab.CARD_DECKS) }
     var previewCardBack by remember(activeCardBack) { mutableStateOf(activeCardBack) }
@@ -113,20 +117,20 @@ fun TrumpClubStoreScreen(
     var purchasedItems by remember { mutableStateOf(emptySet<String>()) }
     var message by remember { mutableStateOf<String?>(null) }
     val balance = (stats.coins - purchasedItems.sumOf { id ->
-        val item = CoinShopCatalog.items.firstOrNull { it.id == id }
+        val item = storeItems.firstOrNull { it.id == id }
         if (item != null && !CoinShopCatalog.isOwned(item, stats)) item.price else 0
     }).coerceAtLeast(0)
     val animatedBalance by animateIntAsState(balance, animationSpec = tween(360), label = "storeCoinCount")
 
-    val items = remember(tab) {
-        CoinShopCatalog.items.filter {
+    val items = remember(tab, storeItems) {
+        storeItems.filter {
             if (tab == StoreTab.CARD_DECKS) it.kind == CoinCosmeticKind.CARD_BACK
             else it.kind == CoinCosmeticKind.TABLE_THEME
         }.sortedBy { it.price > 0 }
     }
-    val previewDeckName = itemsForKind(CoinCosmeticKind.CARD_BACK)
+    val previewDeckName = itemsForKind(storeItems, CoinCosmeticKind.CARD_BACK)
         .firstOrNull { it.key == previewCardBack }?.name ?: "${previewCardBack.lowercase().replaceFirstChar { it.uppercase() }} Deck"
-    val previewTableName = itemsForKind(CoinCosmeticKind.TABLE_THEME)
+    val previewTableName = itemsForKind(storeItems, CoinCosmeticKind.TABLE_THEME)
         .firstOrNull { it.key == previewTableTheme }?.name ?: "${TableThemeOption.fromKey(previewTableTheme).displayName} Table"
 
     Column(
@@ -173,6 +177,15 @@ fun TrumpClubStoreScreen(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (catalog.isLoading && !catalog.hasSnapshot) {
+                Text("Loading store items…", color = tc.textSecondary)
+            } else if (catalog.error != null) {
+                Text(catalog.error, color = tc.dangerCoral)
+                Text("Retry", modifier = Modifier.clickable(onClick = onRefreshCatalog), color = Brass, fontWeight = FontWeight.Bold)
+            } else if (storeItems.isEmpty()) {
+                Text("No store items are available right now.", color = tc.textSecondary)
+                Text("Refresh", modifier = Modifier.clickable(onClick = onRefreshCatalog), color = Brass, fontWeight = FontWeight.Bold)
+            }
             items.chunked(2).forEach { rowItems ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowItems.forEach { item ->
@@ -250,11 +263,11 @@ fun TrumpClubStoreScreen(
                                             onEquip(item)
                                             focusedItem = null
                                             unlockedItem = item
-                                        } else message = "Purchase could not be completed. Please try again."
+                                        } else message = "Purchase unavailable or item price changed. Refresh the store and try again."
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (_: Exception) {
-                                        message = "Purchase could not be completed. Please try again."
+                                        message = "Purchase unavailable. Check your connection and try again."
                                     } finally {
                                         busyItemId = null
                                     }
@@ -449,11 +462,8 @@ private enum class Rarity(val label: String) {
     CLUB_CLASSIC("CLUB CLASSIC"), ROYAL_EDITION("ROYAL EDITION"), GRANDMASTER("GRANDMASTER")
 }
 
-private fun rarityFor(item: CoinShopItem): Rarity = when (item.key) {
-    "EMERALD", "GOLD", "ONYX", "ROYAL_EMERALD" -> Rarity.CLUB_CLASSIC
-    "CRIMSON", "SAPPHIRE", "ESPRESSO_LOUNGE" -> Rarity.ROYAL_EDITION
-    else -> Rarity.GRANDMASTER
-}
+private fun rarityFor(item: CoinShopItem): Rarity =
+    Rarity.entries.firstOrNull { it.name == item.rarity } ?: Rarity.CLUB_CLASSIC
 
 @Composable
 private fun CosmeticPreview(
@@ -680,7 +690,7 @@ private fun EarnRule(label: String, reward: String, destination: String, onClick
     }
 }
 
-private fun itemsForKind(kind: CoinCosmeticKind) = CoinShopCatalog.items.filter { it.kind == kind }
+private fun itemsForKind(items: List<CoinShopItem>, kind: CoinCosmeticKind) = items.filter { it.kind == kind }
 
 private fun isOwned(item: CoinShopItem, stats: PlayerStats, purchasedItems: Set<String>) =
     item.price == 0 || CoinShopCatalog.isOwned(item, stats) || item.id in purchasedItems

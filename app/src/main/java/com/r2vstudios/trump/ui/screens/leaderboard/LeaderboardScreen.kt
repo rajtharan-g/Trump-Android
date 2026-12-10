@@ -55,14 +55,21 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
+import com.r2vstudios.trump.ui.components.avatarBackgroundColor
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.UserAvatarContent
 import com.r2vstudios.trump.domain.model.ProfileCatalog
@@ -105,8 +113,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private const val LEADERBOARD_PAGE_SIZE = 7
+private const val REFRESH_SPIN_MILLIS = 800
+private val RefreshGold = Color(0xFFD4AF37)
+private val RefreshCream = Color(0xFFFAF6EE)
 
 private enum class LeaderboardSortMode(val label: String) {
     POINTS("Points"),
@@ -120,6 +132,7 @@ private data class RankedLeaderboardItem(
     val entry: LeaderboardEntry
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
@@ -134,6 +147,8 @@ fun LeaderboardScreen(
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val pullRefreshState = rememberPullToRefreshState()
     var sortMode by remember { mutableStateOf(LeaderboardSortMode.POINTS) }
     var currentPage by remember { mutableIntStateOf(0) }
     var sheetVisible by remember { mutableStateOf(false) }
@@ -154,7 +169,7 @@ fun LeaderboardScreen(
             LeaderboardSortMode.RATING -> compareByDescending<LeaderboardEntry> { it.skillRating }
                 .thenByDescending { it.totalPoints }
         }
-        entries.map { entry ->
+        entries.orEmpty().map { entry ->
             if (entry.isCurrentUser && entry.countryCode.isBlank()) entry.copy(countryCode = currentCountryCode) else entry
         }.sortedWith(comparator).mapIndexed { index, entry ->
             RankedLeaderboardItem(rank = index + 1, entry = entry)
@@ -188,16 +203,25 @@ fun LeaderboardScreen(
         if (from < to) restEntries.subList(from, to) else emptyList()
     }
 
-    val refreshSpin = rememberInfiniteTransition(label = "lbRefresh")
-    val refreshAngle by refreshSpin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "refreshRot"
-    )
+    val refreshAngle = remember { Animatable(0f) }
+    var refreshRequest by remember { mutableIntStateOf(0) }
+    var lastCompletedSpin by remember { mutableIntStateOf(0) }
+    val onRefresh: () -> Unit = {
+        if (viewModel.refresh()) refreshRequest++
+    }
+    LaunchedEffect(isRefreshing, refreshRequest) {
+        val request = refreshRequest
+        // Restart only at a full turn so both repeat and settle have the same angular velocity.
+        if (isRefreshing || request != lastCompletedSpin || refreshAngle.value > 0f) {
+            do {
+                val remainingMillis = (REFRESH_SPIN_MILLIS * (360f - refreshAngle.value) / 360f)
+                    .roundToInt()
+                refreshAngle.animateTo(360f, tween(remainingMillis, easing = LinearEasing))
+                refreshAngle.snapTo(0f)
+                lastCompletedSpin = request
+            } while (isRefreshing)
+        }
+    }
 
     val tc = TrumpTheme.colors
     Column(
@@ -267,23 +291,36 @@ fun LeaderboardScreen(
             }
 
             IconButton(
-                onClick = { viewModel.refresh() },
+                onClick = onRefresh,
+                enabled = !isLoading && !isRefreshing,
                 modifier = Modifier.align(Alignment.CenterEnd).size(36.dp).clip(CircleShape)
-                    .background(Color(0xFFFAF6EE))
-                    .border(1.5.dp, Color(0xFFD4AF37), CircleShape)
+                    .background(RefreshCream)
+                    .border(1.5.dp, RefreshGold, CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = "Refresh",
                     tint = Color(0xFFC89D54),
                     modifier = Modifier.graphicsLayer {
-                        rotationZ = if (isLoading) refreshAngle else 0f
+                        rotationZ = refreshAngle.value
                     }.size(20.dp)
                 )
             }
         }
 
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            state = pullRefreshState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = RefreshGold,
+                    containerColor = RefreshCream
+                )
+            },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -295,216 +332,267 @@ fun LeaderboardScreen(
                     }
                 )
         ) {
-        Spacer(modifier = Modifier.height(6.dp))
+            Column(Modifier.fillMaxSize()) {
+                Spacer(modifier = Modifier.height(6.dp))
 
-        // Animated Sort Mode Switcher
-        if (sortedEntries.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = tc.surface,
-                border = BorderStroke(1.dp, tc.border.copy(alpha = 0.65f)),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    LeaderboardSortMode.entries.forEach { mode ->
-                        val selected = sortMode == mode
-                        val chipBg by animateColorAsState(
-                            targetValue = if (selected) tc.ctaTop else Color.Transparent,
-                            animationSpec = tween(220),
-                            label = "sortBg_${mode.name}"
-                        )
-                        val chipText by animateColorAsState(
-                            targetValue = if (selected) tc.ctaText else tc.textSecondary,
-                            animationSpec = tween(220),
-                            label = "sortText_${mode.name}"
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = chipBg,
-                            border = if (selected) BorderStroke(1.dp, tc.gold) else null,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { sortMode = mode }
-                        ) {
-                            Text(
-                                text = mode.label,
-                                color = chipText,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier.padding(vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (isLoading) {
-            BrandedLoadingScreen(
-                message = "Loading Rankings…",
-                modifier = Modifier.weight(1f)
-            )
-        } else if (sortedEntries.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = tc.surface,
-                    border = BorderStroke(1.2.dp, tc.border),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        RoyalSpadeCrest(size = 64.dp)
-                        Text(
-                            text = "No Rankings Yet",
-                            color = tc.textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "Complete your first match against bots or online friends to claim a spot on the podium.",
-                            color = tc.textSecondary,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 18.sp
-                        )
-                    }
-                }
-            }
-        } else {
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Animated Stepped Top-3 Champion Podium
-            TopThreeSteppedPodium(
-                topThree = topThree,
-                sortMode = sortMode
-            )
-
-            // Animated Bottom Sheet for #4+ Rankings & Pagination
-            AnimatedVisibility(
-                visible = sheetVisible,
-                enter = slideInVertically(
-                    initialOffsetY = { it / 4 },
-                    animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
-                ) + fadeIn(tween(240)),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    color = Color(0xFFFAF6EE),
-                    border = BorderStroke(1.dp, Color(0xFFE5DCC5)),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Column(
+                // Animated Sort Mode Switcher
+                if (sortedEntries.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tc.surface,
+                        border = BorderStroke(1.dp, tc.border.copy(alpha = 0.65f)),
+                        shadowElevation = 2.dp,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
-                        if (restEntries.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "More challengers will appear here as players join.",
-                                    color = tc.textSecondary,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LeaderboardSortMode.entries.forEach { mode ->
+                                val selected = sortMode == mode
+                                val chipBg by animateColorAsState(
+                                    targetValue = if (selected) tc.ctaTop else Color.Transparent,
+                                    animationSpec = tween(220),
+                                    label = "sortBg_${mode.name}"
                                 )
-                            }
-                        } else {
-                            AnimatedContent(
-                                targetState = safePage to sortMode,
-                                transitionSpec = {
-                                    val forward = targetState.first >= initialState.first
-                                    (slideInHorizontally(tween(220)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(200))) togetherWith
-                                        (slideOutHorizontally(tween(180)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(150)))
-                                },
-                                label = "lbPageTransition",
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            ) { _ ->
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                val chipText by animateColorAsState(
+                                    targetValue = if (selected) tc.ctaText else tc.textSecondary,
+                                    animationSpec = tween(220),
+                                    label = "sortText_${mode.name}"
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = chipBg,
+                                    border = if (selected) BorderStroke(1.dp, tc.gold) else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { sortMode = mode }
                                 ) {
-                                    itemsIndexed(pageItems, key = { _, it -> it.entry.uid }) { idx, ranked ->
-                                        AnimatedLeaderboardRow(
-                                            indexInPage = idx,
-                                            rank = ranked.rank,
-                                            item = ranked.entry,
-                                            sortMode = sortMode,
-                                            currentAvatarIcon = currentAvatarIcon,
-                                            currentPhotoUrl = currentPhotoUrl,
-                                            currentUseCustomAvatar = currentUseCustomAvatar
-                                        )
-                                    }
+                                    Text(
+                                        text = mode.label,
+                                        color = chipText,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(vertical = 7.dp)
+                                    )
                                 }
                             }
                         }
+                    }
+                }
 
-                        if (restEntries.size > LEADERBOARD_PAGE_SIZE) {
-                            PaginationBar(
-                                currentPage = safePage,
-                                totalPages = totalPages,
-                                onPrev = { if (safePage > 0) currentPage = safePage - 1 },
-                                onNext = { if (safePage < totalPages - 1) currentPage = safePage + 1 }
-                            )
+                if (isLoading) {
+                    BrandedLoadingScreen(
+                        message = "Loading Rankings…",
+                        modifier = Modifier.weight(1f)
+                    )
+                } else if (sortedEntries.isEmpty()) {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        item {
+                            Box(
+                                modifier = Modifier.fillParentMaxSize().padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LeaderboardStatusCard(
+                                    unavailable = entries == null,
+                                    isRefreshing = isRefreshing,
+                                    onRetry = onRefresh
+                                )
+                            }
                         }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                        // Keep the player's own standing visible below the scrolling list.
-                        pinnedCurrentUser?.let { pinned ->
-                            val goalCallout = leaderboardGoalCallout(
-                                rank = pinned.rank,
-                                entry = pinned.entry,
-                                first = sortedEntries.getOrNull(0)?.entry,
-                                second = sortedEntries.getOrNull(1)?.entry,
-                                third = sortedEntries.getOrNull(2)?.entry,
-                                sortMode = sortMode
-                            )
-                            LeaderboardRow(
-                                rank = pinned.rank,
-                                item = pinned.entry,
-                                sortMode = sortMode,
-                                goalCallout = goalCallout,
-                                currentAvatarIcon = currentAvatarIcon,
-                                currentPhotoUrl = currentPhotoUrl,
-                                currentUseCustomAvatar = currentUseCustomAvatar
-                            )
+                    // Animated Stepped Top-3 Champion Podium
+                    TopThreeSteppedPodium(
+                        topThree = topThree,
+                        sortMode = sortMode,
+                        currentAvatarIcon = currentAvatarIcon
+                    )
+
+                    // Animated Bottom Sheet for #4+ Rankings & Pagination
+                    AnimatedVisibility(
+                        visible = sheetVisible,
+                        enter = slideInVertically(
+                            initialOffsetY = { it / 4 },
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                        ) + fadeIn(tween(240)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                            color = Color(0xFFFAF6EE),
+                            border = BorderStroke(1.dp, Color(0xFFE5DCC5)),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (restEntries.isEmpty()) {
+                                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                                        item {
+                                            Box(
+                                                modifier = Modifier.fillParentMaxSize(),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "More challengers will appear here as players join.",
+                                                    color = tc.textSecondary,
+                                                    fontSize = 13.sp,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    AnimatedContent(
+                                        targetState = safePage to sortMode,
+                                        transitionSpec = {
+                                            val forward = targetState.first >= initialState.first
+                                            (slideInHorizontally(tween(220)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(200))) togetherWith
+                                                (slideOutHorizontally(tween(180)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(150)))
+                                        },
+                                        label = "lbPageTransition",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                    ) { _ ->
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(bottom = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            itemsIndexed(pageItems, key = { _, it -> it.entry.uid }) { idx, ranked ->
+                                                AnimatedLeaderboardRow(
+                                                    indexInPage = idx,
+                                                    rank = ranked.rank,
+                                                    item = ranked.entry,
+                                                    sortMode = sortMode,
+                                                    currentAvatarIcon = currentAvatarIcon,
+                                                    currentPhotoUrl = currentPhotoUrl,
+                                                    currentUseCustomAvatar = currentUseCustomAvatar
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (restEntries.size > LEADERBOARD_PAGE_SIZE) {
+                                    PaginationBar(
+                                        currentPage = safePage,
+                                        totalPages = totalPages,
+                                        onPrev = { if (safePage > 0) currentPage = safePage - 1 },
+                                        onNext = { if (safePage < totalPages - 1) currentPage = safePage + 1 }
+                                    )
+                                }
+
+                                // Keep the player's own standing visible below the scrolling list.
+                                pinnedCurrentUser?.let { pinned ->
+                                    val goalCallout = leaderboardGoalCallout(
+                                        rank = pinned.rank,
+                                        entry = pinned.entry,
+                                        first = sortedEntries.getOrNull(0)?.entry,
+                                        second = sortedEntries.getOrNull(1)?.entry,
+                                        third = sortedEntries.getOrNull(2)?.entry,
+                                        sortMode = sortMode
+                                    )
+                                    LeaderboardRow(
+                                        rank = pinned.rank,
+                                        item = pinned.entry,
+                                        sortMode = sortMode,
+                                        goalCallout = goalCallout,
+                                        currentAvatarIcon = currentAvatarIcon,
+                                        currentPhotoUrl = currentPhotoUrl,
+                                        currentUseCustomAvatar = currentUseCustomAvatar
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LeaderboardStatusCard(
+    unavailable: Boolean,
+    isRefreshing: Boolean,
+    onRetry: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = tc.surface,
+        border = BorderStroke(1.2.dp, tc.border),
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            RoyalSpadeCrest(size = 64.dp)
+            Text(
+                text = if (unavailable) "Leaderboard Unavailable" else "No Rankings Yet",
+                color = tc.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = if (unavailable) {
+                    "Rankings couldn’t be loaded. Try again."
+                } else {
+                    "Sign in and complete a match to earn a spot on the leaderboard."
+                },
+                color = tc.textSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 18.sp
+            )
+            if (unavailable) {
+                Button(
+                    onClick = onRetry,
+                    enabled = !isRefreshing,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EspressoBtnBottom,
+                        contentColor = RefreshCream,
+                        disabledContainerColor = EspressoBtnBottom
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.widthIn(min = 76.dp).height(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = RefreshCream,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Try Again")
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -512,7 +600,8 @@ fun LeaderboardScreen(
 @Composable
 private fun TopThreeSteppedPodium(
     topThree: List<RankedLeaderboardItem>,
-    sortMode: LeaderboardSortMode
+    sortMode: LeaderboardSortMode,
+    currentAvatarIcon: String
 ) {
     val isShortScreen = LocalConfiguration.current.screenHeightDp < 680
     val sideAvatar = if (isShortScreen) 48.dp else 60.dp
@@ -542,7 +631,8 @@ private fun TopThreeSteppedPodium(
                     medalSecondary = Color(0xFF8C96A3),
                     pedestalHeight = sidePedestal + if (isShortScreen) 6.dp else 8.dp,
                     pedestalColors = listOf(Color(0xFF94A0AE), Color(0xFF626C78)),
-                    entranceDelayMs = 110L
+                    entranceDelayMs = 110L,
+                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon)
                 )
             }
         }
@@ -558,7 +648,8 @@ private fun TopThreeSteppedPodium(
                     pedestalHeight = centerPedestal,
                     pedestalColors = listOf(BrassGoldBright, BrassGold),
                     showCrown = true,
-                    entranceDelayMs = 20L
+                    entranceDelayMs = 20L,
+                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon)
                 )
             }
         }
@@ -573,7 +664,8 @@ private fun TopThreeSteppedPodium(
                     medalSecondary = Color(0xFF9C5E2D),
                     pedestalHeight = sidePedestal,
                     pedestalColors = listOf(Color(0xFFC07F47), Color(0xFF8A5226)),
-                    entranceDelayMs = 190L
+                    entranceDelayMs = 190L,
+                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon)
                 )
             }
         }
@@ -591,7 +683,8 @@ private fun PodiumAvatarColumn(
     pedestalHeight: Dp,
     pedestalColors: List<Color>,
     showCrown: Boolean = false,
-    entranceDelayMs: Long = 0L
+    entranceDelayMs: Long = 0L,
+    currentAvatarColor: Color
 ) {
     val tc = TrumpTheme.colors
     val item = ranked.entry
@@ -751,7 +844,7 @@ private fun PodiumAvatarColumn(
             Surface(
                 shape = CircleShape,
                 color = when {
-                    item.isCurrentUser -> EspressoBtnTop
+                    item.isCurrentUser -> currentAvatarColor
                     item.isBot -> leaderboardBotTint(item.uid).copy(alpha = 0.22f)
                     else -> tc.surface
                 },
@@ -765,7 +858,7 @@ private fun PodiumAvatarColumn(
                     } else {
                         Text(
                             text = avatarInitials(item.displayName),
-                            color = if (item.isCurrentUser) BrassGoldBright else tc.textPrimary,
+                            color = tc.textPrimary,
                             fontSize = if (showCrown) 24.sp else 18.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -1002,7 +1095,7 @@ private fun LeaderboardRow(
                     Surface(
                         shape = CircleShape,
                         color = when {
-                            isMe -> BrassGold
+                            isMe -> avatarBackgroundColor(currentAvatarIcon)
                             item.isBot -> botTint.copy(alpha = 0.18f)
                             else -> tc.bgWarm
                         },

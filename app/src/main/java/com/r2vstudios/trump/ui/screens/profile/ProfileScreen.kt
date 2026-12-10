@@ -133,7 +133,7 @@ fun ProfileScreen(
     val context = LocalContext.current
 
     val selectedCountry = ProfileCatalog.countryForCode(preferences.countryCode)
-    val displayName = preferences.playerHandle.ifBlank { "tharanit99" }
+    val displayName = preferences.playerHandle.ifBlank { "Player" }
 
     val rootModifier = if (popupMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     Column(modifier = rootModifier.background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))) {
@@ -255,7 +255,7 @@ fun ProfileScreen(
             currentAvatar = preferences.avatarIcon,
             onDismiss = { showEditHandleAvatar = false },
             onSave = { handle, avatar ->
-                onUpdatePreferences { it.copy(playerHandle = handle, avatarIcon = avatar, useCustomAvatar = true) }
+                onUpdatePreferences { it.copy(playerHandle = handle, playerHandleCustom = true, avatarIcon = avatar, useCustomAvatar = true) }
                 showEditHandleAvatar = false
             }
         )
@@ -382,22 +382,15 @@ private fun ProfileIdentityCard(
                     }
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(7.dp),
-                color = tc.surfaceElevated,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.58f)),
-                modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onEdit)
+            Box(
+                modifier = Modifier.size(34.dp).clickable(onClick = onEdit),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.size(34.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit profile", tint = tc.gold, modifier = Modifier.size(16.dp))
-                }
-                }
+                Icon(Icons.Filled.Edit, contentDescription = "Edit profile", tint = tc.gold, modifier = Modifier.size(18.dp))
             }
         }
     }
+}
 }
 
 @Composable
@@ -1035,7 +1028,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                         Surface(
                             onClick = { selectedBadgeLabel = if (selected) null else badge.label },
                             shape = RoundedCornerShape(16.dp),
-                            color = if (badge.earned) Color(0xFFFFFBF4) else tc.surfaceElevated,
+                            color = Color.Transparent,
                             border = BorderStroke(
                                 width = if (selected || badge.earned) 1.6.dp else 1.dp,
                                 color = when {
@@ -1158,7 +1151,7 @@ private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
     val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(13.dp),
-        color = tc.surfaceElevated.copy(alpha = 0.72f),
+        color = Color.Transparent,
         border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.38f)),
         modifier = modifier.height(164.dp)
     ) {

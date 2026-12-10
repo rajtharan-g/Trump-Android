@@ -26,3 +26,6 @@ app/google-services.json
 .DS_Store
 *.log
 *.hprof
+
+# Per-environment Firebase configs
+app/src/**/google-services.json

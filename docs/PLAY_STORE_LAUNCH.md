@@ -33,7 +33,7 @@ Use real app captures. Keep the same claims and locale across the listing text a
 ## Release checks
 
 - Confirm the application ID is `com.r2vstudios.trump`, increment `versionCode`, and verify the release build uses the upload key enrolled in Play App Signing.
-- Create and sign a release Android App Bundle (`.aab`). Keep the upload key and passwords outside source control.
+- Create and sign a release Android App Bundle (`.aab`) with `./gradlew :app:bundleProdRelease`. Keep the upload key and passwords outside source control.
 - Check Play Console's current target API requirement before submission. The project currently targets API 36.
 - Complete the Data safety form against Firebase Authentication, Firestore, Realtime Database, Analytics, Crashlytics, Cloud Messaging, and the shipped SDK behavior.
 - Add the privacy policy URL (`https://trump-576bd.web.app/privacy`) and account deletion URL (`https://trump-576bd.web.app/delete-account`). Confirm both load publicly.

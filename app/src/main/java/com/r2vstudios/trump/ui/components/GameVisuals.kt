@@ -5,9 +5,7 @@ import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -19,7 +17,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -315,22 +312,7 @@ fun TactileGameButton(
     maxLines: Int = Int.MAX_VALUE,
     leadingContent: (@Composable () -> Unit)? = null
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.976f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-        label = "clayButtonScale"
-    )
-    val shadowElevation by animateDpAsState(
-        targetValue = when {
-            !enabled -> 0.dp
-            pressed -> 2.dp
-            else -> 7.dp
-        },
-        animationSpec = tween(90),
-        label = "clayButtonElevation"
-    )
+    val shadowElevation = if (enabled) 7.dp else 0.dp
     val buttonHeight = height.coerceAtLeast(48.dp)
     val cornerRadius = 12.dp
     val shape = RoundedCornerShape(cornerRadius)
@@ -413,15 +395,11 @@ fun TactileGameButton(
         modifier = modifier
             .requiredHeight(buttonHeight)
             .alpha(if (enabled) 1f else 0.45f)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
             .trumpShadow(elevation = shadowElevation, shape = shape)
             .clip(shape)
             .background(surfaceBrush)
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
@@ -429,10 +407,6 @@ fun TactileGameButton(
             )
             .drawWithContent {
                 drawContent()
-
-                if (pressed && enabled) {
-                    drawRect(Color.Black.copy(alpha = 0.08f))
-                }
 
                 val radiusPx = cornerRadius.toPx()
                 val strokePx = 0.85.dp.toPx()

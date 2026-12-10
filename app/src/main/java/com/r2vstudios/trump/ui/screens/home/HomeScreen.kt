@@ -70,7 +70,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
@@ -105,6 +104,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
@@ -191,7 +191,7 @@ fun HomeScreen(
     accountStatusMessage: String? = null,
     onGoogleSignIn: (com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult) -> Unit = {},
     onSignOut: () -> Unit = {},
-    onPurchaseCosmetic: suspend (String) -> Boolean = { false },
+    onPurchaseCosmetic: suspend (com.r2vstudios.trump.domain.model.CoinShopItem) -> Boolean = { false },
     onOpenCoinWallet: () -> Unit = {}
 ) {
     val coinBalance = playerStats?.coins ?: 0
@@ -202,7 +202,6 @@ fun HomeScreen(
     )
     var lastCoinBalance by remember { mutableIntStateOf(coinBalance) }
     var hasInitialCoinBalance by remember { mutableStateOf(playerStats != null) }
-    var coinRewardAmount by remember { mutableIntStateOf(0) }
     var coinRewardPulse by remember { mutableIntStateOf(0) }
     val coinIconScale = remember { Animatable(1f) }
     LaunchedEffect(coinBalance, playerStats != null) {
@@ -215,17 +214,13 @@ fun HomeScreen(
         val earned = coinBalance - lastCoinBalance
         lastCoinBalance = coinBalance
         if (earned > 0) {
-            coinRewardAmount = earned
             coinRewardPulse++
         }
     }
     LaunchedEffect(coinRewardPulse) {
         if (coinRewardPulse == 0) return@LaunchedEffect
-        val currentPulse = coinRewardPulse
         coinIconScale.animateTo(1.22f, tween(durationMillis = 110))
         coinIconScale.animateTo(1f, tween(durationMillis = 230))
-        kotlinx.coroutines.delay(850)
-        if (coinRewardPulse == currentPulse) coinRewardAmount = 0
     }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -477,7 +472,14 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
-                        modifier = Modifier.clickable(onClick = onOpenCoinWallet).padding(start = 10.dp),
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onOpenCoinWallet
+                            )
+                            .padding(start = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Surface(
@@ -520,25 +522,16 @@ fun HomeScreen(
                             size = 34.dp,
                             modifier = Modifier.align(Alignment.CenterStart).offset(x = (-5).dp).scale(coinIconScale.value)
                         )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = coinRewardAmount > 0,
-                            modifier = Modifier.align(Alignment.TopCenter).offset(x = 17.dp, y = (-8).dp),
-                            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.7f) + slideInVertically { it / 2 },
-                            exit = fadeOut(tween(180)) + slideOutVertically { -it }
-                        ) {
-                            Text(
-                                text = "+$coinRewardAmount",
-                                color = Color(0xFF8A6824),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
-                            )
-                        }
                     }
-                    IconButton(
-                        onClick = { showSettingsDialog = true },
+                    Box(
                         modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFAF6EE))
                             .border(1.5.dp, Color(0xFFD4AF37), CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button
+                            ) { showSettingsDialog = true },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Settings,

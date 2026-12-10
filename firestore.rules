@@ -1,6 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Store catalog documents: schemaVersion (int), key/kind/name/description/rarity
+    // (strings), price/sortOrder (ints), enabled (bool). Admin tools manage writes.
+    match /storeItems/{itemId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
     match /leaderboard/{uid} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null

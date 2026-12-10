@@ -1,3 +1,5 @@
+import com.google.gms.googleservices.GoogleServicesTask
+import groovy.json.JsonSlurper
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -7,11 +9,47 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-    apply(plugin = "com.google.firebase.crashlytics")
+val prodFirebaseProject = "trump-576bd"
+val prodApplicationId = "com.r2vstudios.trump"
+val devFirebaseConfig = file("src/dev/google-services.json")
+val prodFirebaseConfig = file("src/prod/google-services.json")
+val legacyFirebaseConfig = file("google-services.json")
+
+fun firebaseProjectId(configText: String): String {
+    val projectInfo = (JsonSlurper().parseText(configText) as? Map<*, *>)?.get("project_info") as? Map<*, *>
+    return projectInfo?.get("project_id") as? String
+        ?: throw GradleException("Firebase configuration is missing project_info.project_id.")
+}
+
+val devFirebaseProject = providers.fileContents(layout.projectDirectory.file("src/dev/google-services.json"))
+    .asText.map(::firebaseProjectId)
+val devInviteHost = devFirebaseProject.map { "$it.web.app" }.getOrElse("trump-dev.invalid")
+
+tasks.withType<GoogleServicesTask>().configureEach {
+    doFirst {
+        val selected = googleServicesJsonFiles.get().firstOrNull { it.isFile }
+        val isDev = applicationId.get() == "$prodApplicationId.dev"
+        val validLocation = if (isDev) {
+            selected == devFirebaseConfig
+        } else {
+            selected == prodFirebaseConfig || selected == legacyFirebaseConfig
+        }
+        if (!validLocation) {
+            val path = if (isDev) "app/src/dev/google-services.json" else "app/src/prod/google-services.json"
+            throw GradleException("Add the Firebase configuration for ${applicationId.get()} at $path.")
+        }
+
+        val projectId = firebaseProjectId(checkNotNull(selected).readText())
+        val isProdProject = projectId == prodFirebaseProject
+        val projectMatchesVariant = if (isDev) !isProdProject else isProdProject
+        if (!projectMatchesVariant) {
+            throw GradleException("Firebase project $projectId does not match ${applicationId.get()}.")
+        }
+    }
 }
 
 ksp {
@@ -51,6 +89,7 @@ val releaseKeyAlias = System.getenv("TRUMP_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("TRUMP_KEY_PASSWORD")
     ?: keystoreProps.getProperty("keyPassword")
 
+val devDebugKeystore = rootProject.file("trump-dev-debug.jks")
 val releaseKeystoreFile = releaseStorePath?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
 val hasReleaseSigning = releaseKeystoreFile?.exists() == true &&
     !releaseStorePassword.isNullOrBlank() &&
@@ -62,7 +101,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.r2vstudios.trump"
+        applicationId = prodApplicationId
         minSdk = 28
         targetSdk = 36
         versionCode = computedVersionCode
@@ -71,7 +110,35 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    flavorDimensions += "environment"
+    productFlavors {
+        create("dev") {
+            dimension = "environment"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["inviteHost"] = devInviteHost
+            manifestPlaceholders["inviteScheme"] = "trump52-dev"
+            buildConfigField("String", "INVITE_HOST", "\"$devInviteHost\"")
+            buildConfigField("String", "INVITE_SCHEME", "\"trump52-dev\"")
+        }
+        create("prod") {
+            dimension = "environment"
+            manifestPlaceholders["inviteHost"] = "$prodFirebaseProject.web.app"
+            manifestPlaceholders["inviteScheme"] = "trump52"
+            buildConfigField("String", "INVITE_HOST", "\"$prodFirebaseProject.web.app\"")
+            buildConfigField("String", "INVITE_SCHEME", "\"trump52\"")
+        }
+    }
+
     signingConfigs {
+        if (devDebugKeystore.isFile) {
+            create("devDebug") {
+                storeFile = devDebugKeystore
+                storePassword = "android"
+                keyAlias = "trumpdevdebug"
+                keyPassword = "android"
+            }
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = releaseKeystoreFile
@@ -132,6 +199,18 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withFlavor("environment" to "dev").withBuildType("debug")) { variant ->
+        android.signingConfigs.findByName("devDebug")?.let { signing ->
+            variant.signingConfig?.setConfig(signing)
+        }
+    }
+
+    beforeVariants(selector().withFlavor("environment" to "dev").withBuildType("release")) {
+        it.enable = false
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
@@ -140,7 +219,10 @@ kotlin {
 
 gradle.taskGraph.whenReady {
     val runningReleasePackage = allTasks.any { task ->
-        task.name in setOf("bundleRelease", "assembleRelease", "packageReleaseBundle", "signReleaseBundle")
+        task.project == project && task.name in setOf(
+            "assembleProdRelease", "bundleProdRelease", "packageProdRelease",
+            "packageProdReleaseBundle", "signProdReleaseBundle"
+        )
     }
     if (runningReleasePackage && !hasReleaseSigning) {
         throw GradleException(

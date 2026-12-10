@@ -44,11 +44,7 @@ object AppErrorHandler {
         }
         if (error is FirebaseAuthException) {
             return when (error.errorCode) {
-                "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_INVALID_EMAIL" ->
-                    "Check your email and password, then try again."
-                "ERROR_EMAIL_ALREADY_IN_USE" -> "This email already has an account. Sign in instead."
-                "ERROR_WEAK_PASSWORD" -> "Choose a stronger password and try again."
-                "ERROR_USER_NOT_FOUND" -> "No account found for that email. Check it or create an account."
+                "ERROR_INVALID_CREDENTIAL" -> "The sign-in credentials could not be verified. Try again."
                 "ERROR_USER_DISABLED" -> "This account is unavailable. Contact support if you need help."
                 "ERROR_REQUIRES_RECENT_LOGIN" -> "Sign in again before deleting your account."
                 "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Wait a moment and try again."
