@@ -22,6 +22,14 @@ interface AuthRepository {
         preferredPhotoUrl: String? = null
     ): Result<UserProfile>
     suspend fun updateDisplayName(displayName: String): Result<UserProfile>
+    suspend fun unlinkAuthProvider(providerId: String): Result<UserProfile>
     suspend fun signOut()
-    suspend fun deleteAccount(): Result<Unit>
+    suspend fun deleteAccount(
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication
+    ): Result<Unit>
 }
+
+data class ProviderReauthentication(
+    val providerId: String,
+    val token: String
+)

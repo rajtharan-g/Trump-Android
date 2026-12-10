@@ -899,6 +899,7 @@ class GameViewModel(
         }
         if (next.phase == GamePhase.MATCH_OVER && previous?.phase != GamePhase.MATCH_OVER) {
             soundEffects.playMatchComplete()
+            soundEffects.playCoinReward()
             return
         }
         val prevTrickCount = previous?.currentTrick?.size ?: 0

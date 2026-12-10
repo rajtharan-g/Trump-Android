@@ -116,6 +116,10 @@ fun TrumpNavGraph(
     val pushSnackbarHostState = remember { SnackbarHostState() }
     val isNetworkOnline by container.isNetworkOnline.collectAsStateWithLifecycle()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
+    val configVersionTick by container.remoteConfigManager.configVersionTick.collectAsStateWithLifecycle()
+    val firstRoundSpotlightEnabled = remember(configVersionTick) {
+        container.remoteConfigManager.firstRoundSpotlightEnabled
+    }
 
     LaunchedEffect(Unit) {
         container.remoteConfigManager.initializeAndFetch()
@@ -186,6 +190,7 @@ fun TrumpNavGraph(
                     val stats = container.localStorage.getPlayerStats(latestUid)
                     NotificationHelper.scheduleBackgroundReminderIfNeeded(
                         context = context,
+                        remoteConfig = container.remoteConfigManager,
                         pendingMatchSummary = pending?.let { "Round ${it.currentRound}/${it.totalRounds}" },
                         dailyStreakDays = stats?.currentDailyStreak ?: 0
                     )
@@ -350,7 +355,6 @@ fun TrumpNavGraph(
                 },
                 onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
                 onUpdatePreferences = { container.updatePreferences(it) },
-                onSaveDisplayName = profileViewModel::saveDisplayName,
                 onQuickMatch = { rounds ->
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "quick_match"); putInt("round_count", rounds) }
                     navController.navigate(Routes.onlineLobby(quick = true, deals = rounds))
@@ -390,8 +394,13 @@ fun TrumpNavGraph(
                 onDismissNotification = notificationViewModel::dismiss,
                 onClearNotifications = notificationViewModel::clearAll,
                 onOpenInviteRoom = { roomCode -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode)) },
-                onOpenAccount = { navController.navigate(Routes.AUTH) },
+                onOpenAccount = {
+                    if (!navController.popBackStack(Routes.AUTH, inclusive = false)) {
+                        navController.navigate(Routes.AUTH)
+                    }
+                },
                 hasDismissedFirstRoundSpotlight = container.localStorage.hasCompletedFirstPlayFlow(),
+                firstRoundSpotlightEnabled = firstRoundSpotlightEnabled,
                 onDismissFirstRoundSpotlight = container.localStorage::markFirstPlayFlowCompleted,
                 onSignOut = authViewModel::signOut,
                 completedLessons = completedLessons,
@@ -554,12 +563,15 @@ fun TrumpNavGraph(
                 stats = profileUiState.stats,
                 preferences = preferences,
                 onUpdatePreferences = { container.updatePreferences(it) },
-                onSaveDisplayName = profileViewModel::saveDisplayName,
                 onGoogleSignIn = authViewModel::signInWithGoogle,
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
                 isAccountBusy = authIsBusy,
                 accountStatusMessage = authStatusMessage,
-                onOpenAccount = { navController.navigate(Routes.AUTH) },
+                onOpenAccount = {
+                    if (!navController.popBackStack(Routes.AUTH, inclusive = false)) {
+                        navController.navigate(Routes.AUTH)
+                    }
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -590,6 +602,19 @@ fun TrumpNavGraph(
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = false,
+                currentAvatarIcon = preferences.avatarIcon,
+                currentHandle = preferences.playerHandle,
+                onSaveInGameProfile = { handle, avatar ->
+                    container.updatePreferences {
+                        it.copy(playerHandle = handle, avatarIcon = avatar, useCustomAvatar = true)
+                    }
+                },
+                onAccountDeleted = {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.HOME) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
                 onBack = { navController.popBackStack() }
             )
         }

@@ -37,6 +37,8 @@ data class UserProfile(
     val isGuest: Boolean = true,
     val isCloudBacked: Boolean = false,
     val photoUrl: String? = null,
+    val authProviderIds: Set<String> = emptySet(),
+    val authProviderLabels: Map<String, String> = emptyMap(),
     val avatarIcon: String = "♠",
     val countryCode: String = ""
 )

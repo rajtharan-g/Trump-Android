@@ -143,7 +143,7 @@ fun EditProfileDialog(
                                 .padding(end = 40.dp)
                         ) {
                             Text(
-                                text = "Edit Profile",
+                                text = "Edit Player Profile",
                                 color = EspressoBtnText,
                                 fontFamily = TrumpUiFontFamily,
                                 fontSize = 18.sp,
@@ -244,7 +244,7 @@ fun EditProfileDialog(
         }
     } else {
         RoyalGameDialog(
-            title = "Edit Profile",
+            title = "Edit Player Profile",
             subtitle = subtitleText,
             onDismiss = onDismiss
         ) {

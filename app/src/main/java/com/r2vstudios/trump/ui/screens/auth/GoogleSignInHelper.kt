@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.credentials.CredentialManager
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
@@ -19,6 +20,11 @@ data class GoogleSignInResult(
 )
 
 object GoogleSignInHelper {
+
+    suspend fun clearCredentialState(context: Context) {
+        CredentialManager.create(context.findActivity() ?: context)
+            .clearCredentialState(ClearCredentialStateRequest())
+    }
 
     fun getWebClientId(context: Context): String? {
         val resId = context.resources.getIdentifier(

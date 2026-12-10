@@ -21,6 +21,7 @@ import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.MainActivity
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
+import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.local.LocalStorage
 import kotlinx.coroutines.tasks.await
 
@@ -31,9 +32,6 @@ object NotificationHelper {
     const val NOTIF_ID_LOBBY_READY = 4002
     const val NOTIF_ID_REMINDER = 4003
 
-    private const val PENDING_MATCH_REMINDER_DELAY_MS = 6L * 60L * 60L * 1000L
-    private const val DAILY_STREAK_REMINDER_DELAY_MS = 22L * 60L * 60L * 1000L
-    private const val REMINDER_COOLDOWN_MS = 48L * 60L * 60L * 1000L
     private const val LIVE_MATCH_ALERT_DEDUP_MS = 30_000L
 
     @Volatile
@@ -142,31 +140,32 @@ object NotificationHelper {
 
     fun scheduleBackgroundReminderIfNeeded(
         context: Context,
+        remoteConfig: RemoteConfigManager,
         pendingMatchSummary: String? = null,
         dailyStreakDays: Int = 0
     ) {
         val appCtx = context.applicationContext
         val storage = LocalStorage(appCtx)
         val prefs = storage.getAppPreferences()
-        if (!prefs.notificationsEnabled || !hasNotificationPermission(appCtx)) {
+        if (!remoteConfig.backgroundRemindersEnabled || !prefs.notificationsEnabled || !hasNotificationPermission(appCtx)) {
             cancelScheduledReminder(appCtx)
             return
         }
 
-        // Strict cooldown so reminders never feel spammy (max 1 every 48h).
+        // Apply the configured cooldown when scheduling a new reminder.
         val sinceLastReminderMs = System.currentTimeMillis() - storage.getLastReminderShownMs()
-        if (sinceLastReminderMs < REMINDER_COOLDOWN_MS) return
+        if (sinceLastReminderMs < remoteConfig.reminderCooldownMs) return
 
         val (title, body, delayMs) = when {
             !pendingMatchSummary.isNullOrBlank() -> Triple(
                 "Unfinished Match Waiting",
                 "You paused at $pendingMatchSummary — tap to finish your hand.",
-                PENDING_MATCH_REMINDER_DELAY_MS
+                remoteConfig.pendingMatchReminderDelayMs
             )
             dailyStreakDays >= 2 -> Triple(
                 "Keep Your ${dailyStreakDays}d Streak Alive",
                 "Play one round of Trump today to keep your daily streak going.",
-                DAILY_STREAK_REMINDER_DELAY_MS
+                remoteConfig.dailyStreakReminderDelayMs
             )
             else -> return
         }

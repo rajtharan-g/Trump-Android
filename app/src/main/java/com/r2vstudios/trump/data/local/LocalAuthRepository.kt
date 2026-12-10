@@ -3,6 +3,7 @@ package com.r2vstudios.trump.data.local
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.repository.AuthRepository
+import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +98,9 @@ class LocalAuthRepository(
         return Result.success(updated)
     }
 
+    override suspend fun unlinkAuthProvider(providerId: String): Result<UserProfile> =
+        Result.failure(IllegalStateException("Connected sign-in methods require Firebase."))
+
     override suspend fun signOut() {
         val guest = UserProfile(
             uid = "local_${UUID.randomUUID().toString().take(8)}",
@@ -108,7 +112,9 @@ class LocalAuthRepository(
         _currentUser.value = guest
     }
 
-    override suspend fun deleteAccount(): Result<Unit> {
+    override suspend fun deleteAccount(
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication
+    ): Result<Unit> {
         signOut()
         return Result.success(Unit)
     }

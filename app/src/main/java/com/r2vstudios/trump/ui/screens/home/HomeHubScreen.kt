@@ -71,7 +71,6 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.profile.ProfileScreen
 import com.r2vstudios.trump.ui.screens.profile.ProgressScreen
-import com.r2vstudios.trump.ui.components.EditProfileDialog
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
 import com.r2vstudios.trump.ui.sound.SoundEffectsManager
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -107,7 +106,6 @@ fun HomeHubScreen(
     onResumeLocalMatch: () -> Unit,
     onDiscardLocalMatch: () -> Unit,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
-    onSaveDisplayName: (String) -> Unit,
     onQuickMatch: (Int) -> Unit,
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit,
@@ -123,6 +121,7 @@ fun HomeHubScreen(
     onOpenInviteRoom: (String) -> Unit,
     onOpenAccount: () -> Unit,
     hasDismissedFirstRoundSpotlight: Boolean,
+    firstRoundSpotlightEnabled: Boolean = true,
     onDismissFirstRoundSpotlight: () -> Unit,
     onSignOut: () -> Unit,
     completedLessons: Set<String> = emptySet(),
@@ -132,7 +131,6 @@ fun HomeHubScreen(
 ) {
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
-    var showEditProfileDialog by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
         if (showProfilePopup) {
@@ -177,6 +175,7 @@ fun HomeHubScreen(
                     unreadNotificationsCount = unreadCount,
                     applyNavigationBarPadding = false,
                     hasDismissedFirstRoundSpotlight = hasDismissedFirstRoundSpotlight,
+                    firstRoundSpotlightEnabled = firstRoundSpotlightEnabled,
                     onDismissFirstRoundSpotlight = onDismissFirstRoundSpotlight,
                     onOpenNotifications = { destination = HomeHubDestination.NOTIFICATIONS },
                     onOpenAccount = onOpenAccount,
@@ -296,7 +295,6 @@ fun HomeHubScreen(
                     stats = profileStats,
                     preferences = preferences,
                     onUpdatePreferences = onUpdatePreferences,
-                    onSaveDisplayName = onSaveDisplayName,
                     onGoogleSignIn = onGoogleSignIn,
                     isFirebaseConfigured = isFirebaseConfigured,
                     isAccountBusy = isAccountBusy,
@@ -304,10 +302,6 @@ fun HomeHubScreen(
                     onOpenAccount = {
                         showProfilePopup = false
                         onOpenAccount()
-                    },
-                    onEditProfile = {
-                        showProfilePopup = false
-                        showEditProfileDialog = true
                     },
                     popupMode = true,
                     showBackButton = false,
@@ -318,32 +312,6 @@ fun HomeHubScreen(
         }
     }
 
-    if (showEditProfileDialog) {
-        EditProfileDialog(
-            currentName = userProfile?.displayName ?: profileStats.displayName,
-            currentAvatar = preferences.avatarIcon,
-            useCustomAvatar = preferences.useCustomAvatar,
-            photoUrl = userProfile?.photoUrl,
-            currentCountryCode = preferences.countryCode,
-            currentCountryVisibleInOnline = preferences.showCountryInOnline,
-            unlockedAvatars = profileStats.unlockedAvatars,
-            isGuest = userProfile?.isGuest != false,
-            email = userProfile?.email,
-            onDismiss = { showEditProfileDialog = false },
-            onSave = { name, avatar, customMode, countryCode, showCountry ->
-                onUpdatePreferences {
-                    it.copy(
-                        avatarIcon = avatar,
-                        useCustomAvatar = customMode,
-                        countryCode = countryCode,
-                        showCountryInOnline = showCountry
-                    )
-                }
-                if (name.isNotBlank() && name != userProfile?.displayName) onSaveDisplayName(name)
-                showEditProfileDialog = false
-            }
-        )
-    }
 }
 
 @Composable

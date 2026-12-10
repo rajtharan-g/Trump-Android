@@ -91,7 +91,7 @@ import com.r2vstudios.trump.ui.components.AchievementBadgeArtwork
 import com.r2vstudios.trump.ui.components.AchievementBadgeType
 import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.RewardShimmerOverlay
-import com.r2vstudios.trump.ui.components.EditProfileDialog
+import com.r2vstudios.trump.ui.components.EditHandleAvatarSheet
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.components.PlayingCardView
@@ -118,24 +118,22 @@ fun ProfileScreen(
     stats: PlayerStats,
     preferences: AppPreferences,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
-    onSaveDisplayName: (String) -> Unit,
     onGoogleSignIn: (GoogleSignInResult) -> Unit = {},
     isFirebaseConfigured: Boolean = false,
     isAccountBusy: Boolean = false,
     accountStatusMessage: String? = null,
     onOpenAccount: () -> Unit = {},
-    onEditProfile: (() -> Unit)? = null,
     popupMode: Boolean = false,
     showBackButton: Boolean = true,
     applyNavigationBarPadding: Boolean = true,
     onBack: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showEditHandleAvatar by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val selectedCountry = ProfileCatalog.countryForCode(preferences.countryCode)
-    val displayName = userProfile?.displayName ?: stats.displayName.ifBlank { "Player" }
+    val displayName = preferences.playerHandle.ifBlank { "tharanit99" }
 
     val rootModifier = if (popupMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     Column(modifier = rootModifier.background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))) {
@@ -220,14 +218,17 @@ fun ProfileScreen(
                 selectedCountry = selectedCountry,
                 userProfile = userProfile,
                 preferences = preferences,
-                onEdit = { if (popupMode && onEditProfile != null) onEditProfile() else showEditProfileDialog = true }
+                onEdit = { showEditHandleAvatar = true }
             )
             ProfileProgressStrip(stats)
             ProfileHubAction(
                 icon = Icons.Filled.ManageAccounts,
                 title = "Account & sync",
                 subtitle = if (userProfile?.isGuest == false) {
-                    userProfile.email ?: "Progress synced to your account"
+                    listOfNotNull(userProfile.displayName.takeIf { it.isNotBlank() }, userProfile.email)
+                        .distinct()
+                        .joinToString(" · ")
+                        .ifBlank { "Progress synced to your account" }
                 } else {
                     "Guest account · progress stays on this device"
                 },
@@ -248,31 +249,14 @@ fun ProfileScreen(
         }
     }
 
-    if (showEditProfileDialog) {
-        EditProfileDialog(
-            currentName = displayName,
+    if (showEditHandleAvatar) {
+        EditHandleAvatarSheet(
+            currentHandle = displayName,
             currentAvatar = preferences.avatarIcon,
-            useCustomAvatar = preferences.useCustomAvatar,
-            photoUrl = userProfile?.photoUrl,
-            currentCountryCode = preferences.countryCode,
-            currentCountryVisibleInOnline = preferences.showCountryInOnline,
-            unlockedAvatars = stats.unlockedAvatars,
-            isGuest = userProfile?.isGuest ?: true,
-            email = userProfile?.email,
-            onDismiss = { showEditProfileDialog = false },
-            onSave = { newName, newAvatar, customMode, newCountryCode, showCountryOnline ->
-                onUpdatePreferences {
-                    it.copy(
-                        avatarIcon = newAvatar,
-                        useCustomAvatar = customMode,
-                        countryCode = newCountryCode,
-                        showCountryInOnline = showCountryOnline
-                    )
-                }
-                if (newName.isNotBlank() && newName != userProfile?.displayName) {
-                    onSaveDisplayName(newName)
-                }
-                showEditProfileDialog = false
+            onDismiss = { showEditHandleAvatar = false },
+            onSave = { handle, avatar ->
+                onUpdatePreferences { it.copy(playerHandle = handle, avatarIcon = avatar, useCustomAvatar = true) }
+                showEditHandleAvatar = false
             }
         )
     }
@@ -363,17 +347,17 @@ private fun ProfileIdentityCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(
                 onClick = onEdit,
-                shape = RoundedCornerShape(9.dp),
+                shape = CircleShape,
                 color = CreamSurface,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.58f)),
-                modifier = Modifier.size(62.dp)
+                border = BorderStroke(2.dp, Color(0xFFD4AF37)),
+                modifier = Modifier.size(52.dp).clip(CircleShape)
                 ) {
                 UserAvatarContent(
                     photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
                     fallbackText = preferences.avatarIcon.ifBlank { displayName.trim().take(1).uppercase().ifEmpty { "P" } },
                     fallbackColor = tc.textPrimary,
-                    fallbackFontSize = 24.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    fallbackFontSize = 22.sp,
+                    modifier = Modifier.clip(CircleShape)
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

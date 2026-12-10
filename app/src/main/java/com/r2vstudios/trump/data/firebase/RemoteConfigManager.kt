@@ -35,6 +35,11 @@ object RemoteConfigKeys {
     const val LEADERBOARD_CACHE_SECONDS = "leaderboard_cache_seconds"
     const val QUICK_MATCH_WAIT_MIN_MS = "quick_match_wait_min_ms"
     const val QUICK_MATCH_WAIT_MAX_MS = "quick_match_wait_max_ms"
+    const val BACKGROUND_REMINDERS_ENABLED = "background_reminders_enabled"
+    const val PENDING_MATCH_REMINDER_HOURS = "pending_match_reminder_hours"
+    const val DAILY_STREAK_REMINDER_HOURS = "daily_streak_reminder_hours"
+    const val REMINDER_COOLDOWN_HOURS = "reminder_cooldown_hours"
+    const val FIRST_ROUND_SPOTLIGHT_ENABLED = "first_round_spotlight_enabled"
     const val MIN_SUPPORTED_VERSION_CODE = "min_supported_version_code"
     const val LATEST_VERSION_CODE = "latest_version_code"
     const val LATEST_VERSION_NAME = "latest_version_name"
@@ -56,6 +61,11 @@ class RemoteConfigManager(private val context: Context) {
         RemoteConfigKeys.LEADERBOARD_CACHE_SECONDS to 60L,
         RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS to 1200L,
         RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS to 3000L,
+        RemoteConfigKeys.BACKGROUND_REMINDERS_ENABLED to true,
+        RemoteConfigKeys.PENDING_MATCH_REMINDER_HOURS to 6L,
+        RemoteConfigKeys.DAILY_STREAK_REMINDER_HOURS to 22L,
+        RemoteConfigKeys.REMINDER_COOLDOWN_HOURS to 48L,
+        RemoteConfigKeys.FIRST_ROUND_SPOTLIGHT_ENABLED to true,
         RemoteConfigKeys.MIN_SUPPORTED_VERSION_CODE to 1L,
         RemoteConfigKeys.LATEST_VERSION_CODE to 1L,
         RemoteConfigKeys.LATEST_VERSION_NAME to BuildConfig.VERSION_NAME,
@@ -116,7 +126,10 @@ class RemoteConfigManager(private val context: Context) {
 
     fun getBoolean(key: String, fallback: Boolean = false): Boolean {
         val rc = remoteConfigOrNull() ?: return (defaults[key] as? Boolean) ?: fallback
-        return runCatching { rc.getBoolean(key) }.getOrNull()
+        return runCatching {
+            if (rc.getValue(key).source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) null
+            else rc.getBoolean(key)
+        }.getOrNull()
             ?: (defaults[key] as? Boolean)
             ?: fallback
     }
@@ -148,6 +161,27 @@ class RemoteConfigManager(private val context: Context) {
                 .takeIf { it > 0L }?.coerceIn(min, 15_000L) ?: maxOf(min, 3000L)
             return min..max
         }
+
+    val backgroundRemindersEnabled: Boolean
+        get() = getBoolean(RemoteConfigKeys.BACKGROUND_REMINDERS_ENABLED, true)
+
+    val firstRoundSpotlightEnabled: Boolean
+        get() = getBoolean(RemoteConfigKeys.FIRST_ROUND_SPOTLIGHT_ENABLED, true)
+
+    val pendingMatchReminderDelayMs: Long
+        get() = reminderHours(RemoteConfigKeys.PENDING_MATCH_REMINDER_HOURS, 6L, 1L, 48L)
+
+    val dailyStreakReminderDelayMs: Long
+        get() = reminderHours(RemoteConfigKeys.DAILY_STREAK_REMINDER_HOURS, 22L, 1L, 72L)
+
+    val reminderCooldownMs: Long
+        get() = reminderHours(RemoteConfigKeys.REMINDER_COOLDOWN_HOURS, 48L, 12L, 168L)
+
+    private fun reminderHours(key: String, defaultHours: Long, minHours: Long, maxHours: Long): Long =
+        getLong(key, defaultHours).takeIf { it > 0L }
+            ?.coerceIn(minHours, maxHours)
+            ?.times(60L * 60L * 1000L)
+            ?: defaultHours * 60L * 60L * 1000L
 
     private fun recomputeUpdateStatus() {
         val currentVersionCode = BuildConfig.VERSION_CODE.toLong()

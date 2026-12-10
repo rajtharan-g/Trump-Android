@@ -15,6 +15,7 @@ import com.r2vstudios.trump.data.local.LocalAuthRepository
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.repository.AuthRepository
+import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -100,7 +101,7 @@ class FirebaseAuthRepository(
         return runCatching {
             val auth = FirebaseAuth.getInstance()
             val cleanName = displayName.trim().ifEmpty { "Player" }
-            val existingGuest = auth.currentUser?.takeIf { it.isAnonymous }
+            val existingGuest = auth.currentUser?.takeIf { it.isAnonymous && !it.hasExternalSignInProvider() }
             val user = if (existingGuest != null) {
                 // Link anonymous guest to email so UID, points, XP, and leaderboard rank stay unified.
                 val credential = EmailAuthProvider.getCredential(email.trim(), password)
@@ -126,6 +127,7 @@ class FirebaseAuthRepository(
         }
         return signInOrLinkCredential(
             credential = GoogleAuthProvider.getCredential(idToken, null),
+            providerId = GoogleAuthProvider.PROVIDER_ID,
             preferredName = preferredName,
             preferredPhotoUrl = preferredPhotoUrl,
             errorMessage = "Google sign-in returned no user."
@@ -142,6 +144,7 @@ class FirebaseAuthRepository(
         }
         return signInOrLinkCredential(
             credential = PlayGamesAuthProvider.getCredential(serverAuthCode),
+            providerId = PlayGamesAuthProvider.PROVIDER_ID,
             preferredName = preferredName,
             preferredPhotoUrl = preferredPhotoUrl,
             errorMessage = "Play Games sign-in returned no user."
@@ -150,19 +153,27 @@ class FirebaseAuthRepository(
 
     private suspend fun signInOrLinkCredential(
         credential: AuthCredential,
+        providerId: String,
         preferredName: String?,
         preferredPhotoUrl: String?,
         errorMessage: String
     ): Result<UserProfile> {
         return runCatching {
             val auth = FirebaseAuth.getInstance()
-            val existingGuest = auth.currentUser?.takeIf { it.isAnonymous }
-            val user = if (existingGuest != null) {
+            val currentUser = auth.currentUser
+            val hasLinkedProvider = currentUser?.providerData.orEmpty().any { it.providerId == providerId }
+            val isGuestAccount = currentUser?.let { it.isAnonymous && !it.hasExternalSignInProvider() } == true
+            val user = if (currentUser != null && !hasLinkedProvider) {
                 try {
-                    existingGuest.linkWithCredential(credential).await().user ?: existingGuest
+                    currentUser.linkWithCredential(credential).await().user ?: currentUser
                 } catch (_: FirebaseAuthUserCollisionException) {
+                    if (!isGuestAccount) {
+                        error("This sign-in method is already connected to a different Trump account. Sign in to that account to use it, or keep using the current account.")
+                    }
                     auth.signInWithCredential(credential).await().user ?: error(errorMessage)
                 }
+            } else if (currentUser != null && hasLinkedProvider) {
+                currentUser
             } else {
                 auth.signInWithCredential(credential).await().user ?: error(errorMessage)
             }
@@ -201,6 +212,27 @@ class FirebaseAuthRepository(
         }
     }
 
+    override suspend fun unlinkAuthProvider(providerId: String): Result<UserProfile> {
+        if (!isFirebaseConfigured) {
+            return localFallback.unlinkAuthProvider(providerId)
+        }
+        return runCatching {
+            val user = FirebaseAuth.getInstance().currentUser
+                ?: error("Sign in before changing connected methods.")
+            val linkedProviderIds = user.providerData
+                .map { it.providerId }
+                .filter { it.isNotBlank() && it != "firebase" }
+                .toSet()
+            if (providerId !in linkedProviderIds) return@runCatching user.toUserProfile()
+            if (linkedProviderIds.size <= 1) {
+                error("Connect another sign-in method before unlinking this one.")
+            }
+            val updatedUser = user.unlink(providerId).await().user
+                ?: error("Could not unlink this sign-in method.")
+            updatedUser.toUserProfile()
+        }
+    }
+
     override suspend fun signOut() {
         if (!isFirebaseConfigured) {
             localFallback.signOut()
@@ -209,21 +241,30 @@ class FirebaseAuthRepository(
         }
     }
 
-    override suspend fun deleteAccount(): Result<Unit> {
+    override suspend fun deleteAccount(
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication
+    ): Result<Unit> {
         if (!isFirebaseConfigured) {
-            return localFallback.deleteAccount()
+            return localFallback.deleteAccount(reauthenticate)
         }
         return runCatching {
-            val user = FirebaseAuth.getInstance().currentUser
+            val auth = FirebaseAuth.getInstance()
+            val user = auth.currentUser
                 ?: error("No signed-in user to delete.")
             try {
                 user.delete().await()
             } catch (e: FirebaseAuthRecentLoginRequiredException) {
-                throw IllegalStateException(
-                    "For security, please log out and sign back in once before deleting your account.",
-                    e
-                )
+                val linkedProviderIds = user.providerData.mapNotNull { it.providerId.takeIf(String::isNotBlank) }.toSet()
+                val credential = reauthenticate(linkedProviderIds)
+                val authCredential = when (credential.providerId) {
+                    GoogleAuthProvider.PROVIDER_ID -> GoogleAuthProvider.getCredential(credential.token, null)
+                    PlayGamesAuthProvider.PROVIDER_ID -> PlayGamesAuthProvider.getCredential(credential.token)
+                    else -> throw IllegalStateException("Reconnect a linked sign-in method and try again.", e)
+                }
+                user.reauthenticate(authCredential).await()
+                user.delete().await()
             }
+            auth.signOut()
             Unit
         }
     }
@@ -236,15 +277,28 @@ class FirebaseAuthRepository(
         // on projects where the provider is configured for server-side access.
         // Treat the account as linked when Firebase reports the Play Games
         // provider, even if isAnonymous is still true.
-        val isPlayGamesLinked = providerData.any { it.providerId == "playgames.google.com" }
+        val linkedProviders = providerData.mapNotNull { it.providerId.takeIf(String::isNotBlank) }.toSet()
+        val providerLabels = providerData.mapNotNull { info ->
+            info.providerId.takeIf(String::isNotBlank)?.let { providerId ->
+                val label = info.email?.takeIf { it.isNotBlank() }
+                    ?: info.displayName?.takeIf { it.isNotBlank() }
+                label?.let { providerId to it }
+            }
+        }.toMap()
+        val hasLinkedSignInProvider = hasExternalSignInProvider()
         return UserProfile(
             uid = uid,
             displayName = overrideName ?: displayName?.takeIf { it.isNotBlank() }
                 ?: if (isAnonymous) GuestNameGenerator.forId(uid) else "Player",
             email = email,
-            isGuest = isAnonymous && !isPlayGamesLinked,
+            isGuest = isAnonymous && !hasLinkedSignInProvider,
             isCloudBacked = true,
-            photoUrl = overridePhotoUrl ?: photoUrl?.toString()?.takeIf { it.isNotBlank() }
+            photoUrl = overridePhotoUrl ?: photoUrl?.toString()?.takeIf { it.isNotBlank() },
+            authProviderIds = linkedProviders,
+            authProviderLabels = providerLabels
         )
     }
+
+    private fun FirebaseUser.hasExternalSignInProvider(): Boolean =
+        providerData.any { it.providerId.isNotBlank() && it.providerId != "firebase" }
 }

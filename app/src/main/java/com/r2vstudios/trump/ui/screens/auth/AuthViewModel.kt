@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
+import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import com.r2vstudios.trump.data.local.LocalStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,10 +100,13 @@ class AuthViewModel(
                 preferredPhotoUrl = result.photoUrl
             )
                 .onSuccess {
+                    _currentUser.value = it
                     val earnedClubStar = syncSignedInProgress(previousUser, it, grantGoogleReward = true)
                     if (_statusMessage.value == null) {
                         _statusMessage.value = if (earnedClubStar) {
                             "Progress saved! You unlocked the ✨ Club Star avatar."
+                        } else if (previousUser?.let { previous -> previous.uid == it.uid && !previous.isGuest } == true) {
+                            "Google connected to your account."
                         } else {
                             "Signed in with Google as ${it.displayName}"
                         }
@@ -123,10 +128,35 @@ class AuthViewModel(
                 preferredPhotoUrl = result.photoUrl
             )
                 .onSuccess {
+                    _currentUser.value = it
                     syncSignedInProgress(previousUser, it)
-                    if (_statusMessage.value == null) _statusMessage.value = "Signed in with Play Games as ${it.displayName}"
+                    if (_statusMessage.value == null) {
+                        _statusMessage.value = if (previousUser?.let { previous -> previous.uid == it.uid && !previous.isGuest } == true) {
+                            "Play Games connected to your account."
+                        } else {
+                            "Signed in with Play Games as ${it.displayName}"
+                        }
+                    }
                 }
                 .onFailure { _statusMessage.value = errorText("play_games_sign_in", it) }
+            _isBusy.value = false
+        }
+    }
+
+    fun unlinkProvider(providerId: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            _statusMessage.value = null
+            authRepository.unlinkAuthProvider(providerId)
+                .onSuccess {
+                    _currentUser.value = it
+                    _statusMessage.value = when (providerId) {
+                        "google.com" -> "Google disconnected."
+                        "playgames.google.com" -> "Play Games disconnected."
+                        else -> "Sign-in method disconnected."
+                    }
+                }
+                .onFailure { _statusMessage.value = errorText("unlink_provider", it) }
             _isBusy.value = false
         }
     }
@@ -169,20 +199,31 @@ class AuthViewModel(
         }
     }
 
-    fun deleteAccount() {
+    fun deleteAccount(
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _isBusy.value = true
             _statusMessage.value = null
             val current = _currentUser.value
             val uid = current?.uid ?: "local_guest"
             var dataRemoved = false
+            var deletionCompleted = false
             runCatching {
                 if (statsRepository != null) {
                     statsRepository.deleteUserData(uid)
                     dataRemoved = true
                 }
-                if (current != null) authRepository.deleteAccount().getOrThrow()
+                if (current != null) authRepository.deleteAccount(reauthenticate).getOrThrow()
+                appContext?.let { context ->
+                    if (authRepository.isFirebaseConfigured) {
+                        LocalStorage(context).saveCurrentProfile(null)
+                    }
+                    context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                }
             }.onSuccess {
+                deletionCompleted = true
                 _statusMessage.value = if (current == null || current.isGuest) {
                     "Guest data cleared."
                 } else {
@@ -194,13 +235,18 @@ class AuthViewModel(
                     "Your saved data was removed, but the account still exists. Sign in again and retry deletion."
                 } else errorText("delete_account", error)
             }
+            if (deletionCompleted) onSuccess()
             _isBusy.value = false
         }
     }
 
-    private fun errorText(operation: String, error: Throwable): String =
-        appContext?.let { AppErrorHandler.message(it, operation, error) }
+    private fun errorText(operation: String, error: Throwable): String {
+        error.message
+            ?.takeIf { it.contains("already connected to a different Trump account", ignoreCase = true) }
+            ?.let { return it }
+        return appContext?.let { AppErrorHandler.message(it, operation, error) }
             ?: "Something went wrong. Please try again."
+    }
 
     class Factory(
         private val authRepository: AuthRepository,

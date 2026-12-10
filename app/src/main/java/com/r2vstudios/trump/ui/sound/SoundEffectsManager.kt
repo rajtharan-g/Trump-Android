@@ -39,6 +39,7 @@ class SoundEffectsManager {
     private val trickWinBuffer: ShortArray by lazy { buildChimeBuffer(listOf(523.25, 659.25), 110) }
     private val matchCompleteBuffer: ShortArray by lazy { buildChimeBuffer(listOf(523.25, 659.25, 783.99), 130) }
     private val incorrectAnswerBuffer: ShortArray by lazy { buildChimeBuffer(listOf(392.00, 311.13), 90) }
+    private val coinRewardBuffer: ShortArray by lazy { buildChimeBuffer(listOf(987.77, 1318.51), 85) }
     private val ambientMusicLoop: ShortArray by lazy { buildAmbientLoungeLoop() }
 
     fun toggleMute() {
@@ -124,6 +125,10 @@ class SoundEffectsManager {
 
     fun playIncorrectAnswer() {
         playBuffer(incorrectAnswerBuffer)
+    }
+
+    fun playCoinReward() {
+        playBuffer(coinRewardBuffer)
     }
 
     private fun playBuffer(samples: ShortArray) {

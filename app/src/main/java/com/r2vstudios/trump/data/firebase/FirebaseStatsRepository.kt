@@ -3,6 +3,7 @@ package com.r2vstudios.trump.data.firebase
 import android.content.Context
 import android.os.SystemClock
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
@@ -42,7 +43,7 @@ class FirebaseStatsRepository(
         }
         if (FirebaseAvailability.isConfigured(context)) {
             val cloudUid = FirebaseAuth.getInstance().currentUser
-                ?.takeIf { !it.isAnonymous }
+                ?.takeIf { it.isAccountBacked() }
                 ?.uid
             if (cloudUid != null && cloudUid == uid) {
                 runCatching {
@@ -86,7 +87,7 @@ class FirebaseStatsRepository(
             }
         }
         val cloudUid = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { !it.isAnonymous }?.uid
+            ?.takeIf { it.isAccountBacked() }?.uid
         if (cloudUid != null) {
             runCatching {
                 val historyRef = FirebaseFirestore.getInstance().collection("users")
@@ -114,7 +115,7 @@ class FirebaseStatsRepository(
         val newlyCompleted = localRepo.completeTrickSchoolLesson(uid, displayName, lessonId)
         if (newlyCompleted && FirebaseAvailability.isConfigured(context)) {
             val cloudUid = FirebaseAuth.getInstance().currentUser
-                ?.takeIf { !it.isAnonymous }
+                ?.takeIf { it.isAccountBacked() }
                 ?.uid
             if (cloudUid != null) syncAccountProgress(uid)
         }
@@ -138,7 +139,7 @@ class FirebaseStatsRepository(
 
         if (!FirebaseAvailability.isConfigured(context)) return xpBreakdown
         val firebaseUser = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { !it.isAnonymous }
+            ?.takeIf { it.isAccountBacked() }
             ?: return xpBreakdown
 
         runCatching {
@@ -171,7 +172,7 @@ class FirebaseStatsRepository(
 
         if (!FirebaseAvailability.isConfigured(context)) return
         val cloudUid = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { !it.isAnonymous }
+            ?.takeIf { it.isAccountBacked() }
             ?.uid ?: return
 
         runCatching {
@@ -193,7 +194,7 @@ class FirebaseStatsRepository(
     override suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {
         if (guestUid == accountUid) return
         val accountUser = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { !it.isAnonymous && it.uid == accountUid }
+            ?.takeIf { it.isAccountBacked() && it.uid == accountUid }
         val remote = if (accountUser != null && FirebaseAvailability.isConfigured(context)) {
             runCatching {
                 val firestore = FirebaseFirestore.getInstance()
@@ -236,7 +237,7 @@ class FirebaseStatsRepository(
     override suspend fun syncAccountProgress(uid: String) {
         if (!FirebaseAvailability.isConfigured(context)) return
         val user = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { !it.isAnonymous && it.uid == uid } ?: return
+            ?.takeIf { it.isAccountBacked() && it.uid == uid } ?: return
         val latest = localRepo.getPlayerStats(uid) ?: return
         runCatching {
             val firestore = FirebaseFirestore.getInstance()
@@ -258,7 +259,7 @@ class FirebaseStatsRepository(
 
     override suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean {
         val user = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { !it.isAnonymous && it.uid == uid } ?: return false
+            ?.takeIf { it.isAccountBacked() && it.uid == uid } ?: return false
         val granted = localRepo.grantAccountLinkReward(uid, displayName.ifBlank { user.displayName.orEmpty() }, avatar)
         if (granted) syncAccountProgress(uid)
         cachedRemoteLeaderboard = null
@@ -545,4 +546,7 @@ class FirebaseStatsRepository(
         const val PROGRESS_SCHEMA_VERSION = 1
         const val PROFILE_SCHEMA_VERSION = 1
     }
+
+    private fun FirebaseUser.isAccountBacked(): Boolean =
+        !isAnonymous || providerData.any { it.providerId.isNotBlank() && it.providerId != "firebase" }
 }

@@ -6,12 +6,14 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -20,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -179,6 +182,7 @@ fun HomeScreen(
     unreadNotificationsCount: Int = 0,
     applyNavigationBarPadding: Boolean = true,
     hasDismissedFirstRoundSpotlight: Boolean = false,
+    firstRoundSpotlightEnabled: Boolean = true,
     onDismissFirstRoundSpotlight: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
@@ -190,6 +194,39 @@ fun HomeScreen(
     onPurchaseCosmetic: suspend (String) -> Boolean = { false },
     onOpenCoinWallet: () -> Unit = {}
 ) {
+    val coinBalance = playerStats?.coins ?: 0
+    val animatedCoinBalance by animateIntAsState(
+        targetValue = coinBalance,
+        animationSpec = tween(durationMillis = 700),
+        label = "homeCoinBalance"
+    )
+    var lastCoinBalance by remember { mutableIntStateOf(coinBalance) }
+    var hasInitialCoinBalance by remember { mutableStateOf(playerStats != null) }
+    var coinRewardAmount by remember { mutableIntStateOf(0) }
+    var coinRewardPulse by remember { mutableIntStateOf(0) }
+    val coinIconScale = remember { Animatable(1f) }
+    LaunchedEffect(coinBalance, playerStats != null) {
+        if (playerStats == null) return@LaunchedEffect
+        if (!hasInitialCoinBalance) {
+            lastCoinBalance = coinBalance
+            hasInitialCoinBalance = true
+            return@LaunchedEffect
+        }
+        val earned = coinBalance - lastCoinBalance
+        lastCoinBalance = coinBalance
+        if (earned > 0) {
+            coinRewardAmount = earned
+            coinRewardPulse++
+        }
+    }
+    LaunchedEffect(coinRewardPulse) {
+        if (coinRewardPulse == 0) return@LaunchedEffect
+        val currentPulse = coinRewardPulse
+        coinIconScale.animateTo(1.22f, tween(durationMillis = 110))
+        coinIconScale.animateTo(1f, tween(durationMillis = 230))
+        kotlinx.coroutines.delay(850)
+        if (coinRewardPulse == currentPulse) coinRewardAmount = 0
+    }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showOnlineSetupDialog by remember { mutableStateOf(false) }
@@ -203,7 +240,7 @@ fun HomeScreen(
     var selectedRounds by remember { mutableIntStateOf(3) }
     var selectedDifficulty by remember { mutableStateOf(BotDifficulty.MEDIUM) }
 
-    val showFirstRoundSpotlight = gamesPlayed == 0 &&
+    val showFirstRoundSpotlight = firstRoundSpotlightEnabled && gamesPlayed == 0 &&
         pendingLocalMatch == null &&
         !dismissedFirstRoundSpotlight
     val dismissFirstRoundSpotlight = {
@@ -356,7 +393,12 @@ fun HomeScreen(
             ) {
                 Row(
                     modifier = Modifier.weight(1f, fill = false)
-                        .clickable(onClick = onOpenFullProfile).padding(end = 12.dp),
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenFullProfile
+                        )
+                        .padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -451,7 +493,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = (playerStats?.coins ?: 0).toString(),
+                                    text = animatedCoinBalance.toString(),
                                     color = Color(0xFF231709),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -476,8 +518,22 @@ fun HomeScreen(
                         }
                         GoldCoinBadge(
                             size = 34.dp,
-                            modifier = Modifier.align(Alignment.CenterStart).offset(x = (-5).dp)
+                            modifier = Modifier.align(Alignment.CenterStart).offset(x = (-5).dp).scale(coinIconScale.value)
                         )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = coinRewardAmount > 0,
+                            modifier = Modifier.align(Alignment.TopCenter).offset(x = 17.dp, y = (-8).dp),
+                            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.7f) + slideInVertically { it / 2 },
+                            exit = fadeOut(tween(180)) + slideOutVertically { -it }
+                        ) {
+                            Text(
+                                text = "+$coinRewardAmount",
+                                color = Color(0xFF8A6824),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                     IconButton(
                         onClick = { showSettingsDialog = true },

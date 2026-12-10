@@ -608,11 +608,13 @@ fun TrickSchoolScreen(
                     if (showCompletionSummary) {
                         onBack()
                     } else if (passed) {
+                        if (idForLesson(lesson.title) !in completedLessons) soundEffectsManager?.playCoinReward()
                         onCompleteLesson(idForLesson(lesson.title))
                         if (index < lessons.lastIndex) index++
                         else if (returningToSummary || lessons.dropLast(1).all { idForLesson(it.title) in completedLessons }) showCompletionSummary = true
                         else onBack()
                     } else if (checked) {
+                        if (idForLesson(lesson.title) !in completedLessons) soundEffectsManager?.playCoinReward()
                         onCompleteLesson(idForLesson(lesson.title))
                         if (index < lessons.lastIndex) index++
                         else if (returningToSummary || lessons.dropLast(1).all { idForLesson(it.title) in completedLessons }) showCompletionSummary = true

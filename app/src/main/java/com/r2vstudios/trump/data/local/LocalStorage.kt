@@ -26,6 +26,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "trump_sett
 
 @Serializable
 data class AppPreferences(
+    val playerHandle: String = "tharanit99",
     val avatarIcon: String = "🦁",
     val useCustomAvatar: Boolean = false,
     val countryCode: String = "",

@@ -25,6 +25,31 @@
       "defaultValue": { "value": "3000" },
       "description": "Maximum Quick Match wait in milliseconds, clamped to the minimum through 15000."
     },
+    "background_reminders_enabled": {
+      "valueType": "BOOLEAN",
+      "defaultValue": { "value": "true" },
+      "description": "Enable local reminders for unfinished matches and daily streaks."
+    },
+    "pending_match_reminder_hours": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "6" },
+      "description": "Delay before an unfinished match reminder, clamped to 1–48 hours."
+    },
+    "daily_streak_reminder_hours": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "22" },
+      "description": "Delay before a daily streak reminder, clamped to 1–72 hours."
+    },
+    "reminder_cooldown_hours": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "48" },
+      "description": "Minimum time between local reminders, clamped to 12–168 hours."
+    },
+    "first_round_spotlight_enabled": {
+      "valueType": "BOOLEAN",
+      "defaultValue": { "value": "true" },
+      "description": "Show the first-play spotlight to players who have not completed a game."
+    },
     "min_supported_version_code": {
       "valueType": "NUMBER",
       "defaultValue": {
