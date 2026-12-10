@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -11,25 +13,24 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import kotlinx.coroutines.delay
 
-enum class AchievementBadgeType(val emoji: String) {
+enum class AchievementBadgeType(val notoEmoji: String) {
     FIRST_MATCH("🏆"),
     EXACT_BID("🎯"),
-    WIN_STREAK("🔥");
-
-    companion object {
-        fun fromLabel(label: String): AchievementBadgeType = when (label.trim().lowercase()) {
-            "first match" -> FIRST_MATCH
-            "exact bid" -> EXACT_BID
-            "3-win streak" -> WIN_STREAK
-            else -> FIRST_MATCH
-        }
-    }
+    WIN_STREAK("🔥")
 }
 
 @Composable
@@ -37,34 +38,74 @@ fun AchievementBadgeArtwork(
     type: AchievementBadgeType,
     earned: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp,
-    shimmer: Boolean = false
+    size: Dp = 54.dp,
+    shimmer: Boolean = false,
+    replayKey: Int = 0
 ) {
     val tc = TrumpTheme.colors
+    val badgeScale = remember(type) { Animatable(1f) }
+    var showEarnedShimmer by remember(type) { mutableStateOf(false) }
+
+    LaunchedEffect(earned, replayKey) {
+        if (!earned) {
+            showEarnedShimmer = false
+            badgeScale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        showEarnedShimmer = true
+        badgeScale.snapTo(0.82f)
+        badgeScale.animateTo(1.14f, animationSpec = tween(durationMillis = 220))
+        badgeScale.animateTo(1f, animationSpec = tween(durationMillis = 260))
+        delay(650L)
+        showEarnedShimmer = false
+    }
 
     Box(modifier = modifier.size(size)) {
-        // Let the Noto animation use the full square viewport without a circular
-        // frame over its edges; the status chip carries the earned/locked state.
-        AnimojiAvatar(
-            icon = type.emoji,
-            modifier = Modifier.size(size)
-        )
-        RewardShimmerOverlay(enabled = shimmer, modifier = Modifier.fillMaxSize(), shape = CircleShape)
         Surface(
             shape = CircleShape,
-            color = tc.surface,
+            color = Color(0xFFF3E9D2),
+            shadowElevation = 2.dp,
             border = androidx.compose.foundation.BorderStroke(
-                1.2.dp,
+                1.5.dp,
+                if (earned) Color(0xFFD4AF37) else Color(0xFFD5C8B2)
+            ),
+            modifier = Modifier
+                .size(size)
+                .graphicsLayer {
+                    scaleX = badgeScale.value
+                    scaleY = badgeScale.value
+                }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimojiAvatar(
+                    icon = type.notoEmoji,
+                    animate = earned,
+                    replayKey = replayKey,
+                    showBackdrop = false,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+        RewardShimmerOverlay(
+            enabled = shimmer || showEarnedShimmer,
+            modifier = Modifier.fillMaxSize(),
+            shape = CircleShape
+        )
+        Surface(
+            shape = CircleShape,
+            color = Color(0xFFFAF6EE),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
                 if (earned) tc.goldBright else tc.border
             ),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(size * 0.34f)
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(18.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = if (earned) Icons.Filled.CheckCircle else Icons.Filled.Lock,
                     contentDescription = if (earned) "Badge earned" else "Badge locked",
                     tint = if (earned) tc.exactGreen else tc.textSecondary,
-                    modifier = Modifier.size(size * 0.23f)
+                    modifier = Modifier.size(12.dp)
                 )
             }
         }

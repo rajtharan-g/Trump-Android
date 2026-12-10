@@ -18,6 +18,7 @@ import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.CoinShopItem
+import com.r2vstudios.trump.domain.model.mergeBadgeUnlockTimes
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -416,7 +417,13 @@ class FirebaseStatsRepository(
             unlockedAvatars = (get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
             unlockedCardBacks = (get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
             unlockedTableThemes = (get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK", "ROYAL_EMERALD"),
-            exactBidQuestCompleted = getBoolean("exactBidQuestCompleted") ?: false
+            exactBidQuestCompleted = getBoolean("exactBidQuestCompleted") ?: false,
+            badgeUnlockEpochMs = (get("badgeUnlockEpochMs") as? Map<*, *>)
+                ?.mapNotNull { (key, value) ->
+                    if (key is String && value is Number) key to value.toLong() else null
+                }
+                ?.toMap()
+                .orEmpty()
         )
     }
 
@@ -516,7 +523,8 @@ class FirebaseStatsRepository(
         "unlockedAvatars" to unlockedAvatars.toList(),
         "unlockedCardBacks" to unlockedCardBacks.toList(),
         "unlockedTableThemes" to unlockedTableThemes.toList(),
-        "exactBidQuestCompleted" to exactBidQuestCompleted
+        "exactBidQuestCompleted" to exactBidQuestCompleted,
+        "badgeUnlockEpochMs" to badgeUnlockEpochMs
     )
 
     private fun leaderboardCountryCode(): String {
@@ -554,7 +562,8 @@ class FirebaseStatsRepository(
             unlockedAvatars = local.unlockedAvatars + remote.unlockedAvatars,
             unlockedCardBacks = local.unlockedCardBacks + remote.unlockedCardBacks,
             unlockedTableThemes = local.unlockedTableThemes + remote.unlockedTableThemes,
-            exactBidQuestCompleted = local.exactBidQuestCompleted || remote.exactBidQuestCompleted
+            exactBidQuestCompleted = local.exactBidQuestCompleted || remote.exactBidQuestCompleted,
+            badgeUnlockEpochMs = mergeBadgeUnlockTimes(local.badgeUnlockEpochMs, remote.badgeUnlockEpochMs)
         )
     }
 

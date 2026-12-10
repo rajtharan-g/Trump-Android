@@ -117,6 +117,7 @@ fun TrumpNavGraph(
     val isNetworkOnline by container.isNetworkOnline.collectAsStateWithLifecycle()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
     val storeCatalog by container.storeCatalogRepository.state.collectAsStateWithLifecycle()
+    val badgeCatalog by container.badgeCatalogRepository.state.collectAsStateWithLifecycle()
     val configVersionTick by container.remoteConfigManager.configVersionTick.collectAsStateWithLifecycle()
     val firstRoundSpotlightEnabled = remember(configVersionTick) {
         container.remoteConfigManager.firstRoundSpotlightEnabled
@@ -339,6 +340,8 @@ fun TrumpNavGraph(
                 homePlayerStats = homeUiState.playerStats,
                 profileStats = profileUiState.stats,
                 storeCatalog = storeCatalog,
+                badgeCatalog = badgeCatalog,
+                onRefreshBadgeCatalog = container::refreshBadgeCatalog,
                 onRefreshStoreCatalog = container::refreshStoreCatalog,
                 profileHistory = profileUiState.history,
                 onlinePlayersCount = homeUiState.onlinePlayersCount,
@@ -410,11 +413,13 @@ fun TrumpNavGraph(
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
                 soundEffectsManager = container.soundEffectsManager,
                 onPurchaseCosmetic = { item ->
-                    val purchased = container.statsRepository.purchaseCosmetic(
-                        uid = currentUser?.uid ?: "local_guest",
-                        displayName = currentUser?.displayName ?: "Player",
-                        item = item
-                    )
+                    val uid = currentUser?.uid ?: "local_guest"
+                    val displayName = currentUser?.displayName ?: "Player"
+                    val purchased = if (currentUser?.isGuest != false) {
+                        container.purchaseLocalCosmetic(uid, displayName, item)
+                    } else {
+                        container.statsRepository.purchaseCosmetic(uid, displayName, item)
+                    }
                     if (purchased) FirebaseAnalyticsEvents.log(context, "cosmetic_purchased") { putString("item_id", item.id.take(100)) }
                     purchased
                 }

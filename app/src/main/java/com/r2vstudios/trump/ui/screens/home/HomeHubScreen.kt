@@ -64,6 +64,7 @@ import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.StoreCatalogState
+import com.r2vstudios.trump.domain.model.BadgeCatalogState
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
@@ -95,6 +96,8 @@ fun HomeHubScreen(
     homePlayerStats: PlayerStats?,
     profileStats: PlayerStats,
     storeCatalog: StoreCatalogState,
+    badgeCatalog: BadgeCatalogState,
+    onRefreshBadgeCatalog: (Boolean) -> Unit,
     onRefreshStoreCatalog: (Boolean) -> Unit,
     profileHistory: List<MatchHistoryEntry>,
     onlinePlayersCount: Int,
@@ -136,11 +139,18 @@ fun HomeHubScreen(
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
     LaunchedEffect(destination, userProfile?.uid) {
         if (destination == HomeHubDestination.STORE) onRefreshStoreCatalog(false)
+        if (destination == HomeHubDestination.PROGRESS) onRefreshBadgeCatalog(false)
     }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
+    var showCoinTreasury by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showCoinTreasury) {
+        if (showCoinTreasury) onRefreshStoreCatalog(false)
+    }
 
-    BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
-        if (showProfilePopup) {
+    BackHandler(enabled = showProfilePopup || showCoinTreasury || destination != HomeHubDestination.PLAY) {
+        if (showCoinTreasury) {
+            showCoinTreasury = false
+        } else if (showProfilePopup) {
             showProfilePopup = false
         } else {
             destination = HomeHubDestination.PLAY
@@ -192,7 +202,7 @@ fun HomeHubScreen(
                     onGoogleSignIn = onGoogleSignIn,
                     onSignOut = onSignOut,
                     onPurchaseCosmetic = onPurchaseCosmetic,
-                    onOpenCoinWallet = { destination = HomeHubDestination.STORE }
+                    onOpenCoinWallet = { showCoinTreasury = true }
                 )
 
                 HomeHubDestination.RANKS -> LeaderboardScreen(
@@ -219,8 +229,10 @@ fun HomeHubScreen(
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
                     stats = profileStats,
+                    badgeCatalog = badgeCatalog,
+                    onRefreshBadgeCatalog = { onRefreshBadgeCatalog(true) },
                     onPlayFirstMatch = onPlayPracticeMatch,
-                    onPlayBadgeMatch = { onSoloMatch(3, BotDifficulty.MEDIUM) }
+                    onPlayBadgeMatch = { destination = HomeHubDestination.PLAY }
                 )
 
                 HomeHubDestination.NOTIFICATIONS -> NotificationsScreen(
@@ -249,6 +261,7 @@ fun HomeHubScreen(
                         when (item.kind) {
                             com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
                             com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
+                            com.r2vstudios.trump.domain.model.CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = false)
                         }
                     } },
                     onDismiss = { destination = HomeHubDestination.PLAY },
@@ -286,6 +299,36 @@ fun HomeHubScreen(
                 }
             }
         }
+    }
+
+    if (showCoinTreasury && destination == HomeHubDestination.PLAY) {
+        ClubTreasurySheet(
+            stats = profileStats,
+            catalog = storeCatalog,
+            completedLessons = completedLessons,
+            activeCardBack = preferences.cardBackStyle,
+            activeAvatar = preferences.avatarIcon,
+            allowLocalCatalog = userProfile?.isGuest != false,
+            onDismiss = { showCoinTreasury = false },
+            onDailyQuest = {
+                showCoinTreasury = false
+                destination = HomeHubDestination.PLAY
+            },
+            onOpenLearn = {
+                showCoinTreasury = false
+                destination = HomeHubDestination.LEARN
+            },
+            onEquip = { item ->
+                onUpdatePreferences { current ->
+                    when (item.kind) {
+                        com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
+                        com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
+                        com.r2vstudios.trump.domain.model.CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = false)
+                    }
+                }
+            },
+            onPurchase = onPurchaseCosmetic
+        )
     }
 
     if (showProfilePopup) {

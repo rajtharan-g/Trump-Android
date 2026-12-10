@@ -290,7 +290,8 @@ fun RoundSummaryOverlay(
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
                                                 AchievementBadgeArtwork(
-                                                    type = AchievementBadgeType.fromLabel(badge.label),
+                                                    type = AchievementBadgeType.entries.firstOrNull { it.name == badge.artworkKey }
+                                                        ?: AchievementBadgeType.FIRST_MATCH,
                                                     earned = true,
                                                     size = 52.dp,
                                                     shimmer = true

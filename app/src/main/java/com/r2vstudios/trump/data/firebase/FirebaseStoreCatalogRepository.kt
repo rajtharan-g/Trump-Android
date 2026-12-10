@@ -107,11 +107,13 @@ class FirebaseStoreCatalogRepository(
         val expectedId = when (kind) {
             CoinCosmeticKind.CARD_BACK -> "card_back:$key"
             CoinCosmeticKind.TABLE_THEME -> "table_theme:$key"
+            CoinCosmeticKind.AVATAR -> "avatar:$key"
         }
         if (id != expectedId) return null
         val supported = when (kind) {
             CoinCosmeticKind.CARD_BACK -> ProfileCatalog.CARD_BACK_STYLES.any { it.first == key }
             CoinCosmeticKind.TABLE_THEME -> TableThemeOption.entries.any { it.name == key }
+            CoinCosmeticKind.AVATAR -> ProfileCatalog.AVATAR_UNLOCK_MILESTONES.any { it.icon == key }
         }
         if (!supported) return null
         val name = getString("name")?.trim()?.takeIf { it.length in 1..80 } ?: return null

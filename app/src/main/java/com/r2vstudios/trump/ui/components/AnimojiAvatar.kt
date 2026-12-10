@@ -5,13 +5,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
@@ -99,7 +103,14 @@ fun isAnimatedEmojiSupported(icon: String): Boolean = icon in notoLottieMap
 
 /** Renders animated Google Noto Lottie characters with a clean emoji fallback while loading. */
 @Composable
-fun AnimojiAvatar(icon: String, modifier: Modifier = Modifier) {
+fun AnimojiAvatar(
+    icon: String,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    replayKey: Int = 0,
+    showBackdrop: Boolean = true,
+    inactiveOpacity: Float = 0.7f
+) {
     val lottieResource = notoLottieMap[icon]
     val composition = if (lottieResource != null) {
         rememberLottieComposition(LottieCompositionSpec.RawRes(lottieResource)).value
@@ -108,21 +119,32 @@ fun AnimojiAvatar(icon: String, modifier: Modifier = Modifier) {
     }
 
     BoxWithConstraints(
-        modifier = modifier.background(Brush.linearGradient(avatarBackdropPalette(icon))),
+        modifier = modifier.then(
+            if (showBackdrop) Modifier.background(Brush.linearGradient(avatarBackdropPalette(icon))) else Modifier
+        ),
         contentAlignment = Alignment.Center
     ) {
         if (composition != null) {
-            LottieAnimation(
-                composition = composition,
-                iterations = LottieConstants.IterateForever,
-                modifier = Modifier.fillMaxSize()
-            )
+            key(icon, animate, replayKey) {
+                val progress by animateLottieCompositionAsState(
+                    composition = composition,
+                    isPlaying = animate,
+                    iterations = if (animate) LottieConstants.IterateForever else 1,
+                    restartOnPlay = true
+                )
+                LottieAnimation(
+                    composition = composition,
+                    progress = { progress },
+                    modifier = Modifier.fillMaxSize().graphicsLayer(alpha = if (animate) 1f else inactiveOpacity.coerceIn(0f, 1f))
+                )
+            }
         } else {
             Text(
                 text = icon,
                 fontSize = (maxHeight.value * 0.62f).sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = (maxHeight.value * 0.72f).sp
+                lineHeight = (maxHeight.value * 0.72f).sp,
+                modifier = Modifier.graphicsLayer(alpha = if (animate) 1f else inactiveOpacity.coerceIn(0f, 1f))
             )
         }
     }

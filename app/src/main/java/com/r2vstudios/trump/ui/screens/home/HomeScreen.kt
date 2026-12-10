@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -203,7 +204,15 @@ fun HomeScreen(
     var lastCoinBalance by remember { mutableIntStateOf(coinBalance) }
     var hasInitialCoinBalance by remember { mutableStateOf(playerStats != null) }
     var coinRewardPulse by remember { mutableIntStateOf(0) }
+    var coinBalanceChanged by remember { mutableStateOf(false) }
     val coinIconScale = remember { Animatable(1f) }
+    val walletPillScale = remember { Animatable(1f) }
+    val coinPillBorder by animateColorAsState(
+        targetValue = if (coinBalanceChanged) Color(0xFFF3BA44) else Color(0xFFD4AF37),
+        animationSpec = tween(180),
+        label = "homeCoinBorder"
+    )
+    val haptic = LocalHapticFeedback.current
     LaunchedEffect(coinBalance, playerStats != null) {
         if (playerStats == null) return@LaunchedEffect
         if (!hasInitialCoinBalance) {
@@ -213,6 +222,11 @@ fun HomeScreen(
         }
         val earned = coinBalance - lastCoinBalance
         lastCoinBalance = coinBalance
+        if (earned != 0) {
+            coinBalanceChanged = true
+            delay(420)
+            coinBalanceChanged = false
+        }
         if (earned > 0) {
             coinRewardPulse++
         }
@@ -473,11 +487,22 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = walletPillScale.value
+                                scaleY = walletPillScale.value
+                            }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 role = Role.Button,
-                                onClick = onOpenCoinWallet
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    drawerScope.launch {
+                                        walletPillScale.animateTo(0.95f, tween(durationMillis = 70))
+                                        walletPillScale.animateTo(1f, tween(durationMillis = 100))
+                                        onOpenCoinWallet()
+                                    }
+                                }
                             )
                             .padding(start = 10.dp),
                         contentAlignment = Alignment.CenterStart
@@ -485,7 +510,7 @@ fun HomeScreen(
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = Color(0xFFEAE0CA),
-                            border = BorderStroke(1.dp, Color(0xFFD4AF37)),
+                            border = BorderStroke(1.dp, coinPillBorder),
                             modifier = Modifier.align(Alignment.CenterStart).height(28.dp)
                                 .clip(RoundedCornerShape(999.dp))
                         ) {
@@ -1026,7 +1051,7 @@ private fun CompactModeCard(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
         label = "modeCardScale"
     )
-    val borderColor by androidx.compose.animation.animateColorAsState(
+    val borderColor by animateColorAsState(
         targetValue = if (pressed) tc.goldBright else when (visual) {
             ModeTileVisual.FRIENDS -> Color(0xFFD4AF37)
             ModeTileVisual.COMPUTER -> Color(0xFFC5B393)

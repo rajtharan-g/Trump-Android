@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,11 +23,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -74,12 +78,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.offset
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.CountryOption
 import com.r2vstudios.trump.domain.model.GameMode
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.BadgeCatalogState
+import com.r2vstudios.trump.domain.model.BadgeDefinition
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
@@ -107,6 +116,8 @@ import com.r2vstudios.trump.ui.theme.TrumpTheme
 import java.time.LocalDate
 import java.time.Duration
 import java.time.LocalDateTime
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.delay
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
@@ -396,6 +407,8 @@ private fun ProfileIdentityCard(
 @Composable
 fun ProgressScreen(
     stats: PlayerStats,
+    badgeCatalog: BadgeCatalogState,
+    onRefreshBadgeCatalog: () -> Unit,
     onPlayFirstMatch: () -> Unit,
     onPlayBadgeMatch: () -> Unit = onPlayFirstMatch
 ) {
@@ -406,14 +419,16 @@ fun ProgressScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
             .windowInsetsPadding(WindowInsets.statusBars)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(58.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .padding(horizontal = 18.dp)
+        ) {
             Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.align(Alignment.CenterStart),
+                horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
@@ -425,11 +440,11 @@ fun ProgressScreen(
                     letterSpacing = 1.6.sp
                 )
                 Text(
-                    text = "Your stats and milestones",
+                    text = "Your stats & club milestones",
                     color = tc.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
             }
             Surface(
@@ -449,11 +464,18 @@ fun ProgressScreen(
             }
         }
 
-        RewardsProgressCard(stats, onPlayFirstMatch)
-
-        PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
-
-        ProfileBadgeShelf(stats = stats, onPlayMatch = onPlayBadgeMatch)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            RewardsProgressCard(stats, onPlayFirstMatch)
+            PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
+            ProfileBadgeShelf(stats = stats, catalog = badgeCatalog, onRefresh = onRefreshBadgeCatalog, onPlayMatch = onPlayBadgeMatch)
+        }
     }
 }
 
@@ -971,12 +993,14 @@ private fun RecentMatchRow(entry: MatchHistoryEntry) {
 @Composable
 private fun CollectionAndBadgesSection(
     stats: PlayerStats,
+    badgeCatalog: BadgeCatalogState,
+    onRefreshBadgeCatalog: () -> Unit,
     onPlayPracticeMatch: () -> Unit,
     preferences: AppPreferences,
     onSelectCardBack: (String) -> Unit,
     onSelectTableTheme: (TableThemeOption) -> Unit
 ) {
-    ProfileBadgeShelf(stats = stats, onPlayMatch = onPlayPracticeMatch)
+    ProfileBadgeShelf(stats = stats, catalog = badgeCatalog, onRefresh = onRefreshBadgeCatalog, onPlayMatch = onPlayPracticeMatch)
     CollectionShowcase(
         stats = stats,
         preferences = preferences,
@@ -986,16 +1010,18 @@ private fun CollectionAndBadgesSection(
 }
 
 @Composable
-private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
+private fun ProfileBadgeShelf(
+    stats: PlayerStats,
+    catalog: BadgeCatalogState,
+    onRefresh: () -> Unit,
+    onPlayMatch: () -> Unit
+) {
     val tc = TrumpTheme.colors
-    val badges = listOf(
-        ProfileBadge("First match", stats.gamesPlayed > 0, stats.gamesPlayed.coerceAtMost(1), 1, "Finish your first match", "Play a match", "matches", AchievementBadgeType.FIRST_MATCH, "First match complete"),
-        ProfileBadge("Exact bid", stats.exactBidsHit > 0, stats.exactBidsHit.coerceAtMost(1), 1, "Call and win your bid", "Play a match", "exact bids", AchievementBadgeType.EXACT_BID, "Exact bid landed!"),
-        ProfileBadge("3-win streak", stats.bestWinStreak >= 3, stats.bestWinStreak.coerceAtMost(3), 3, "Win 3 matches in a row", "Play a match", "wins", AchievementBadgeType.WIN_STREAK, "Three straight wins!")
-    )
-    val displayedBadgeCount = badges.size + 1 // Includes the visible "Coming soon" badge slot.
-    var selectedBadgeLabel by remember { mutableStateOf<String?>(null) }
-    val selectedBadge = badges.firstOrNull { it.label == selectedBadgeLabel }
+    val earnableBadges = catalog.badges.map { it.toProfileBadge(stats) }
+    val earnedCount = earnableBadges.count { it.earned }
+    var selectedBadgeId by remember { mutableStateOf<String?>(null) }
+    var badgeReplayKeys by remember { mutableStateOf(emptyMap<String, Int>()) }
+    val selectedBadge = earnableBadges.firstOrNull { it.id == selectedBadgeId }
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1005,34 +1031,52 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
             Text("Badge collection", color = tc.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = if (badges.any { it.earned }) tc.goldSoft else tc.surfaceElevated,
-                border = BorderStroke(1.dp, if (badges.any { it.earned }) tc.gold.copy(alpha = 0.55f) else tc.border)
+                color = if (earnedCount > 0) tc.goldSoft else tc.surfaceElevated,
+                border = BorderStroke(1.dp, if (earnedCount > 0) tc.gold.copy(alpha = 0.55f) else tc.border)
             ) {
                 Text(
-                    "${badges.count { it.earned }} / $displayedBadgeCount EARNED",
-                    color = if (badges.any { it.earned }) tc.gold else tc.textSecondary,
+                    "$earnedCount / ${earnableBadges.size} EARNED",
+                    color = if (earnedCount > 0) tc.gold else tc.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                 )
             }
         }
+        if (catalog.error != null) {
+            Text(catalog.error, color = tc.textSecondary, fontSize = 11.sp)
+        }
+        if (catalog.hasSnapshot && catalog.badges.isEmpty() && catalog.error == null) {
+            Text("No badges are available right now.", color = tc.textSecondary, fontSize = 11.sp)
+        }
+        if (!catalog.hasSnapshot || catalog.error != null || catalog.badges.isEmpty()) {
+            TactileGameButton(
+                text = if (catalog.isLoading) "Loading badges…" else "Refresh badges",
+                tone = TactileButtonTone.PRIMARY,
+                height = 42.dp,
+                onClick = onRefresh,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            badges.chunked(2).forEach { rowBadges ->
+            earnableBadges.chunked(2).forEach { rowBadges ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowBadges.forEach { badge ->
-                        val selected = selectedBadgeLabel == badge.label
                         val progress = (badge.progress.toFloat() / badge.goal).coerceIn(0f, 1f)
-                        val badgePrimaryText = if (badge.earned) Color(0xFF2B1E14) else tc.textPrimary
+                        val badgePrimaryText = tc.textPrimary
                         val badgeSecondaryText = if (badge.earned) Color(0xFF6E5641) else tc.textSecondary
                         Surface(
-                            onClick = { selectedBadgeLabel = if (selected) null else badge.label },
+                            onClick = {
+                                selectedBadgeId = badge.id
+                                if (badge.earned) {
+                                    badgeReplayKeys = badgeReplayKeys + (badge.id to ((badgeReplayKeys[badge.id] ?: 0) + 1))
+                                }
+                            },
                             shape = RoundedCornerShape(16.dp),
                             color = Color.Transparent,
                             border = BorderStroke(
-                                width = if (selected || badge.earned) 1.6.dp else 1.dp,
+                                width = if (badge.earned) 1.6.dp else 1.dp,
                                 color = when {
-                                    selected -> tc.goldBright
                                     badge.earned -> tc.gold.copy(alpha = 0.88f)
                                     else -> tc.border.copy(alpha = 0.72f)
                                 }
@@ -1040,11 +1084,16 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                             modifier = Modifier.weight(1f).height(164.dp)
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                AchievementBadgeArtwork(type = badge.artwork, earned = badge.earned, size = 48.dp)
+                                AchievementBadgeArtwork(
+                                    type = badge.artwork,
+                                    earned = badge.earned,
+                                    size = 52.dp,
+                                    replayKey = badgeReplayKeys[badge.id] ?: 0
+                                )
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     badge.label,
                                     color = badgePrimaryText,
@@ -1054,6 +1103,7 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center
                                 )
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     if (badge.earned) badge.earnedMessage else badge.requirement,
                                     color = badgeSecondaryText,
@@ -1063,39 +1113,37 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center
                                 )
-                                Spacer(Modifier.weight(1f))
-                                if (badge.earned) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = tc.exactGreen.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.45f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                Spacer(Modifier.height(12.dp))
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().height(26.dp),
+                                    contentAlignment = Alignment.BottomCenter
+                                ) {
+                                    if (badge.earned) {
+                                        Text(
+                                            "UNLOCKED",
+                                            color = Color(0xFFB66C00),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 1.sp,
+                                            modifier = Modifier.offset(y = 3.dp)
+                                        )
+                                    } else {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = tc.exactGreen, modifier = Modifier.size(14.dp))
-                                            Text("EARNED", color = tc.exactGreen, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                            Text("${badge.progress} / ${badge.goal} ${badge.progressUnit}", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            LinearProgressIndicator(
+                                                progress = { progress },
+                                                color = tc.gold,
+                                                trackColor = tc.border.copy(alpha = 0.5f),
+                                                strokeCap = StrokeCap.Round,
+                                                drawStopIndicator = {},
+                                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                                            )
                                         }
                                     }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${badge.progress} / ${badge.goal} ${badge.progressUnit}", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = tc.textSecondary, modifier = Modifier.size(13.dp))
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        color = tc.gold,
-                                        trackColor = tc.border.copy(alpha = 0.5f),
-                                        strokeCap = StrokeCap.Round,
-                                        drawStopIndicator = {},
-                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
-                                    )
                                 }
                             }
                         }
@@ -1106,27 +1154,234 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
         }
 
         selectedBadge?.let { badge ->
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = tc.surface,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.38f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(badge.label, color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            BadgeInspectionDialog(
+                badge = badge,
+                onClose = { selectedBadgeId = null },
+                onPlayMatch = {
+                    selectedBadgeId = null
+                    onPlayMatch()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BadgeInspectionDialog(
+    badge: ProfileBadge,
+    onClose: () -> Unit,
+    onPlayMatch: () -> Unit
+) {
+    var replayKey by remember(badge.id) { mutableIntStateOf(0) }
+    val medallionScale = remember(badge.id) { Animatable(1f) }
+    LaunchedEffect(replayKey) {
+        if (replayKey == 0 || !badge.earned) return@LaunchedEffect
+        medallionScale.animateTo(1.08f, tween(120))
+        medallionScale.animateTo(1f, tween(180))
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFFFAF6EE),
+            border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
+            shadowElevation = 18.dp,
+            modifier = Modifier.fillMaxWidth(0.9f)
+        ) {
+                    Column(modifier = Modifier.heightIn(max = 680.dp).wrapContentHeight()) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = Color(0xFF231709),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                "CLUB MILESTONE",
+                                color = Color(0xFFE5B94C),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.2.sp
+                            )
+                            Text(badge.label, color = Color(0xFFFAF6EE), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Surface(
+                            onClick = onClose,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Close, contentDescription = "Close badge details", tint = Color(0xFFFAF6EE), modifier = Modifier.size(17.dp))
+                            }
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Surface(
+                            onClick = { if (badge.earned) replayKey++ },
+                            enabled = badge.earned,
+                            shape = CircleShape,
+                            color = Color(0xFFF3E9D2),
+                            shadowElevation = 4.dp,
+                            border = BorderStroke(2.5.dp, if (badge.earned) Color(0xFFD4AF37) else Color(0xFFD5C8B2)),
+                            modifier = Modifier.size(96.dp).graphicsLayer {
+                                scaleX = medallionScale.value
+                                scaleY = medallionScale.value
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                AnimojiAvatar(
+                                    icon = badge.artwork.notoEmoji,
+                                    animate = badge.earned,
+                                    replayKey = replayKey,
+                                    showBackdrop = false,
+                                    inactiveOpacity = 0.7f,
+                                    modifier = Modifier.size(60.dp)
+                                )
+                            }
+                        }
+                        if (!badge.earned) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFFAF6EE),
+                                border = BorderStroke(1.dp, Color(0xFFD5C8B2)),
+                                modifier = Modifier.offset(x = 3.dp, y = 3.dp).size(24.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = Color(0xFF6E5840), modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (badge.rarity.isNotBlank()) {
+                            BadgeRarityChip(badge.rarity)
+                        }
+                        if (badge.rewardAmount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFFF3E9D2),
+                                border = BorderStroke(1.dp, Color(0xFFDFC48C))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (badge.rewardType == "COINS") {
+                                        GoldCoinBadge(size = 14.dp)
+                                    } else {
+                                        Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFD4AF37), modifier = Modifier.size(14.dp))
+                                    }
+                                    val rewardLabel = if (badge.rewardType == "COINS") {
+                                        "+${badge.rewardAmount} ${if (badge.rewardAmount == 1) "Coin" else "Coins"}"
+                                    } else "+${badge.rewardAmount} XP"
+                                    Text(
+                                        rewardLabel,
+                                        color = Color(0xFF231709),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Text(
-                        if (badge.earned) badge.earnedMessage else "${badge.requirement} · ${badge.progress} of ${badge.goal} ${badge.progressUnit} so far.",
-                        color = tc.textSecondary,
-                        fontSize = 12.sp
+                        if (badge.earned) {
+                            badge.earnedDetailDescription.ifBlank { badge.earnedMessage }
+                        } else {
+                            badge.detailDescription.ifBlank { badge.requirement }
+                        },
+                        color = Color(0xFF6E5840),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        textAlign = TextAlign.Center
                     )
-                    if (!badge.earned) {
-                        TactileGameButton(
-                            text = "${badge.actionLabel}  →",
-                            tone = TactileButtonTone.PRIMARY,
-                            height = 48.dp,
-                            onClick = onPlayMatch,
+
+                    if (badge.tableTip.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF3E9D2),
+                            border = BorderStroke(1.dp, Color(0xFFDFC48C)),
                             modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    "TABLE TIP",
+                                    color = Color(0xFF9A6B1E),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp
+                                )
+                                Text(badge.tableTip, color = Color(0xFF6E5840), fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                        }
+                    }
+
+                    if (badge.earned) {
+                        val unlockDate = badge.unlockTimestampEpochMs?.let {
+                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFF3E9D2),
+                            border = BorderStroke(1.dp, Color(0xFFD4AF37))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color(0xFF9A6B1E), modifier = Modifier.size(14.dp))
+                                Text(
+                                    if (unlockDate == null) "Milestone Unlocked" else "Unlocked · $unlockDate",
+                                    color = Color(0xFF9A6B1E),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        BadgeDialogActionButton(text = "Got it", onClick = onClose)
+                    } else {
+                        Text(
+                            "${badge.progress} / ${badge.goal} ${badge.progressUnit}",
+                            color = Color(0xFF6E5840),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                        LinearProgressIndicator(
+                            progress = { (badge.progress.toFloat() / badge.goal).coerceIn(0f, 1f) },
+                            color = Color(0xFFD4AF37),
+                            trackColor = Color(0xFFE5DCC5),
+                            strokeCap = StrokeCap.Round,
+                            drawStopIndicator = {},
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
+                        )
+                        BadgeDialogActionButton(text = badge.actionLabel, onClick = onPlayMatch)
                     }
                 }
             }
@@ -1134,7 +1389,48 @@ private fun ProfileBadgeShelf(stats: PlayerStats, onPlayMatch: () -> Unit) {
     }
 }
 
+@Composable
+private fun BadgeDialogActionButton(text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFF231709),
+        modifier = Modifier.fillMaxWidth().height(46.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(text, color = Color(0xFFFAF6EE), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun BadgeRarityChip(rarity: String, compact: Boolean = false, modifier: Modifier = Modifier) {
+    val colors = when (rarity.uppercase()) {
+        "EPIC" -> Triple(Color(0xFFF0E8F6), Color(0xFFCDB8DC), Color(0xFF70517F))
+        "RARE" -> Triple(Color(0xFFEAF0F3), Color(0xFFBDCDD5), Color(0xFF4D6976))
+        else -> Triple(Color(0xFFF3E9D2), Color(0xFFDFC48C), Color(0xFF8A6824))
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = colors.first,
+        border = BorderStroke(1.dp, colors.second),
+        modifier = modifier.widthIn(max = if (compact) 88.dp else 120.dp)
+    ) {
+        Text(
+            rarity.uppercase(),
+            color = colors.third,
+            fontSize = if (compact) 10.sp else 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = if (compact) 7.dp else 10.dp, vertical = if (compact) 3.dp else 5.dp)
+        )
+    }
+}
+
 private data class ProfileBadge(
+    val id: String,
     val label: String,
     val earned: Boolean,
     val progress: Int,
@@ -1143,7 +1439,36 @@ private data class ProfileBadge(
     val actionLabel: String,
     val progressUnit: String,
     val artwork: AchievementBadgeType,
-    val earnedMessage: String
+    val earnedMessage: String,
+    val unlockTimestampEpochMs: Long?,
+    val rarity: String,
+    val rewardType: String,
+    val rewardAmount: Int,
+    val detailDescription: String,
+    val tableTip: String,
+    val rarityDescription: String,
+    val earnedDetailDescription: String
+)
+
+private fun BadgeDefinition.toProfileBadge(stats: PlayerStats): ProfileBadge = ProfileBadge(
+    id = id,
+    label = label,
+    earned = isEarned(stats),
+    progress = progress(stats).coerceAtMost(goal),
+    goal = goal,
+    requirement = requirement,
+    actionLabel = actionLabel,
+    progressUnit = progressUnit,
+    artwork = AchievementBadgeType.valueOf(artworkKey),
+    earnedMessage = earnedMessage,
+    unlockTimestampEpochMs = stats.badgeUnlockEpochMs[id],
+    rarity = rarity,
+    rewardType = rewardType,
+    rewardAmount = rewardAmount,
+    detailDescription = detailDescription,
+    tableTip = tableTip,
+    rarityDescription = rarityDescription,
+    earnedDetailDescription = earnedDetailDescription
 )
 
 @Composable
@@ -1152,19 +1477,30 @@ private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(13.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.38f)),
+        border = BorderStroke(1.dp, Color(0xFFD5C8B2)),
         modifier = modifier.height(164.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AnimojiAvatar(
-                icon = "✨",
-                modifier = Modifier.size(48.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFF3E9D2),
+                border = BorderStroke(1.5.dp, Color(0xFFD5C8B2)),
+                modifier = Modifier.size(52.dp).graphicsLayer(alpha = 0.55f)
+            ) {
+                AnimojiAvatar(
+                    icon = "✨",
+                    animate = false,
+                    showBackdrop = false,
+                    inactiveOpacity = 1f,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Text("Coming soon", color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
             Text(
                 "More badges on the way",
                 color = tc.textSecondary,
@@ -1174,8 +1510,13 @@ private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.weight(1f))
-            Text("STAY TUNED", color = tc.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(26.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Text("STAY TUNED", color = tc.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
     }
 }

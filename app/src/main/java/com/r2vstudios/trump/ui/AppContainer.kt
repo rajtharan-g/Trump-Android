@@ -8,6 +8,7 @@ import com.r2vstudios.trump.data.firebase.FirebaseAuthRepository
 import com.r2vstudios.trump.data.firebase.FirebaseOnlineMatchRepository
 import com.r2vstudios.trump.data.firebase.FirebaseStatsRepository
 import com.r2vstudios.trump.data.firebase.FirebaseStoreCatalogRepository
+import com.r2vstudios.trump.data.firebase.FirebaseBadgeCatalogRepository
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.local.AppPreferences
@@ -43,7 +44,13 @@ class AppContainer(context: Context) {
     val authRepository: AuthRepository = FirebaseAuthRepository(appContext, localAuthRepository)
     val remoteConfigManager: RemoteConfigManager = RemoteConfigManager(appContext)
     val storeCatalogRepository = FirebaseStoreCatalogRepository(appContext, localStorage)
-    val statsRepository: StatsRepository = FirebaseStatsRepository(appContext, localStatsRepository, remoteConfigManager, storeCatalogRepository)
+    val badgeCatalogRepository = FirebaseBadgeCatalogRepository(appContext, localStorage)
+    val statsRepository: StatsRepository = FirebaseStatsRepository(
+        appContext, localStatsRepository, remoteConfigManager, storeCatalogRepository
+    )
+
+    suspend fun purchaseLocalCosmetic(uid: String, displayName: String, item: com.r2vstudios.trump.domain.model.CoinShopItem): Boolean =
+        localStatsRepository.purchaseCosmetic(uid, displayName, item)
     val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val soundEffectsManager: SoundEffectsManager = SoundEffectsManager()
     val notificationInbox: NotificationInboxStore = NotificationInboxStore.get(appContext).apply {
@@ -60,6 +67,7 @@ class AppContainer(context: Context) {
     val isNetworkOnline: StateFlow<Boolean> = _isNetworkOnline.asStateFlow()
 
     init {
+        applicationScope.launch { badgeCatalogRepository.refresh() }
         applicationScope.launch {
             localStorage.migrateAppPreferencesToDataStore()
             localStorage.observeAppPreferences().collect { _appPreferences.value = it }
@@ -147,5 +155,9 @@ class AppContainer(context: Context) {
 
     fun refreshStoreCatalog(force: Boolean = false) {
         applicationScope.launch { storeCatalogRepository.refresh(force) }
+    }
+
+    fun refreshBadgeCatalog(force: Boolean = false) {
+        applicationScope.launch { badgeCatalogRepository.refresh(force) }
     }
 }

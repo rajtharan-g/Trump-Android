@@ -1,6 +1,7 @@
 package com.r2vstudios.trump.data.local
 
 import com.r2vstudios.trump.domain.model.BadgeReward
+import com.r2vstudios.trump.domain.model.mergeBadgeUnlockTimes
 import com.r2vstudios.trump.domain.model.CoinCalculator
 import com.r2vstudios.trump.domain.model.CoinShopCatalog
 import com.r2vstudios.trump.domain.model.CoinShopItem
@@ -162,7 +163,8 @@ class LocalStatsRepository(
             if (newWinStreak >= 3) add("🔥")
             if (newGamesWon >= 5) add("👑")
         }
-        val updated = current.copy(
+        val badgeUnlockedAt = System.currentTimeMillis()
+        val updatedBeforeBadges = current.copy(
             displayName = displayName,
             gamesPlayed = current.gamesPlayed + 1,
             gamesWon = newGamesWon,
@@ -183,7 +185,14 @@ class LocalStatsRepository(
             currentDailyStreak = xpBreakdown.dailyStreakDays,
             bestDailyStreak = maxOf(current.bestDailyStreak, xpBreakdown.dailyStreakDays),
             lastPlayedEpochDay = todayEpochDay,
-            lastUpdatedEpochMs = System.currentTimeMillis()
+            lastUpdatedEpochMs = badgeUnlockedAt
+        )
+        val newlyEarnedBadges = storage.getFetchedBadges().orEmpty().filter { badge ->
+            !badge.isEarned(current) && badge.isEarned(updatedBeforeBadges)
+        }
+        val updated = updatedBeforeBadges.copy(
+            badgeUnlockEpochMs = current.badgeUnlockEpochMs +
+                newlyEarnedBadges.associate { it.id to badgeUnlockedAt }
         )
         dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))
         storage.savePlayerStats(updated)
@@ -205,17 +214,7 @@ class LocalStatsRepository(
         dao.saveMatchHistory(MatchHistoryEntity(payload = storage.json.encodeToString(updatedHistory)))
         storage.saveMatchHistory(updatedHistory)
 
-        val unlockedBadges = buildList {
-            if (current.gamesPlayed == 0 && updated.gamesPlayed > 0) {
-                add(BadgeReward("🎴", "First match"))
-            }
-            if (current.exactBidsHit == 0 && updated.exactBidsHit > 0) {
-                add(BadgeReward("🎯", "Exact bid"))
-            }
-            if (current.bestWinStreak < 3 && updated.bestWinStreak >= 3) {
-                add(BadgeReward("🔥", "3-win streak"))
-            }
-        }
+        val unlockedBadges = newlyEarnedBadges.map { BadgeReward(it.symbol, it.label, it.artworkKey) }
         xpBreakdown.copy(
             unlockedBadges = unlockedBadges,
             questXp = questXp,
@@ -272,6 +271,9 @@ class LocalStatsRepository(
                 unlockedTableThemes = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME) {
                     current.unlockedTableThemes + item.key
                 } else current.unlockedTableThemes,
+                unlockedAvatars = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.AVATAR) {
+                    current.unlockedAvatars + item.key
+                } else current.unlockedAvatars,
                 lastUpdatedEpochMs = System.currentTimeMillis()
             ).also { stats ->
                 dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(stats)))
@@ -330,7 +332,8 @@ class LocalStatsRepository(
                 unlockedAvatars = account.unlockedAvatars + guest.unlockedAvatars,
                 unlockedCardBacks = account.unlockedCardBacks + guest.unlockedCardBacks,
                 unlockedTableThemes = account.unlockedTableThemes + guest.unlockedTableThemes,
-                exactBidQuestCompleted = account.exactBidQuestCompleted || guest.exactBidQuestCompleted
+                exactBidQuestCompleted = account.exactBidQuestCompleted || guest.exactBidQuestCompleted,
+                badgeUnlockEpochMs = mergeBadgeUnlockTimes(account.badgeUnlockEpochMs, guest.badgeUnlockEpochMs)
             )
             dao.savePlayerStats(PlayerStatsEntity(accountUid, storage.json.encodeToString(result)))
             dao.deletePlayerStats(guestUid)

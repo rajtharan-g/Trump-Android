@@ -1,6 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Badge catalog: one document per badge. Admin tools manage definitions;
+    // anyone can read them. Unlock progress stays in users/{uid}/progress/state.
+    match /badges/{badgeId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Store catalog documents: schemaVersion (int), key/kind/name/description/rarity
     // (strings), price/sortOrder (ints), enabled (bool). Admin tools manage writes.
     match /storeItems/{itemId} {

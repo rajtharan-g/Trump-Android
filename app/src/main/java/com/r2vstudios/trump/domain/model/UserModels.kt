@@ -165,7 +165,8 @@ data class PlayerStats(
     val unlockedAvatars: Set<String> = setOf("🦁"),
     val unlockedCardBacks: Set<String> = setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
     val unlockedTableThemes: Set<String> = setOf("SATIN_OAK", "ROYAL_EMERALD"),
-    val exactBidQuestCompleted: Boolean = false
+    val exactBidQuestCompleted: Boolean = false,
+    val badgeUnlockEpochMs: Map<String, Long> = emptyMap()
 ) {
     val coins: Int
         get() = coinTransactions.values.sum().coerceAtLeast(0)
@@ -177,9 +178,22 @@ data class PlayerStats(
         get() = if (roundsPlayed == 0) 0 else ((exactBidsHit * 100.0) / roundsPlayed).toInt()
 }
 
+fun mergeBadgeUnlockTimes(vararg sources: Map<String, Long>): Map<String, Long> {
+    val merged = mutableMapOf<String, Long>()
+    sources.forEach { source ->
+        source.forEach { (badgeId, timestamp) ->
+            if (timestamp > 0L) {
+                merged[badgeId] = minOf(merged[badgeId] ?: timestamp, timestamp)
+            }
+        }
+    }
+    return merged
+}
+
 data class BadgeReward(
     val symbol: String,
-    val label: String
+    val label: String,
+    val artworkKey: String
 )
 
 data class MatchXpBreakdown(
@@ -214,7 +228,7 @@ object CoinCalculator {
 }
 
 @Serializable
-enum class CoinCosmeticKind { CARD_BACK, TABLE_THEME }
+enum class CoinCosmeticKind { CARD_BACK, TABLE_THEME, AVATAR }
 
 @Serializable
 data class CoinShopItem(
@@ -235,11 +249,61 @@ data class StoreCatalogState(
     val error: String? = null
 )
 
+@Serializable
+data class BadgeDefinition(
+    val id: String,
+    val label: String,
+    val requirement: String,
+    val actionLabel: String,
+    val progressUnit: String,
+    val earnedMessage: String,
+    val metric: String,
+    val goal: Int,
+    val artworkKey: String,
+    val symbol: String,
+    val sortOrder: Int = 0,
+    val rarity: String = "",
+    val rewardType: String = "",
+    val rewardAmount: Int = 0,
+    val detailDescription: String = "",
+    val tableTip: String = "",
+    val rarityDescription: String = "",
+    val earnedDetailDescription: String = ""
+) {
+    fun progress(stats: PlayerStats): Int = when (metric) {
+        "gamesPlayed" -> stats.gamesPlayed
+        "gamesWon" -> stats.gamesWon
+        "exactBidsHit" -> stats.exactBidsHit
+        "bestWinStreak" -> stats.bestWinStreak
+        "roundsPlayed" -> stats.roundsPlayed
+        else -> 0
+    }.coerceAtLeast(0)
+
+    fun isEarned(stats: PlayerStats): Boolean = progress(stats) >= goal
+}
+
+data class BadgeCatalogState(
+    val badges: List<BadgeDefinition> = emptyList(),
+    val hasSnapshot: Boolean = false,
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
 object CoinShopCatalog {
     fun isOwned(item: CoinShopItem, stats: PlayerStats): Boolean = when (item.kind) {
         CoinCosmeticKind.CARD_BACK -> item.price == 0 || item.key in stats.unlockedCardBacks
         CoinCosmeticKind.TABLE_THEME -> item.price == 0 || item.key in stats.unlockedTableThemes
+        CoinCosmeticKind.AVATAR -> item.price == 0 || item.key in stats.unlockedAvatars
     }
+
+    val LOCAL_ITEMS = listOf(
+        CoinShopItem("card_back:CRIMSON", "CRIMSON", "Crimson Royal", "A bold heritage card back.", 50, CoinCosmeticKind.CARD_BACK, sortOrder = 1),
+        CoinShopItem("card_back:SAPPHIRE", "SAPPHIRE", "Midnight Sapphire", "A deep blue club classic.", 100, CoinCosmeticKind.CARD_BACK, rarity = "ROYAL_EDITION", sortOrder = 2),
+        CoinShopItem("card_back:IMPERIAL", "IMPERIAL", "Imperial Grandmaster", "A regal two-tone deck.", 150, CoinCosmeticKind.CARD_BACK, rarity = "GRANDMASTER", sortOrder = 3),
+        CoinShopItem("avatar:🦊", "🦊", "Fox", "A quick-witted club companion.", 50, CoinCosmeticKind.AVATAR, sortOrder = 4),
+        CoinShopItem("avatar:🐸", "🐸", "Frog", "A bright pond-side player.", 100, CoinCosmeticKind.AVATAR, sortOrder = 5),
+        CoinShopItem("avatar:🦅", "🦅", "Eagle", "A sharp-eyed table guest.", 150, CoinCosmeticKind.AVATAR, rarity = "ROYAL_EDITION", sortOrder = 6)
+    )
 }
 
 object XpCalculator {

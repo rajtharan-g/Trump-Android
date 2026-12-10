@@ -36,6 +36,7 @@ In Android Studio, select `devDebug` in **Build Variants** to run Trump Dev on a
 - Realtime Database stores room metadata and player seats as fields under `rooms/{roomCode}`, and match state as fields under `rooms/{roomCode}/game`. Quick Match writes both the legacy `openRoomCode_3` / `openRoomCode_5` pointers and the newer timestamped open-room entries.
 - Firestore stores profile data under `users/{uid}/profile/main`, notification tokens under `users/{uid}/devices/{token}`, versioned private progression under `users/{uid}/progress/state`, and the latest 50 private match summaries under `users/{uid}/matchHistory/{matchId}`.
 - The Trump Store catalog lives in Firestore `storeItems/{itemId}`. The app caches only successfully fetched items; it does not ship a catalog or prices. Purchases re-read the item from the server before charging coins. Equipped card back and table theme sync through `users/{uid}/profile/main` and remain cached in device preferences.
+- Badge definitions live in Firestore `badges/{badgeId}`; see [the badge catalog schema](docs/badge-catalog.md). Player unlock times remain in `users/{uid}/progress/state`.
 - `leaderboard/{uid}` is a small queryable projection containing only fields needed to rank and display players.
 - The pre-launch wire format and cross-version compatibility/migration policy are documented in [docs/firebase-schema-migrations.md](docs/firebase-schema-migrations.md).
 

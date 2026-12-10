@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.CoinShopItem
+import com.r2vstudios.trump.domain.model.BadgeDefinition
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.UserProfile
@@ -126,6 +127,20 @@ class LocalStorage(context: Context) {
     }
 
     fun getFetchedStoreItemsAtMs(): Long = prefs.getLong(KEY_FETCHED_STORE_ITEMS_AT_MS, 0L)
+
+    fun getFetchedBadges(): List<BadgeDefinition>? {
+        val raw = prefs.getString(KEY_FETCHED_BADGES, null) ?: return null
+        return runCatching { json.decodeFromString<List<BadgeDefinition>>(raw) }.getOrNull()
+    }
+
+    fun saveFetchedBadges(badges: List<BadgeDefinition>) {
+        prefs.edit()
+            .putString(KEY_FETCHED_BADGES, json.encodeToString(badges))
+            .putLong(KEY_FETCHED_BADGES_AT_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun getFetchedBadgesAtMs(): Long = prefs.getLong(KEY_FETCHED_BADGES_AT_MS, 0L)
 
     fun getAppPreferences(): AppPreferences {
         val raw = prefs.getString(KEY_APP_PREFS, null) ?: return AppPreferences()
@@ -257,6 +272,8 @@ class LocalStorage(context: Context) {
         const val KEY_HISTORY = "match_history"
         const val KEY_FETCHED_STORE_ITEMS = "fetched_store_items"
         const val KEY_FETCHED_STORE_ITEMS_AT_MS = "fetched_store_items_at_ms"
+        const val KEY_FETCHED_BADGES = "fetched_badges"
+        const val KEY_FETCHED_BADGES_AT_MS = "fetched_badges_at_ms"
         const val KEY_APP_PREFS = "app_preferences"
         const val KEY_FIRST_PLAY_COMPLETED = "first_play_flow_completed"
         const val KEY_STATS_ROOM_MIGRATED = "stats_room_migrated"
