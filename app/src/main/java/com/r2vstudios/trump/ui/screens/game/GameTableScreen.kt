@@ -442,7 +442,7 @@ fun GameTableScreen(
             ) {
                 val placedBidsText = currentState.players
                     .filter { currentState.bids.containsKey(it.id) }
-                    .joinToString(" • ") { "${it.name}: ${currentState.bids[it.id]}" }
+                    .joinToString(" • ") { "${displayNameWithoutBotMarker(it.name)}: ${currentState.bids[it.id]}" }
                 val bidsSummary = if (currentState.bids.isNotEmpty()) {
                     val totalBids = currentState.bids.values.sum()
                     "$placedBidsText  •  Total $totalBids/${currentState.cardsPerHand}"
@@ -792,23 +792,40 @@ fun GameTableScreen(
             val tc = TrumpTheme.colors
             RoyalGameDialog(
                 title = "Removed for Inactivity",
-                subtitle = "Extended Absence",
+                eyebrow = "EXTENDED ABSENCE",
                 onDismiss = onExitToMenu,
                 dismissible = false
             ) {
                 Text(
-                    text = "You missed 3 consecutive turns while away or disconnected, so a Bot permanently took over your seat to keep the match moving.",
+                    text = "You missed 3 consecutive turns while away or disconnected, so a Bot took over your seat to finish the match.",
                     color = tc.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
-                TactileGameButton(
-                    text = "Return Home",
-                    tone = TactileButtonTone.PRIMARY,
-                    height = 46.dp,
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = Color(0xFFF3E9D2),
+                    border = BorderStroke(1.dp, Color(0xFFD4AF37))
+                ) {
+                    Text(
+                        text = "Match Forfeited · No XP Earned",
+                        color = Color(0xFF8A6824),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                Button(
                     onClick = onExitToMenu,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF231709),
+                        contentColor = Color(0xFFFAF6EE)
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Return Home", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -931,13 +948,12 @@ private fun TopTableBar(
             horizontalAlignment = Alignment.End
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = tc.surface,
-                border = BorderStroke(1.dp, tc.border),
-                shadowElevation = 2.dp,
+                shape = CircleShape,
+                color = Color(0xFFFAF6EE),
+                border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(36.dp)
+                    .clip(CircleShape)
                     .clickable(onClick = onOpenScoreSheet)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -950,13 +966,12 @@ private fun TopTableBar(
                 }
             }
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = tc.surface,
-                border = BorderStroke(1.dp, tc.border),
-                shadowElevation = 2.dp,
+                shape = CircleShape,
+                color = Color(0xFFFAF6EE),
+                border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(36.dp)
+                    .clip(CircleShape)
                     .clickable(onClick = onToggleAudio)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1043,6 +1058,8 @@ private fun CenterTrickArena(
 
     val arenaCardW = if (compact) 42.dp else 50.dp
     val arenaCardH = if (compact) 62.dp else 74.dp
+    val horizontalCardOffset = if (compact) 28.dp else 34.dp
+    val verticalCardOffset = if (compact) 36.dp else 44.dp
 
     Box(
         modifier = modifier
@@ -1062,13 +1079,15 @@ private fun CenterTrickArena(
                 animationSpec = trickThrowSpring
             ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier.align(Alignment.Center).offset(y = -verticalCardOffset)
         ) {
             cardByPlayer[topId]?.let { card ->
                 PlayingCardView(
                     card = card,
                     width = arenaCardW,
                     height = arenaCardH,
+                    showCourtCardMedallion = false,
+                    cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == topId,
                     modifier = Modifier.graphicsLayer { rotationZ = -3f }
                 )
@@ -1082,13 +1101,15 @@ private fun CenterTrickArena(
                 animationSpec = trickThrowSpring
             ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.CenterStart)
+            modifier = Modifier.align(Alignment.Center).offset(x = -horizontalCardOffset)
         ) {
             cardByPlayer[leftId]?.let { card ->
                 PlayingCardView(
                     card = card,
                     width = arenaCardW,
                     height = arenaCardH,
+                    showCourtCardMedallion = false,
+                    cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == leftId,
                     modifier = Modifier.graphicsLayer { rotationZ = -4.5f }
                 )
@@ -1102,13 +1123,15 @@ private fun CenterTrickArena(
                 animationSpec = trickThrowSpring
             ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.CenterEnd)
+            modifier = Modifier.align(Alignment.Center).offset(x = horizontalCardOffset)
         ) {
             cardByPlayer[rightId]?.let { card ->
                 PlayingCardView(
                     card = card,
                     width = arenaCardW,
                     height = arenaCardH,
+                    showCourtCardMedallion = false,
+                    cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == rightId,
                     modifier = Modifier.graphicsLayer { rotationZ = 4.5f }
                 )
@@ -1122,13 +1145,15 @@ private fun CenterTrickArena(
                 animationSpec = trickThrowSpring
             ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
             exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.align(Alignment.Center).offset(y = verticalCardOffset)
         ) {
             cardByPlayer[bottomId]?.let { card ->
                 PlayingCardView(
                     card = card,
                     width = arenaCardW,
                     height = arenaCardH,
+                    showCourtCardMedallion = false,
+                    cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == bottomId,
                     modifier = Modifier.graphicsLayer { rotationZ = 2.5f }
                 )
@@ -1149,7 +1174,8 @@ private fun CenterTrickArena(
             ) {
                 Text(
                     text = if (state.phase == GamePhase.BIDDING) {
-                        val firstCaller = state.playerById(state.roundStarterId)?.name ?: ""
+                        val firstCaller = state.playerById(state.roundStarterId)?.name
+                            ?.let(::displayNameWithoutBotMarker).orEmpty()
                         "Calling\n$firstCaller starts"
                     } else {
                         "Waiting for\n$starterName"
@@ -1185,7 +1211,9 @@ private fun TurnPromptBanner(
 
     val baseMessage = when (state.phase) {
         GamePhase.TRICK_COMPLETE -> {
-            val winnerName = state.lastTrickWinnerId?.let { state.playerById(it)?.name } ?: "Winner"
+            val winnerName = state.lastTrickWinnerId
+                ?.let { state.playerById(it)?.name }
+                ?.let(::displayNameWithoutBotMarker) ?: "Winner"
             "★ $winnerName wins the trick! ★"
         }
         GamePhase.BIDDING -> {
@@ -1414,6 +1442,10 @@ private fun FannedPlayerHand(
                         card = card,
                         width = if (compact) 46.dp else 52.dp,
                         height = if (compact) 70.dp else 80.dp,
+                        showCourtCardMedallion = false,
+                        cornerIndexInset = 5.dp,
+                        bottomRightIndexInset = 5.dp,
+                        cornerRadius = 8.dp,
                         isPlayable = isLegal,
                         isWinnerGlow = canPlayNow && isLegal && (card == Card.ACE_OF_SPADES || isSuggested),
                         onClick = if (canPlayNow && isLegal) {
@@ -1443,6 +1475,11 @@ private fun FannedPlayerHand(
         }
     }
 }
+
+private fun displayNameWithoutBotMarker(name: String): String =
+    name.replace(Regex("\\s*\\(Bot\\)", RegexOption.IGNORE_CASE), "")
+        .replace("🤖", "")
+        .trim()
 
 @Composable
 private fun LiveScoreSheetDialog(

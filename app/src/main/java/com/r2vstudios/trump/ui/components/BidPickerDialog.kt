@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,13 +51,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -79,6 +81,7 @@ fun BidPickerOverlay(
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
+    val haptics = LocalHapticFeedback.current
     var selectedBid by remember(maxBid, suggestedBid) {
         mutableIntStateOf((suggestedBid ?: 2).coerceIn(0, maxBid))
     }
@@ -91,7 +94,7 @@ fun BidPickerOverlay(
                 distance == 0 -> BidRiskAssessment(
                     level = 1,
                     label = "Low Risk · Matches Hint",
-                    deltaBadge = "On Hint",
+                    deltaBadge = "",
                     color = tc.exactGreen
                 )
                 distance == 1 -> BidRiskAssessment(
@@ -122,6 +125,15 @@ fun BidPickerOverlay(
     )
 
     val isPracticeMode = !guidedReason.isNullOrBlank()
+    val timerUrgency = secondsRemaining?.let {
+        ((4f - it.toFloat()) / 4f).coerceIn(0f, 1f)
+    } ?: 0f
+    val timerColorTarget = lerp(tc.gold, tc.dangerCoral, timerUrgency)
+    val timerColor by animateColorAsState(
+        targetValue = timerColorTarget,
+        animationSpec = tween(durationMillis = 850),
+        label = "bidTimerColor"
+    )
     val exactPayout = if (selectedBid == 0) "+2 pts" else "+${selectedBid * 2} pts"
     val missRuleText = if (selectedBid == 0) {
         "Miss → −2 pts per trick won"
@@ -185,7 +197,11 @@ fun BidPickerOverlay(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = tc.goldSoft,
-                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.65f))
+                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.65f)),
+                            modifier = Modifier.clickable {
+                                selectedBid = suggestedBid.coerceIn(0, maxBid)
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         ) {
                             Text(
                                 text = "Hint: Try $suggestedBid",
@@ -197,15 +213,14 @@ fun BidPickerOverlay(
                         }
                     }
                     if (secondsRemaining != null) {
-                        val urgent = secondsRemaining <= 5
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (urgent) tc.dangerCoral else tc.surfaceElevated,
-                            border = if (urgent) null else BorderStroke(1.dp, tc.border)
+                            color = lerp(tc.surfaceElevated, timerColor, timerUrgency),
+                            border = BorderStroke(1.dp, lerp(tc.border, timerColor, timerUrgency))
                         ) {
                             Text(
                                 text = "${secondsRemaining}s",
-                                color = if (urgent) androidx.compose.ui.graphics.Color.White else tc.textPrimary,
+                                color = lerp(tc.textPrimary, Color.White, timerUrgency),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
@@ -229,22 +244,41 @@ fun BidPickerOverlay(
                     if (secondsRemaining > 0) {
                         timerProgressAnim.animateTo(
                             targetValue = nextBoundary,
-                            animationSpec = tween(durationMillis = 980, easing = LinearEasing)
+                            animationSpec = tween(durationMillis = 1_000, easing = LinearEasing)
                         )
                     } else {
                         timerProgressAnim.snapTo(0f)
                     }
                 }
-                LinearProgressIndicator(
-                    progress = { timerProgressAnim.value.coerceIn(0f, 1f) },
-                    color = if (secondsRemaining <= 5) tc.dangerCoral else tc.gold,
-                    trackColor = tc.bgWarm,
-                    strokeCap = StrokeCap.Butt,
+                Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
-                )
+                ) {
+                    val trackHeight = size.height
+                    drawRoundRect(
+                        color = tc.bgWarm,
+                        size = size,
+                        cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+                    )
+                    val fillWidth = size.width * timerProgressAnim.value.coerceIn(0f, 1f)
+                    if (fillWidth > 0f) {
+                        if (fillWidth <= trackHeight) {
+                            // Keep the final sliver continuous without turning it into a round dot.
+                            drawRect(
+                                color = timerColor,
+                                size = Size(fillWidth, trackHeight)
+                            )
+                        } else {
+                            drawRoundRect(
+                                color = timerColor,
+                                size = Size(fillWidth, trackHeight),
+                                cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+                            )
+                        }
+                    }
+                }
             }
 
             // Custom Tactile Slider Bar with (-) and (+) fine controls
@@ -429,18 +463,20 @@ private fun BidRiskIndicatorStrip(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = animatedColor.copy(alpha = 0.18f)
-            ) {
-                Text(
-                    text = assessment.deltaBadge,
-                    color = animatedColor,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+            if (assessment.deltaBadge.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = animatedColor.copy(alpha = 0.18f)
+                ) {
+                    Text(
+                        text = assessment.deltaBadge,
+                        color = animatedColor,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
     }

@@ -3,6 +3,10 @@ package com.r2vstudios.trump.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -39,6 +43,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,6 +75,21 @@ fun PlayerSeatBadge(
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
+    val turnGlowAlpha = if (isActiveTurn) {
+        val turnGlow = rememberInfiniteTransition(label = "activeTurnGlow")
+        val alpha by turnGlow.animateFloat(
+            initialValue = 0.66f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "activeTurnGlowAlpha"
+        )
+        alpha
+    } else {
+        0.66f
+    }
     val timerProgressAnim = remember { Animatable(1f) }
     LaunchedEffect(isActiveTurn, timerSecondsRemaining, timerTotalSeconds) {
         if (!isActiveTurn || timerSecondsRemaining == null || timerTotalSeconds == null || timerTotalSeconds <= 0) {
@@ -87,10 +107,14 @@ fun PlayerSeatBadge(
         }
     }
 
-    val isTimerUrgent = isActiveTurn && timerSecondsRemaining != null && timerSecondsRemaining <= 4
+    val timerUrgency = if (isActiveTurn && timerSecondsRemaining != null) {
+        ((4f - timerSecondsRemaining.toFloat()) / 4f).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     val pipeColor by animateColorAsState(
-        targetValue = if (isTimerUrgent) tc.dangerCoral else tc.gold,
-        animationSpec = tween(durationMillis = 250),
+        targetValue = lerp(tc.gold, tc.dangerCoral, timerUrgency),
+        animationSpec = tween(durationMillis = 900, easing = LinearEasing),
         label = "timerPipeColor"
     )
     val pipeTrackColor = tc.gold.copy(alpha = 0.22f)
@@ -128,7 +152,7 @@ fun PlayerSeatBadge(
         else -> nameParts[0]
     }
     val headerTitle = when {
-        player.isAutoBot -> "BOT · $firstName (${player.consecutiveAutoTurns}/3)"
+        player.isAutoBot -> firstName
         player.isBot -> "BOT · $firstName"
         isAway && !player.isBot -> "$firstName (Away)"
         else -> firstName
@@ -144,10 +168,10 @@ fun PlayerSeatBadge(
             shape = RoundedCornerShape(14.dp),
             color = if (isActiveTurn) tc.seatBadgeBg else tc.surfaceElevated.copy(alpha = 0.96f),
             border = BorderStroke(
-                width = if (isActiveTurn) 1.dp else 1.2.dp,
-                color = if (isActiveTurn) tc.gold.copy(alpha = 0.25f) else tc.border
+                width = if (isActiveTurn) 2.dp else 1.2.dp,
+                color = if (isActiveTurn) Color(0xFFD4AF37).copy(alpha = turnGlowAlpha) else tc.border
             ),
-            shadowElevation = if (isActiveTurn) 8.dp else 3.dp,
+            shadowElevation = if (isActiveTurn) 10.dp else 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
@@ -316,9 +340,9 @@ fun PlayerSeatBadge(
                 )
 
                 val progress = timerProgressAnim.value.coerceIn(0f, 1f)
-                if (progress > 0.005f) {
-                    val measure = PathMeasure().apply { setPath(fullPath, false) }
-                    val totalLength = measure.length
+                val measure = PathMeasure().apply { setPath(fullPath, false) }
+                val totalLength = measure.length
+                if (progress > 0f) {
                     val activePath = Path()
                     measure.getSegment(
                         startDistance = totalLength * (1f - progress),
@@ -329,7 +353,7 @@ fun PlayerSeatBadge(
                     drawPath(
                         path = activePath,
                         color = pipeColor,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        style = Stroke(width = strokePx, cap = StrokeCap.Butt)
                     )
                 }
             }

@@ -877,11 +877,10 @@ private fun UnifiedPerformanceCard(stats: PlayerStats) {
                             modifier = Modifier.weight(1f)
                         )
                         CompactMetric(
-                            label = "Win Streak",
-                            value = "${stats.currentWinStreak}",
+                            label = "Best Win Streak",
+                            value = "${stats.bestWinStreak}",
                             valueColor = tc.textPrimary,
-                            modifier = Modifier.weight(1f),
-                            detail = "Best: ${stats.bestWinStreak}"
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -1140,7 +1139,7 @@ private fun ProfileBadgeShelf(
                                                 trackColor = tc.border.copy(alpha = 0.5f),
                                                 strokeCap = StrokeCap.Round,
                                                 drawStopIndicator = {},
-                                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
                                             )
                                         }
                                     }

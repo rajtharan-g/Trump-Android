@@ -187,6 +187,21 @@ class OnlineLobbyViewModel(
         }
     }
 
+    fun closeRoom() {
+        val room = _currentRoom.value ?: return
+        val uid = _currentUser.value?.uid ?: return
+        countdownJob?.cancel()
+        roomListenerJob?.cancel()
+        _isMatchingPlayers.value = false
+        _isBusy.value = false
+        _currentRoom.value = null
+        _startedRoomCode.value = null
+        startingRoomCode = null
+        viewModelScope.launch {
+            onlineMatchRepository.closeRoom(room.roomCode, uid)
+        }
+    }
+
     fun cancelQuickMatchOrLeave() {
         quickMatchJob?.cancel()
         quickMatchJob = null

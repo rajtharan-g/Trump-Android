@@ -87,7 +87,9 @@ fun PlayingCardView(
     flatHeartSuit: Boolean = false,
     showCornerSuitPips: Boolean = true,
     showCourtCardMedallion: Boolean = true,
+    cornerIndexInset: Dp = 4.dp,
     bottomRightIndexInset: Dp = 4.dp,
+    cornerRadius: Dp = 10.dp,
     animateLift: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
@@ -187,7 +189,7 @@ fun PlayingCardView(
             .width(width)
             .height(height)
             .alpha(cardAlpha)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .then(
                 if (onClick != null && isPlayable) {
                     Modifier
@@ -211,9 +213,9 @@ fun PlayingCardView(
                     isPlayable -> 6.dp
                     else -> 1.5.dp
                 },
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(cornerRadius)
             ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = CardWhite,
         border = borderStroke
     ) {
@@ -256,7 +258,7 @@ fun PlayingCardView(
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 4.dp, top = 4.dp),
+                    .padding(start = cornerIndexInset, top = cornerIndexInset),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -314,7 +316,7 @@ fun PlayingCardView(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = bottomRightIndexInset, bottom = 4.dp)
+                    .padding(end = bottomRightIndexInset, bottom = cornerIndexInset)
                     .graphicsLayer { rotationZ = 180f },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -371,9 +373,7 @@ private fun CourtCardMedallion(
         modifier = modifier.size(width = width * 0.52f, height = width * 0.64f)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = rank.shortLabel,
                     color = suitColor,
@@ -385,7 +385,7 @@ private fun CourtCardMedallion(
                 CardSuitGlyph(suit, suitColor, width * 0.21f, flatHeartSuit)
             }
         }
-    }
+        }
 }
 
 @Composable
@@ -517,8 +517,8 @@ fun OpponentCardStack(
         if (cardCount > 0) {
             Text(
                 text = " $cardCount",
-                color = EspressoPrimary,
-                fontSize = 11.sp,
+                color = Color(0xFFFAF6EE),
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 24.dp)
             )

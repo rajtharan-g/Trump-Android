@@ -17,6 +17,7 @@ interface OnlineMatchRepository {
     suspend fun toggleReady(roomCode: String, playerId: String, ready: Boolean): Result<Unit>
     suspend fun fillEmptySeatsWithBotsAndStart(roomCode: String): Result<MatchState>
     suspend fun leaveRoom(roomCode: String, playerId: String)
+    suspend fun closeRoom(roomCode: String, playerId: String)
 
     fun observeRoom(roomCode: String): Flow<OnlineRoom?>
     fun observeMatchState(roomCode: String): Flow<MatchState?>

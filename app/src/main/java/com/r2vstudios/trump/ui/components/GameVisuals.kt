@@ -310,11 +310,11 @@ fun TactileGameButton(
     height: Dp = 48.dp,
     fontSize: TextUnit = 14.sp,
     maxLines: Int = Int.MAX_VALUE,
+    cornerRadius: Dp = 12.dp,
     leadingContent: (@Composable () -> Unit)? = null
 ) {
     val shadowElevation = if (enabled) 7.dp else 0.dp
     val buttonHeight = height.coerceAtLeast(48.dp)
-    val cornerRadius = 12.dp
     val shape = RoundedCornerShape(cornerRadius)
 
     val tc = TrumpTheme.colors
@@ -485,6 +485,7 @@ fun RoyalGameDialog(
     onDismiss: () -> Unit,
     dismissible: Boolean = true,
     scrollHeaderShadow: Boolean = false,
+    eyebrow: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(
@@ -535,6 +536,15 @@ fun RoyalGameDialog(
                                 .align(Alignment.CenterStart)
                                 .padding(end = if (dismissible) 36.dp else 0.dp)
                         ) {
+                            if (!eyebrow.isNullOrBlank()) {
+                                Text(
+                                    text = eyebrow,
+                                    color = BrassGoldBright,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp
+                                )
+                            }
                             Text(
                                 text = title,
                                 color = EspressoBtnText,

@@ -222,21 +222,44 @@ class FirebaseOnlineMatchRepository(
         return runCatching {
             val uid = FirebaseAuth.getInstance().currentUser?.uid
                 ?: error("Sign in to start this match.")
+            val roomBeforeFill = transactRoom(roomCode) { current ->
+                check(current.hostId == uid) { "The room host changed. Please try again." }
+                check(current.status == RoomStatus.WAITING) { "This table has already started." }
+                current
+            }
+            val botNames = listOf("Aria (Bot)", "Vikram (Bot)", "Nova (Bot)", "Kai (Bot)")
+            val openSeatIndexes = (0..3).filter { index ->
+                roomBeforeFill.seats.none { it.seatIndex == index }
+            }
+            openSeatIndexes.forEachIndexed { fillIndex, seatIndex ->
+                if (fillIndex > 0) {
+                    delay(2_000)
+                }
+                transactRoom(roomCode) { current ->
+                    check(current.hostId == uid) { "The room host changed. Please try again." }
+                    check(current.status == RoomStatus.WAITING) { "This table has already started." }
+                    if (current.seats.any { it.seatIndex == seatIndex }) {
+                        current
+                    } else {
+                        current.copy(
+                            seats = current.seats + OnlineSeat(
+                                seatIndex = seatIndex,
+                                playerId = "bot_seat_$seatIndex",
+                                displayName = botNames[seatIndex],
+                                isBot = true,
+                                isReady = true,
+                                isHost = false
+                            )
+                        )
+                    }
+                }
+            }
             val startedRoom = transactRoom(roomCode) { current ->
                 check(current.hostId == uid) { "The room host changed. Please try again." }
                 check(current.status == RoomStatus.WAITING) { "This table has already started." }
-                val botNames = listOf("Aria (Bot)", "Vikram (Bot)", "Nova (Bot)", "Kai (Bot)")
-                var botCounter = 0
                 val fullSeats = (0..3).map { index ->
                     current.seats.firstOrNull { it.seatIndex == index }
-                        ?: OnlineSeat(
-                            seatIndex = index,
-                            playerId = "bot_seat_$index",
-                            displayName = botNames[botCounter++],
-                            isBot = true,
-                            isReady = true,
-                            isHost = false
-                        )
+                        ?: error("Waiting for seat $index to fill.")
                 }
                 current.copy(status = RoomStatus.IN_GAME, seats = fullSeats)
             }
@@ -341,6 +364,22 @@ class FirebaseOnlineMatchRepository(
                             )
                         }
                     }
+            }
+        }
+    }
+
+    override suspend fun closeRoom(roomCode: String, playerId: String) {
+        if (!isOnlineBackendAvailable) return
+        runCatching {
+            val closed = transactRoom(roomCode) { current ->
+                require(current.hostId == playerId) { "Only the room host can close this table." }
+                current.copy(status = RoomStatus.FINISHED, seats = emptyList())
+            }
+            if (closed.seats.isEmpty()) {
+                if (closed.isPublicMatchmaking) {
+                    clearQueueIfRoom(closed.totalRounds, closed.roomCode)
+                }
+                roomNode(roomCode).removeValue().await()
             }
         }
     }
