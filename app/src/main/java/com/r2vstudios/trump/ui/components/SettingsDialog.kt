@@ -17,13 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -50,7 +51,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +65,7 @@ import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
 import kotlinx.coroutines.launch
 import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.BackgroundMusicTrack
 import com.r2vstudios.trump.domain.model.AppAppearanceMode
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
@@ -210,13 +214,47 @@ fun SettingsModalDialog(
                 checked = preferences.soundEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(soundEnabled = checked) } }
             )
-            SettingToggleRow(
-                icon = Icons.Filled.MusicNote,
-                title = "Background music",
-                subtitle = "Soft looping table ambience",
-                checked = preferences.musicEnabled,
-                onCheckedChange = { checked -> onUpdatePreferences { it.copy(musicEnabled = checked) } }
+            Text("Background music", color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            val musicOptions = listOf(
+                "Off" to null,
+                "Piano & Bass" to BackgroundMusicTrack.PIANO_AND_BASS,
+                "Classic Lounge" to BackgroundMusicTrack.CLASSIC_LOUNGE
             )
+            val activeTrack = preferences.backgroundMusicTrack.takeIf { preferences.musicEnabled }
+            Row(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                musicOptions.forEach { (label, track) ->
+                    val selected = track == activeTrack
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (selected) tc.ctaTop else tc.surfaceElevated,
+                        border = BorderStroke(1.dp, if (selected) tc.gold else tc.border),
+                        modifier = Modifier.weight(if (track == null) 0.65f else 1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .selectable(selected = selected, role = Role.RadioButton) {
+                                    onUpdatePreferences { current ->
+                                        current.copy(
+                                            musicEnabled = track != null,
+                                            backgroundMusicTrack = track ?: current.backgroundMusicTrack
+                                        )
+                                    }
+                                }
+                                .heightIn(min = 42.dp)
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) tc.ctaText else tc.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
             SettingsSectionHeading("Appearance")

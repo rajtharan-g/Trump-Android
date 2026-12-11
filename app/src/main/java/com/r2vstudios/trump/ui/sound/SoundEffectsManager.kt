@@ -3,6 +3,7 @@ package com.r2vstudios.trump.ui.sound
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import com.r2vstudios.trump.data.local.BackgroundMusicTrack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,13 +23,13 @@ class SoundEffectsManager {
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
 
     @Volatile
-    private var musicEnabled = false
+    private var requestedMusic: BackgroundMusicTrack? = null
 
     @Volatile
     private var appInForeground = true
 
-    @Volatile
     private var musicTrack: AudioTrack? = null
+    private var playingMusic: BackgroundMusicTrack? = null
 
     private val executor = Executors.newSingleThreadExecutor()
     private val musicExecutor = Executors.newSingleThreadExecutor()
@@ -40,7 +41,8 @@ class SoundEffectsManager {
     private val matchCompleteBuffer: ShortArray by lazy { buildChimeBuffer(listOf(523.25, 659.25, 783.99), 130) }
     private val incorrectAnswerBuffer: ShortArray by lazy { buildChimeBuffer(listOf(392.00, 311.13), 90) }
     private val coinRewardBuffer: ShortArray by lazy { buildChimeBuffer(listOf(987.77, 1318.51), 85) }
-    private val ambientMusicLoop: ShortArray by lazy { buildAmbientLoungeLoop() }
+    private val pianoAndBassLoop by lazy { buildPianoAndBassLoop() }
+    private val classicLoungeLoop by lazy { buildAmbientLoungeLoop() }
 
     fun toggleMute() {
         _isMuted.value = !_isMuted.value
@@ -50,8 +52,8 @@ class SoundEffectsManager {
         _isMuted.value = muted
     }
 
-    fun setMusicEnabled(enabled: Boolean) {
-        musicEnabled = enabled
+    fun setBackgroundMusic(track: BackgroundMusicTrack?) {
+        requestedMusic = track
         updateMusicPlayback()
     }
 
@@ -61,43 +63,48 @@ class SoundEffectsManager {
     }
 
     private fun updateMusicPlayback() {
-        val shouldPlay = musicEnabled && appInForeground
         musicExecutor.execute {
+            val requestedTrack = requestedMusic.takeIf { appInForeground }
+            if (requestedTrack == playingMusic) return@execute
+
+            musicTrack?.let { track -> runCatching { track.release() } }
+            musicTrack = null
+            playingMusic = null
+            if (requestedTrack == null) return@execute
+
             runCatching {
-                if (shouldPlay) {
-                    if (musicTrack != null) return@execute
-                    val samples = ambientMusicLoop
-                    val track = AudioTrack.Builder()
-                        .setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_GAME)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build()
-                        )
-                        .setAudioFormat(
-                            AudioFormat.Builder()
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                .setSampleRate(SAMPLE_RATE)
-                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .build()
-                        )
-                        .setBufferSizeInBytes(samples.size * 2)
-                        .setTransferMode(AudioTrack.MODE_STATIC)
-                        .build()
-                    track.write(samples, 0, samples.size)
-                    track.setLoopPoints(0, samples.size, -1)
-                    track.play()
-                    musicTrack = track
-                } else {
-                    musicTrack?.let { active ->
-                        runCatching {
-                            active.pause()
-                            active.flush()
-                            active.stop()
-                            active.release()
-                        }
+                val samples = when (requestedTrack) {
+                    BackgroundMusicTrack.PIANO_AND_BASS -> pianoAndBassLoop
+                    BackgroundMusicTrack.CLASSIC_LOUNGE -> classicLoungeLoop
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+
+                try {
+                    check(track.write(samples, 0, samples.size) == samples.size)
+                    check(track.setLoopPoints(0, samples.size, -1) == AudioTrack.SUCCESS)
+                    if (requestedMusic == requestedTrack && appInForeground) {
+                        track.play()
+                        musicTrack = track
+                        playingMusic = requestedTrack
                     }
-                    musicTrack = null
+                } finally {
+                    if (musicTrack !== track) track.release()
                 }
             }
         }
@@ -248,6 +255,47 @@ class SoundEffectsManager {
             }
         }
         return out
+    }
+
+    private fun buildPianoAndBassLoop(): ShortArray {
+        val barSeconds = 2.8
+        val chords = listOf(
+            listOf(55.00, 261.63, 329.63, 493.88),  // Am(add9)
+            listOf(65.41, 246.94, 329.63, 392.00),  // Cmaj7
+            listOf(43.65, 220.00, 261.63, 329.63),  // Fmaj7
+            listOf(49.00, 220.00, 293.66, 392.00),  // Gsus2
+            listOf(55.00, 261.63, 329.63, 440.00),  // Am
+            listOf(73.42, 261.63, 349.23, 440.00),  // Dm7
+            listOf(43.65, 220.00, 329.63, 392.00),  // Fmaj9
+            listOf(49.00, 246.94, 293.66, 392.00)   // G
+        )
+        val mix = DoubleArray((SAMPLE_RATE * barSeconds * chords.size).toInt())
+
+        fun addNote(startSeconds: Double, frequency: Double, volume: Double, isBass: Boolean) {
+            val start = (startSeconds * SAMPLE_RATE).toInt()
+            val length = (SAMPLE_RATE * if (isBass) 1.45 else 1.8).toInt()
+            val decay = if (isBass) 3.4 else 2.8
+            for (i in 0 until minOf(length, mix.size - start)) {
+                val t = i.toDouble() / SAMPLE_RATE
+                val phase = 2 * PI * frequency * t
+                val attack = (t / 0.012).coerceAtMost(1.0)
+                val release = ((length - i) / (SAMPLE_RATE * 0.18)).coerceAtMost(1.0)
+                val tone = sin(phase) * exp(-t * decay) +
+                    sin(phase * 2.0) * exp(-t * (decay + 2.5)) * 0.22 +
+                    sin(phase * 3.001) * exp(-t * (decay + 7.0)) * 0.09
+                mix[start + i] += tone * attack * release * volume
+            }
+        }
+
+        chords.forEachIndexed { bar, notes ->
+            val start = bar * barSeconds
+            addNote(start, notes[0], volume = 0.047, isBass = true)
+            addNote(start + 0.18, notes[1], volume = 0.050, isBass = false)
+            addNote(start + 0.24, notes[2], volume = 0.035, isBass = false)
+            addNote(start + if (bar % 2 == 0) 1.08 else 0.92, notes[3], volume = 0.038, isBass = false)
+        }
+
+        return ShortArray(mix.size) { i -> (mix[i] * Short.MAX_VALUE).toInt().toShort() }
     }
 
     private fun buildAmbientLoungeLoop(): ShortArray {

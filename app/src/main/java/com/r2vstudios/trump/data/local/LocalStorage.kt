@@ -28,6 +28,12 @@ import java.io.IOException
 private val Context.settingsDataStore by preferencesDataStore(name = "trump_settings")
 
 @Serializable
+enum class BackgroundMusicTrack {
+    PIANO_AND_BASS,
+    CLASSIC_LOUNGE
+}
+
+@Serializable
 data class AppPreferences(
     val playerHandle: String = "Player",
     val playerHandleCustom: Boolean = false,
@@ -43,7 +49,8 @@ data class AppPreferences(
     val musicEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
     val vibrateEnabled: Boolean = true,
-    val notificationsEnabled: Boolean = true
+    val notificationsEnabled: Boolean = true,
+    val backgroundMusicTrack: BackgroundMusicTrack = BackgroundMusicTrack.PIANO_AND_BASS
 )
 
 @Serializable

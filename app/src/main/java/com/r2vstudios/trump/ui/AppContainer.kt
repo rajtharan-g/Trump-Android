@@ -166,7 +166,7 @@ class AppContainer(context: Context) {
             }
         }
         soundEffectsManager.setMuted(!_appPreferences.value.soundEnabled)
-        soundEffectsManager.setMusicEnabled(_appPreferences.value.musicEnabled)
+        soundEffectsManager.setBackgroundMusic(_appPreferences.value.backgroundMusicTrack.takeIf { _appPreferences.value.musicEnabled })
         registerNetworkMonitor()
     }
 
@@ -230,7 +230,7 @@ class AppContainer(context: Context) {
             }
         }
         soundEffectsManager.setMuted(!updated.soundEnabled)
-        soundEffectsManager.setMusicEnabled(updated.musicEnabled)
+        soundEffectsManager.setBackgroundMusic(updated.backgroundMusicTrack.takeIf { updated.musicEnabled })
         if (!updated.notificationsEnabled) {
             NotificationHelper.cancelActiveMatchNotifications(appContext)
             NotificationHelper.cancelScheduledReminder(appContext)
