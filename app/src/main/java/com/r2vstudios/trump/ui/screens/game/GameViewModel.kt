@@ -3,6 +3,7 @@ package com.r2vstudios.trump.ui.screens.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.domain.engine.BotAi
@@ -37,6 +38,7 @@ class GameViewModel(
     private val onlineMatchRepository: OnlineMatchRepository,
     private val soundEffects: SoundEffectsManager,
     private val localStorage: LocalStorage,
+    private val remoteConfig: RemoteConfigManager,
     private val isNetworkOnline: StateFlow<Boolean>
 ) : ViewModel() {
 
@@ -396,7 +398,7 @@ class GameViewModel(
 
         onlineRoomObserverJob = viewModelScope.launch {
             launch {
-                delay(15_000L)
+                delay(remoteConfig.onlineTableLoadTimeoutMs)
                 if (_matchState.value == null && _errorBanner.value == null) {
                     _errorBanner.value = "The match is taking too long to load. Return to the menu and try again."
                 }
@@ -500,7 +502,6 @@ class GameViewModel(
         }
         bidTimerJob?.cancel()
         _bidSecondsRemaining.value = null
-        _suggestedBid.value = null
 
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             val roomCode = state.config.onlineRoomCode ?: return
@@ -1002,7 +1003,11 @@ class GameViewModel(
     }
 
     private fun botThinkingDelayMs(phase: GamePhase): Long {
-        val range = if (phase == GamePhase.BIDDING) 800L..1700L else 600L..2000L
+        val range = if (phase == GamePhase.BIDDING) {
+            remoteConfig.botBidDelayRangeMs
+        } else {
+            remoteConfig.botPlayDelayRangeMs
+        }
         return range.random()
     }
 
@@ -1192,11 +1197,15 @@ class GameViewModel(
         private val onlineMatchRepository: OnlineMatchRepository,
         private val soundEffects: SoundEffectsManager,
         private val localStorage: LocalStorage,
+        private val remoteConfig: RemoteConfigManager,
         private val isNetworkOnline: StateFlow<Boolean>
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GameViewModel(authRepository, statsRepository, onlineMatchRepository, soundEffects, localStorage, isNetworkOnline) as T
+            return GameViewModel(
+                authRepository, statsRepository, onlineMatchRepository, soundEffects,
+                localStorage, remoteConfig, isNetworkOnline
+            ) as T
         }
     }
 

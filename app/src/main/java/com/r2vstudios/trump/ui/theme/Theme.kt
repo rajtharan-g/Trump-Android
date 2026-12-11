@@ -23,119 +23,154 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Immutable
-data class TrumpColors(
+data class ClubColors(
     val bgTop: Color,
     val bgBase: Color,
-    val bgWarm: Color,
+    val bgWarmEnd: Color,
     val surface: Color,
-    val surfaceElevated: Color,
+    val elevatedSurface: Color,
+    val modalHeaderBg: Color,
     val border: Color,
+    val subtleBorder: Color,
     val textPrimary: Color,
     val textSecondary: Color,
-    val gold: Color,
-    val goldBright: Color,
-    val goldSoft: Color,
-    val exactGreen: Color,
-    val dangerCoral: Color,
-    val ctaTop: Color,
-    val ctaBottom: Color,
-    val ctaText: Color,
+    val goldAccent: Color,
+    val brightGold: Color,
+    val softGoldTint: Color,
+    val success: Color,
+    val danger: Color,
+    val primaryBtnGradient: Pair<Color, Color>,
+    val cardFaceGradient: Pair<Color, Color>,
+    val primaryBtnText: Color,
     val seatBadgeBg: Color,
     val shadowTint: Color,
     val isDark: Boolean
-)
+) {
+    val primaryBtnTop: Color get() = primaryBtnGradient.first
+    val primaryBtnBottom: Color get() = primaryBtnGradient.second
 
-val LightTrumpColors = TrumpColors(
-    bgTop = BeigeLight,
-    bgBase = BeigeBase,
-    bgWarm = BeigeWarm,
-    surface = CreamSurface,
-    surfaceElevated = CreamElevated,
-    border = CreamBorder,
-    textPrimary = EspressoPrimary,
-    textSecondary = EspressoSecondary,
-    gold = BrassGold,
-    goldBright = BrassGoldBright,
-    goldSoft = BrassGoldSoft,
-    exactGreen = ExactGreen,
-    dangerCoral = DangerCoral,
-    ctaTop = EspressoBtnTop,
-    ctaBottom = EspressoBtnBottom,
-    ctaText = EspressoBtnText,
-    seatBadgeBg = CreamSurface,
-    shadowTint = EspressoBtnTop,
-    isDark = false
-)
+    val medallionGold: Color get() = if (isDark) goldAccent else Color(0xFFD4AF37)
+    val ivoryPanel: Color get() = if (isDark) surface else Color(0xFFFAF6EE)
+    val ivoryControl: Color get() = if (isDark) elevatedSurface else Color(0xFFFAF6EE)
+    val parchmentPanel: Color get() = if (isDark) elevatedSurface else Color(0xFFF3E9D2)
+    val parchmentAccent: Color get() = if (isDark) softGoldTint else Color(0xFFF3E9D2)
+    val mutedLabel: Color get() = if (isDark) textSecondary else Color(0xFF6E5840)
+    val antiqueGoldLabel: Color get() = if (isDark) goldAccent else Color(0xFF9A6B1E)
+    val bronzeLabel: Color get() = if (isDark) goldAccent else Color(0xFF8A6824)
+    val creamPanel: Color get() = if (isDark) surface else Color(0xFFFFFCF5)
+    val warmPanel: Color get() = if (isDark) elevatedSurface else Color(0xFFF6EFE0)
+    val fieldSurface: Color get() = if (isDark) elevatedSurface else Color.White
 
-val DarkTrumpColors = TrumpColors(
-    bgTop = DarkBgTop,
-    bgBase = DarkBgBase,
-    bgWarm = DarkBgWarm,
-    surface = DarkSurface,
-    surfaceElevated = DarkSurfaceElevated,
-    border = DarkBorder,
-    textPrimary = DarkTextPrimary,
-    textSecondary = DarkTextSecondary,
-    gold = DarkBrassGold,
-    goldBright = DarkBrassGoldBright,
-    goldSoft = DarkBrassGoldSoft,
-    exactGreen = DarkExactGreen,
-    dangerCoral = DarkDangerCoral,
-    ctaTop = DarkCtaTop,
-    ctaBottom = DarkCtaBottom,
-    ctaText = DarkCtaText,
-    seatBadgeBg = Color(0xFF261C14),
-    shadowTint = Color.Black,
-    isDark = true
-)
+    companion object {
+        val light = ClubColors(
+            bgTop = BeigeLight,
+            bgBase = BeigeBase,
+            bgWarmEnd = BeigeWarm,
+            surface = CreamSurface,
+            elevatedSurface = CreamElevated,
+            modalHeaderBg = Color(0xFF231709),
+            border = CreamBorder,
+            subtleBorder = Color(0xFFD5C8B2),
+            textPrimary = EspressoPrimary,
+            textSecondary = EspressoSecondary,
+            goldAccent = BrassGold,
+            brightGold = BrassGoldBright,
+            softGoldTint = BrassGoldSoft,
+            success = ExactGreen,
+            danger = DangerCoral,
+            primaryBtnGradient = EspressoBtnTop to EspressoBtnBottom,
+            cardFaceGradient = CardWhite to CardIvory,
+            primaryBtnText = EspressoBtnText,
+            seatBadgeBg = CreamSurface,
+            shadowTint = EspressoBtnTop,
+            isDark = false
+        )
 
-val LocalTrumpColors = staticCompositionLocalOf { LightTrumpColors }
+        val dark = ClubColors(
+            bgTop = DarkBgTop,
+            bgBase = DarkBgBase,
+            bgWarmEnd = DarkBgWarm,
+            surface = DarkSurface,
+            elevatedSurface = DarkSurfaceElevated,
+            modalHeaderBg = Color(0xFF140E09),
+            border = DarkBorder,
+            subtleBorder = Color(0xFF3B2C20),
+            textPrimary = DarkTextPrimary,
+            textSecondary = DarkTextSecondary,
+            goldAccent = DarkBrassGold,
+            brightGold = DarkBrassGoldBright,
+            softGoldTint = DarkBrassGoldSoft,
+            success = DarkExactGreen,
+            danger = DarkDangerCoral,
+            primaryBtnGradient = DarkCtaTop to DarkCtaBottom,
+            cardFaceGradient = CreamSurface to CreamSurface,
+            primaryBtnText = DarkCtaText,
+            seatBadgeBg = Color(0xFF261C14),
+            shadowTint = Color.Black,
+            isDark = true
+        )
+    }
+}
+
+private val LocalClubColors = staticCompositionLocalOf { ClubColors.light }
 
 private val LightTrumpColorScheme = lightColorScheme(
-    primary = EspressoBtnTop,
-    onPrimary = EspressoBtnText,
-    primaryContainer = BrassGoldSoft,
-    onPrimaryContainer = EspressoPrimary,
-    secondary = BrassGold,
+    primary = ClubColors.light.primaryBtnTop,
+    onPrimary = ClubColors.light.primaryBtnText,
+    primaryContainer = ClubColors.light.softGoldTint,
+    onPrimaryContainer = ClubColors.light.textPrimary,
+    secondary = ClubColors.light.goldAccent,
     onSecondary = Color.White,
-    secondaryContainer = CreamElevated,
-    onSecondaryContainer = EspressoPrimary,
-    background = BeigeBase,
-    onBackground = EspressoPrimary,
-    surface = CreamSurface,
-    onSurface = EspressoPrimary,
-    surfaceVariant = CreamElevated,
-    onSurfaceVariant = EspressoSecondary,
-    outline = CreamBorder,
-    error = DangerCoral,
+    secondaryContainer = ClubColors.light.elevatedSurface,
+    onSecondaryContainer = ClubColors.light.textPrimary,
+    background = ClubColors.light.bgBase,
+    onBackground = ClubColors.light.textPrimary,
+    surface = ClubColors.light.surface,
+    onSurface = ClubColors.light.textPrimary,
+    surfaceVariant = ClubColors.light.elevatedSurface,
+    onSurfaceVariant = ClubColors.light.textSecondary,
+    outline = ClubColors.light.border,
+    error = ClubColors.light.danger,
     onError = Color.White
 )
 
 private val DarkTrumpColorScheme = darkColorScheme(
-    primary = DarkBrassGold,
-    onPrimary = DarkCtaText,
-    primaryContainer = DarkBrassGoldSoft,
-    onPrimaryContainer = DarkTextPrimary,
-    secondary = DarkBrassGoldBright,
+    primary = ClubColors.dark.goldAccent,
+    onPrimary = ClubColors.dark.primaryBtnText,
+    primaryContainer = ClubColors.dark.softGoldTint,
+    onPrimaryContainer = ClubColors.dark.textPrimary,
+    secondary = ClubColors.dark.brightGold,
     onSecondary = DarkCtaText,
-    secondaryContainer = DarkSurfaceElevated,
-    onSecondaryContainer = DarkTextPrimary,
-    background = DarkBgBase,
-    onBackground = DarkTextPrimary,
-    surface = DarkSurface,
-    onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurfaceElevated,
-    onSurfaceVariant = DarkTextSecondary,
-    outline = DarkBorder,
-    error = DarkDangerCoral,
+    secondaryContainer = ClubColors.dark.elevatedSurface,
+    onSecondaryContainer = ClubColors.dark.textPrimary,
+    background = ClubColors.dark.bgBase,
+    onBackground = ClubColors.dark.textPrimary,
+    surface = ClubColors.dark.surface,
+    onSurface = ClubColors.dark.textPrimary,
+    surfaceVariant = ClubColors.dark.elevatedSurface,
+    onSurfaceVariant = ClubColors.dark.textSecondary,
+    outline = ClubColors.dark.border,
+    outlineVariant = DarkBorder.copy(alpha = 0.55f),
+    surfaceTint = DarkBrassGold,
+    surfaceDim = DarkBgBase,
+    surfaceBright = DarkSurfaceElevated,
+    surfaceContainerLowest = DarkBgBase,
+    surfaceContainerLow = DarkBgTop,
+    surfaceContainer = DarkSurface,
+    surfaceContainerHigh = DarkSurfaceElevated,
+    surfaceContainerHighest = Color(0xFF38291E),
+    inverseSurface = BeigeLight,
+    inverseOnSurface = EspressoPrimary,
+    inversePrimary = EspressoBtnTop,
+    error = ClubColors.dark.danger,
     onError = Color(0xFF1A0908)
 )
 
 object TrumpTheme {
-    val colors: TrumpColors
+    val colors: ClubColors
         @Composable
         @ReadOnlyComposable
-        get() = LocalTrumpColors.current
+        get() = LocalClubColors.current
 }
 
 /** Soft warm-espresso shadow in Light mode and deep ambient shadow in Dark mode. */
@@ -163,9 +198,9 @@ fun TrumpTheme(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val trumpColors = if (darkTheme) DarkTrumpColors else LightTrumpColors
+    val clubColors = if (darkTheme) ClubColors.dark else ClubColors.light
     val materialScheme = if (darkTheme) DarkTrumpColorScheme else LightTrumpColorScheme
-    CompositionLocalProvider(LocalTrumpColors provides trumpColors) {
+    CompositionLocalProvider(LocalClubColors provides clubColors) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = TrumpTypography

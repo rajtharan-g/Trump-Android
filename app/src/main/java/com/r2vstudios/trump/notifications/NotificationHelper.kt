@@ -49,10 +49,10 @@ object NotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val channel = NotificationChannel(
             channelId,
-            "Push notifications",
+            context.getString(R.string.settings_push_notifications),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Room invites and game alerts"
+            description = context.getString(R.string.notification_channel_description)
         }
         manager.createNotificationChannel(channel)
     }
@@ -158,13 +158,13 @@ object NotificationHelper {
 
         val (title, body, delayMs) = when {
             !pendingMatchSummary.isNullOrBlank() -> Triple(
-                "Unfinished Match Waiting",
-                "You paused at $pendingMatchSummary — tap to finish your hand.",
+                appCtx.getString(R.string.notification_unfinished_match_title),
+                appCtx.getString(R.string.notification_unfinished_match_body, pendingMatchSummary),
                 remoteConfig.pendingMatchReminderDelayMs
             )
             dailyStreakDays >= 2 -> Triple(
-                "Keep Your ${dailyStreakDays}d Streak Alive",
-                "Play one round of Trump today to keep your daily streak going.",
+                appCtx.getString(R.string.notification_streak_title, dailyStreakDays),
+                appCtx.getString(R.string.notification_streak_body),
                 remoteConfig.dailyStreakReminderDelayMs
             )
             else -> return

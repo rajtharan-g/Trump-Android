@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,18 +21,19 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -42,32 +43,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
-import com.r2vstudios.trump.data.firebase.AppErrorHandler
-import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
-import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
-import kotlinx.coroutines.launch
 import com.r2vstudios.trump.BuildConfig
+import com.r2vstudios.trump.R
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.data.local.BackgroundMusicTrack
 import com.r2vstudios.trump.domain.model.AppAppearanceMode
+import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
+import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
+import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsModalDialog(
@@ -84,7 +87,10 @@ fun SettingsModalDialog(
     onOpenStore: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val activeAppearance = AppAppearanceMode.fromKey(preferences.appearanceMode)
+    val activeAppearance = when (AppAppearanceMode.fromKey(preferences.appearanceMode)) {
+        AppAppearanceMode.SYSTEM -> if (isSystemInDarkTheme()) AppAppearanceMode.DARK else AppAppearanceMode.LIGHT
+        else -> AppAppearanceMode.fromKey(preferences.appearanceMode)
+    }
     val tc = TrumpTheme.colors
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -111,8 +117,8 @@ fun SettingsModalDialog(
     }
 
     RoyalGameDialog(
-        title = "Settings",
-        subtitle = "General · Sound · Appearance",
+        title = stringResource(R.string.settings_settings),
+        subtitle = stringResource(R.string.settings_general_sound_appearance),
         scrollHeaderShadow = true,
         onDismiss = onDismiss
     ) {
@@ -122,8 +128,8 @@ fun SettingsModalDialog(
         ) {
             if (isGuest) Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = tc.goldSoft.copy(alpha = 0.52f),
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.68f)),
+                color = tc.softGoldTint.copy(alpha = 0.52f),
+                border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.68f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -131,17 +137,17 @@ fun SettingsModalDialog(
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = "♠", color = tc.gold, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Text(text = "♠", color = tc.goldAccent, fontSize = 19.sp, fontWeight = FontWeight.Black)
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "SAVE YOUR PROGRESS",
+                                text = stringResource(R.string.settings_save_your_progress),
                                 color = tc.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.7.sp
                             )
                             Text(
-                                text = "Back up badges and points; unlock the ✨ Club Star avatar.",
+                                text = stringResource(R.string.settings_back_up_badges_and_points_unlock_the),
                                 color = tc.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
@@ -163,18 +169,18 @@ fun SettingsModalDialog(
                             GoogleGLogo(modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Sign in with Google",
+                                text = stringResource(R.string.settings_sign_in_with_google),
                                 color = Color(0xFF1F1F1F),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         if (isRequestingGoogle || isAccountBusy) {
-                            Text("Connecting to Google…", color = tc.textSecondary, fontSize = 10.sp)
+                            Text(stringResource(R.string.settings_connecting_to_google), color = tc.textSecondary, fontSize = 10.sp)
                         }
                         if (!isFirebaseConfigured) {
                             Text(
-                                "Google sign-in isn’t available in this build yet.",
+                                stringResource(R.string.settings_google_sign_in_isn_t_available_in),
                                 color = tc.textSecondary,
                                 fontSize = 10.sp,
                                 lineHeight = 14.sp
@@ -185,36 +191,36 @@ fun SettingsModalDialog(
                         Text(message, color = tc.textPrimary, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     googleError?.let { message ->
-                        Text(message, color = tc.dangerCoral, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text(message, color = tc.danger, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                 }
             }
 
-            SettingsSectionHeading("General")
+            SettingsSectionHeading(stringResource(R.string.settings_section_general))
             SettingToggleRow(
                 icon = Icons.Filled.Vibration,
-                title = "Vibration",
-                subtitle = "Light taps for cards, bids, and wins",
+                title = stringResource(R.string.settings_vibration),
+                subtitle = stringResource(R.string.settings_light_taps_for_cards_bids_and_wins),
                 checked = preferences.vibrateEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(vibrateEnabled = checked) } }
             )
             SettingToggleRow(
                 icon = Icons.Filled.Notifications,
-                title = "Push notifications",
+                title = stringResource(R.string.settings_push_notifications),
                 checked = preferences.notificationsEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(notificationsEnabled = checked) } }
             )
 
             HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
-            SettingsSectionHeading("Sound")
+            SettingsSectionHeading(stringResource(R.string.settings_section_sound))
             SettingToggleRow(
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
-                title = "Sound effects",
-                subtitle = "Card, bid, trick, and match sounds",
+                title = stringResource(R.string.settings_sound_effects),
+                subtitle = stringResource(R.string.settings_card_bid_trick_and_match_sounds),
                 checked = preferences.soundEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(soundEnabled = checked) } }
             )
-            Text("Background music", color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_background_music), color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             val musicOptions = listOf(
                 "Off" to null,
                 "Piano & Bass" to BackgroundMusicTrack.PIANO_AND_BASS,
@@ -226,8 +232,8 @@ fun SettingsModalDialog(
                     val selected = track == activeTrack
                     Surface(
                         shape = RoundedCornerShape(9.dp),
-                        color = if (selected) tc.ctaTop else tc.surfaceElevated,
-                        border = BorderStroke(1.dp, if (selected) tc.gold else tc.border),
+                        color = if (selected) tc.primaryBtnTop else tc.elevatedSurface,
+                        border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border),
                         modifier = Modifier.weight(if (track == null) 0.65f else 1f)
                     ) {
                         Box(
@@ -246,7 +252,7 @@ fun SettingsModalDialog(
                         ) {
                             Text(
                                 text = label,
-                                color = if (selected) tc.ctaText else tc.textPrimary,
+                                color = if (selected) tc.primaryBtnText else tc.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
@@ -257,19 +263,19 @@ fun SettingsModalDialog(
             }
 
             HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
-            SettingsSectionHeading("Appearance")
+            SettingsSectionHeading(stringResource(R.string.settings_section_appearance))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppAppearanceMode.entries.forEach { mode ->
+                AppAppearanceMode.selectableModes.forEach { mode ->
                     val selected = mode == activeAppearance
                     val modeIcon = when (mode) {
-                        AppAppearanceMode.SYSTEM -> Icons.Filled.SettingsBrightness
                         AppAppearanceMode.LIGHT -> Icons.Filled.LightMode
                         AppAppearanceMode.DARK -> Icons.Filled.DarkMode
+                        AppAppearanceMode.SYSTEM -> Icons.Filled.SettingsBrightness
                     }
                     Surface(
                         shape = RoundedCornerShape(9.dp),
-                        color = if (selected) tc.ctaTop else tc.surfaceElevated,
-                        border = BorderStroke(1.dp, if (selected) tc.gold else tc.border.copy(alpha = 0.65f)),
+                        color = if (selected) tc.primaryBtnTop else tc.elevatedSurface,
+                        border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .weight(1f)
                             .clickable {
@@ -281,25 +287,25 @@ fun SettingsModalDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                         ) {
-                            Icon(modeIcon, contentDescription = mode.displayName, tint = if (selected) tc.ctaText else tc.gold, modifier = Modifier.size(14.dp))
-                            Text(mode.displayName, color = if (selected) tc.ctaText else tc.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Icon(modeIcon, contentDescription = mode.displayName, tint = if (selected) tc.primaryBtnText else tc.goldAccent, modifier = Modifier.size(14.dp))
+                            Text(mode.displayName, color = if (selected) tc.primaryBtnText else tc.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }
             }
 
             HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
-            SettingsSectionHeading("Personalization")
+            SettingsSectionHeading(stringResource(R.string.settings_section_personalization))
             SettingsLinkRow(
-                title = "Trump Club Store",
-                subtitle = "Browse and equip card decks and table felts",
+                title = stringResource(R.string.settings_trump_club_store),
+                subtitle = stringResource(R.string.settings_browse_and_equip_card_decks_and_table),
                 onClick = onOpenStore
             )
         }
 
-        SettingsSectionHeading("Account & data")
+        SettingsSectionHeading(stringResource(R.string.settings_section_account_data))
         SettingsLinkRow(
-            title = "Account & Data",
+            title = stringResource(R.string.settings_account_data),
             subtitle = if (isGuest) {
                 "Guest account · Data saved on this device"
             } else {
@@ -308,11 +314,11 @@ fun SettingsModalDialog(
             onClick = onOpenAccount
         )
 
-        SettingsSectionHeading("About & legal")
-        SettingsLinkRow(title = "Privacy Policy", onClick = onOpenPrivacy)
-        SettingsLinkRow(title = "Help", onClick = onOpenHelp)
+        SettingsSectionHeading(stringResource(R.string.settings_section_about_legal))
+        SettingsLinkRow(title = stringResource(R.string.settings_privacy_policy), onClick = onOpenPrivacy)
+        SettingsLinkRow(title = stringResource(R.string.settings_help), onClick = onOpenHelp)
         Text(
-            text = "Animated avatars by Google Noto Emoji · CC BY 4.0",
+            text = stringResource(R.string.settings_animated_avatars_by_google_noto_emoji_cc),
             color = tc.textSecondary,
             fontSize = 11.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable {
@@ -325,7 +331,7 @@ fun SettingsModalDialog(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("R2V Studios", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -335,7 +341,7 @@ private fun SettingsLinkRow(title: String, subtitle: String? = null, onClick: ()
     val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = tc.surfaceElevated.copy(alpha = 0.62f),
+        color = tc.elevatedSurface.copy(alpha = 0.62f),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
     ) {
         Row(
@@ -384,7 +390,7 @@ private fun SettingToggleRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = tc.gold,
+                tint = tc.goldAccent,
                 modifier = Modifier.size(18.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -403,10 +409,10 @@ private fun SettingToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = tc.ctaText,
-                checkedTrackColor = tc.gold,
+                checkedThumbColor = tc.primaryBtnText,
+                checkedTrackColor = tc.goldAccent,
                 uncheckedThumbColor = tc.textSecondary,
-                uncheckedTrackColor = tc.bgWarm
+                uncheckedTrackColor = tc.bgWarmEnd
             ),
             modifier = Modifier.graphicsLayer { scaleX = 0.84f; scaleY = 0.84f }
         )

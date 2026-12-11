@@ -45,7 +45,7 @@ data class AppPreferences(
     val tableTheme: String = "SATIN_OAK",
     val cardBackStyle: String = "EMERALD",
     val storeAppearanceUpdatedAtMs: Long = 0L,
-    val appearanceMode: String = "LIGHT",
+    val appearanceMode: String = "SYSTEM",
     val appearanceChosenByUser: Boolean = false,
     val musicEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
@@ -191,11 +191,7 @@ class LocalStorage(context: Context) {
     fun getAppPreferences(): AppPreferences {
         val raw = prefs.getString(KEY_APP_PREFS, null) ?: return AppPreferences()
         val decoded = runCatching { decodeAppPreferences(raw) }.getOrDefault(AppPreferences())
-        // Migrate old implicit SYSTEM default (from before LIGHT was default) once to LIGHT
-        val appearanceMigrated = if (!decoded.appearanceChosenByUser && decoded.appearanceMode == "SYSTEM") {
-            decoded.copy(appearanceMode = "LIGHT")
-        } else decoded
-        return appearanceMigrated.withGenericHandleDefault()
+        return decoded.withAppearanceDefault().withGenericHandleDefault()
     }
 
     fun observeAppPreferences(): Flow<AppPreferences> = settingsDataStore.data
@@ -204,7 +200,7 @@ class LocalStorage(context: Context) {
         }
         .map { values ->
             values[APP_PREFERENCES_KEY]?.let { raw ->
-                runCatching { decodeAppPreferences(raw) }.getOrDefault(getAppPreferences())
+                runCatching { decodeAppPreferences(raw).withAppearanceDefault() }.getOrDefault(getAppPreferences())
             } ?: getAppPreferences()
         }
 
@@ -212,7 +208,7 @@ class LocalStorage(context: Context) {
         val currentData = settingsDataStore.data.first()
         val storedRaw = currentData[APP_PREFERENCES_KEY]
         val storedPreferences = storedRaw?.let { raw ->
-            runCatching { decodeAppPreferences(raw) }.getOrDefault(getAppPreferences())
+            runCatching { decodeAppPreferences(raw).withAppearanceDefault() }.getOrDefault(getAppPreferences())
         } ?: getAppPreferences()
         val normalizedPreferences = storedPreferences.withGenericHandleDefault()
         val normalizedRaw = json.encodeToString(normalizedPreferences)
@@ -229,6 +225,12 @@ class LocalStorage(context: Context) {
         settingsDataStore.edit { it[APP_PREFERENCES_KEY] = encoded }
         // Keep legacy readers used by notification receivers in sync during the migration.
         prefs.edit().putString(KEY_APP_PREFS, encoded).apply()
+    }
+
+    private fun AppPreferences.withAppearanceDefault(): AppPreferences = when {
+        !appearanceChosenByUser -> copy(appearanceMode = "SYSTEM")
+        appearanceMode !in setOf("SYSTEM", "LIGHT", "DARK") -> copy(appearanceMode = "SYSTEM")
+        else -> this
     }
 
     fun hasCompletedFirstPlayFlow(): Boolean = prefs.getBoolean(KEY_FIRST_PLAY_COMPLETED, false)

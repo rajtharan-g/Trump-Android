@@ -11,6 +11,12 @@ import java.io.IOException
 object AppErrorHandler {
     fun message(context: Context, operation: String, error: Throwable): String {
         if (error is CancellationException) throw error
+        val detail = error.message.orEmpty()
+        if ((operation == "quick_match" || operation == "start_room") &&
+            detail.contains("room", ignoreCase = true) && detail.contains("not found", ignoreCase = true)
+        ) {
+            return "This table is no longer available. Start a new match."
+        }
         val known = knownMessage(error)
         if (known != null) return known
         reportUnexpected(context, operation, error)

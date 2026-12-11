@@ -23,11 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.firebase.AppUpdateStatus
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
@@ -77,7 +79,7 @@ fun AppUpdateDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = tc.surface,
-            border = BorderStroke(1.5.dp, if (isForce) tc.gold else tc.border),
+            border = BorderStroke(1.5.dp, if (isForce) tc.goldAccent else tc.border),
             shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -97,8 +99,8 @@ fun AppUpdateDialog(
                 )
                 if (versionTag.isNotBlank()) {
                     Text(
-                        text = "Version $versionTag",
-                        color = tc.gold,
+                        text = stringResource(R.string.app_update_version, versionTag),
+                        color = tc.goldAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -116,19 +118,19 @@ fun AppUpdateDialog(
                 ) {
                     if (status is AppUpdateStatus.OptionalUpdate) {
                         TextButton(onClick = { onDismissOptional(status.latestVersionCode) }) {
-                            Text("Later", color = tc.textSecondary, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.app_update_later), color = tc.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Button(
                         onClick = { openStoreUrl(context, storeUrl) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = tc.ctaTop,
-                            contentColor = tc.ctaText
+                            containerColor = tc.primaryBtnTop,
+                            contentColor = tc.primaryBtnText
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            text = if (isForce) "Update Now" else "Update",
+                            text = if (isForce) stringResource(R.string.app_update_update_now) else stringResource(R.string.app_update_update),
                             fontWeight = FontWeight.ExtraBold
                         )
                     }

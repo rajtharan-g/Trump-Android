@@ -11,6 +11,9 @@ import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -19,17 +22,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -51,23 +51,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
-import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.AvatarCatalog
-import com.r2vstudios.trump.domain.model.BotDifficulty
-import com.r2vstudios.trump.domain.model.MatchState
-import com.r2vstudios.trump.domain.model.MatchHistoryEntry
-import com.r2vstudios.trump.domain.model.PlayerStats
-import com.r2vstudios.trump.domain.model.StoreCatalogState
 import com.r2vstudios.trump.domain.model.BadgeCatalogState
+import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.DailyQuestLoadState
+import com.r2vstudios.trump.domain.model.MatchHistoryEntry
+import com.r2vstudios.trump.domain.model.MatchState
+import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.ProfileCatalog
+import com.r2vstudios.trump.domain.model.StoreCatalogState
 import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
@@ -308,7 +309,7 @@ fun HomeHubScreen(
         val tc = TrumpTheme.colors
         if (destination != HomeHubDestination.STORE) {
             Column(modifier = Modifier.fillMaxWidth().background(tc.surface)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE6DEC8)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(if (tc.isDark) tc.border.copy(alpha = 0.5f) else Color(0xFFE6DEC8)))
                 NavigationBar(
                     containerColor = tc.surface,
                     tonalElevation = 0.dp
@@ -339,7 +340,7 @@ fun HomeHubScreen(
                 modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 620.dp),
                 shape = RoundedCornerShape(24.dp),
                 color = TrumpTheme.colors.surface,
-                border = BorderStroke(1.2.dp, TrumpTheme.colors.gold),
+                border = BorderStroke(1.2.dp, TrumpTheme.colors.goldAccent),
                 shadowElevation = 14.dp
             ) {
                 ProfileScreen(
@@ -391,7 +392,7 @@ private fun AnimatedNavigationIcon(
         }
     }
     val bubbleColor by animateColorAsState(
-        targetValue = if (selected) tc.goldSoft else Color.Transparent,
+        targetValue = if (selected) tc.softGoldTint else Color.Transparent,
         animationSpec = tween(durationMillis = 140),
         label = "navigationIconBubble"
     )
@@ -400,7 +401,7 @@ private fun AnimatedNavigationIcon(
             .size(36.dp)
             .clip(CircleShape)
             .background(bubbleColor)
-            .then(if (selected) Modifier.border(1.dp, tc.gold, CircleShape) else Modifier)
+            .then(if (selected) Modifier.border(1.dp, tc.goldAccent, CircleShape) else Modifier)
             .graphicsLayer {
                 scaleX = bounce.value
                 scaleY = bounce.value
@@ -449,17 +450,17 @@ private fun RowScope.HubNavigationItem(
                     modifier = Modifier.size(14.dp).border(1.dp, Color.White, CircleShape),
                     containerColor = Color(0xFF1E8E5A),
                     contentColor = Color.White
-                ) { Icon(Icons.Filled.Check, contentDescription = "Trick School complete", modifier = Modifier.size(9.dp)) }
+                ) { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.home_hub_trick_school_complete), modifier = Modifier.size(9.dp)) }
             }) {
                 AnimatedNavigationIcon(selected, tapAnimation) {
                     if (label == "Play") {
-                        PlayTabAnimatedIcon(selected, if (selected) tc.gold else tc.textSecondary)
+                        PlayTabAnimatedIcon(selected, if (selected) tc.goldAccent else tc.textSecondary)
                     } else {
                         Icon(
                             icon,
                             contentDescription = null,
                             modifier = Modifier.size(24.dp),
-                            tint = if (selected) tc.gold else tc.textSecondary
+                            tint = if (selected) tc.goldAccent else tc.textSecondary
                         )
                     }
                 }
@@ -472,7 +473,7 @@ private fun RowScope.HubNavigationItem(
             )
         },
         colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = tc.gold,
+            selectedIconColor = tc.goldAccent,
             selectedTextColor = tc.textPrimary,
             indicatorColor = Color.Transparent,
             unselectedIconColor = tc.textSecondary,

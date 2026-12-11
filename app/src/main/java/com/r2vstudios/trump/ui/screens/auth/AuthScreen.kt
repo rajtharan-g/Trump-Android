@@ -1,7 +1,5 @@
 package com.r2vstudios.trump.ui.screens.auth
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,8 +20,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -60,14 +58,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.data.local.activePlayerHandle
-import com.r2vstudios.trump.ui.components.RoyalGameDialog
+import com.r2vstudios.trump.domain.model.AvatarCatalog
+import com.r2vstudios.trump.domain.model.GuestNameGenerator
+import com.r2vstudios.trump.domain.model.ProfileCatalog
+import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import com.r2vstudios.trump.ui.components.EditPlayerProfileDialog
+import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
@@ -75,10 +80,6 @@ import com.r2vstudios.trump.ui.components.UserAvatarContent
 import com.r2vstudios.trump.ui.components.avatarBackgroundColor
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-import com.r2vstudios.trump.domain.model.ProfileCatalog
-import com.r2vstudios.trump.domain.model.AvatarCatalog
-import com.r2vstudios.trump.domain.model.GuestNameGenerator
-import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import kotlinx.coroutines.launch
 
 @Composable
@@ -127,7 +128,7 @@ fun AuthScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarmEnd)))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -147,7 +148,7 @@ fun AuthScreen(
                     IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = Color(0xFF231709),
                             modifier = Modifier.size(22.dp)
                         )
@@ -155,7 +156,7 @@ fun AuthScreen(
                 }
                 Column {
                     Text(
-                        text = "ACCOUNT",
+                        text = stringResource(R.string.auth_account),
                         color = tc.textPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
@@ -196,7 +197,7 @@ fun AuthScreen(
                         letterSpacing = 4.sp
                     )
                     Text(
-                        text = "Four players. One trump suit. Every trick counts.",
+                        text = stringResource(R.string.auth_four_players_one_trump_suit_every_trick),
                         color = tc.textSecondary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
@@ -214,7 +215,7 @@ fun AuthScreen(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = tc.surface,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.6f)),
+                border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.6f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(msg, color = tc.textPrimary, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
@@ -224,7 +225,7 @@ fun AuthScreen(
         // Primary Account / Sign-In Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = Color(0xFFFFFCF5),
+            color = tc.creamPanel,
             border = BorderStroke(1.2.dp, tc.border),
             shadowElevation = 6.dp,
             modifier = Modifier.fillMaxWidth()
@@ -243,17 +244,17 @@ fun AuthScreen(
                 ) {
                 if (isWelcomeMode && user?.isGuest != false) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("New to Trump? Start here.", color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("No account needed. We’ll guide you through your first round, one move at a time.", color = tc.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                        Text(stringResource(R.string.auth_new_to_trump_start_here), color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.auth_no_account_needed_we_ll_guide_you), color = tc.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             listOf("Deal", "Learn", "Play").forEachIndexed { step, label ->
-                                Surface(shape = RoundedCornerShape(10.dp), color = tc.surfaceElevated, border = BorderStroke(1.dp, tc.border), modifier = Modifier.weight(1f)) {
+                                Surface(shape = RoundedCornerShape(10.dp), color = tc.elevatedSurface, border = BorderStroke(1.dp, tc.border), modifier = Modifier.weight(1f)) {
                                     Column(Modifier.padding(vertical = 8.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(listOf("🂠", "♠", "🏆")[step], fontSize = 17.sp)
                                         Text(label, color = tc.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                if (step < 2) Text("›", color = tc.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                if (step < 2) Text("›", color = tc.goldAccent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -267,44 +268,15 @@ fun AuthScreen(
                         ?: activeUser?.displayName
                         ?: "Play Games account"
 
-                    if (isSignedInAccount && activeUser != null) {
+                    Surface(
+                        onClick = { showEditProfile = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = tc.warmPanel,
+                        border = BorderStroke(1.dp, if (tc.isDark) tc.border else Color(0xFFDFC48C)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = tc.ctaTop,
-                                border = BorderStroke(2.dp, Color(0xFFD4AF37)),
-                                modifier = Modifier.size(52.dp).clip(CircleShape)
-                            ) {
-                                UserAvatarContent(
-                                    photoUrl = activeUser.photoUrl,
-                                    fallbackText = activeUser.displayName.trim().take(1).uppercase().ifEmpty { "P" },
-                                    fallbackColor = tc.ctaText,
-                                    fallbackFontSize = 20.sp
-                                )
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    activeUser.displayName,
-                                    color = Color(0xFF231709),
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = (-0.3).sp,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text("♠", color = Color(0xFF9A6B1E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("Club Member · Level 1", color = Color(0xFF9A6B1E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -315,7 +287,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(52.dp).clip(CircleShape)
                             ) {
                                 UserAvatarContent(
-                                    photoUrl = user?.photoUrl?.takeUnless { preferences.useCustomAvatar },
+                                    photoUrl = activeUser?.photoUrl?.takeUnless { preferences.useCustomAvatar },
                                     fallbackText = preferences.avatarIcon,
                                     fallbackColor = Color(0xFF231709),
                                     fallbackFontSize = 26.sp,
@@ -323,60 +295,40 @@ fun AuthScreen(
                                 )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(activeUser?.displayName ?: "Guest Player", color = Color(0xFF231709), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, maxLines = 1)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text("♠", color = Color(0xFF9A6B1E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("Club Member · Level 1", color = Color(0xFF9A6B1E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
+                                Text(
+                                    text = stringResource(R.string.auth_player_name),
+                                    color = tc.antiqueGoldLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp
+                                )
+                                Text(
+                                    text = activeHandle,
+                                    color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF6EFE0),
-                        border = BorderStroke(1.dp, Color(0xFFDFC48C)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).clickable { showEditProfile = true },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("TABLE HANDLE", color = Color(0xFF9A6B1E), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                Text(activeHandle, color = Color(0xFF231709), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("GAME AVATAR", color = Color(0xFF9A6B1E), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                Surface(shape = CircleShape, color = avatarBackgroundColor(preferences.avatarIcon), border = BorderStroke(1.dp, Color(0xFFD4AF37)), modifier = Modifier.size(32.dp)) {
-                                    UserAvatarContent(
-                                        photoUrl = user?.photoUrl?.takeUnless { preferences.useCustomAvatar },
-                                        fallbackText = preferences.avatarIcon,
-                                        fallbackColor = Color(0xFF231709),
-                                        fallbackFontSize = 17.sp,
-                                        modifier = Modifier.clip(CircleShape)
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier.size(40.dp).clickable { showEditProfile = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Edit in-game profile", tint = tc.gold, modifier = Modifier.size(18.dp))
-                            }
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = stringResource(R.string.auth_edit_player_profile),
+                                tint = tc.goldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
 
                     if (viewModel.isFirebaseConfigured) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFFFFFCF5),
+                            color = tc.creamPanel,
                             border = BorderStroke(1.dp, tc.border.copy(alpha = 0.75f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("LINKED ACCOUNTS", color = Color(0xFF9A6B1E), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Text(stringResource(R.string.auth_linked_accounts), color = tc.antiqueGoldLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 AccountProviderRow(
                                     isGoogle = true,
                                     detail = if (hasGoogleProvider) googleLabel else "Not connected",
@@ -412,7 +364,7 @@ fun AuthScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFFF3E9D2),
+                                    color = tc.parchmentPanel,
                                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
                                 ) {
                                     Text(
@@ -435,13 +387,14 @@ fun AuthScreen(
                         Button(
                             onClick = { showSignOutConfirm = true },
                             enabled = !isBusy,
-                            border = BorderStroke(1.5.dp, Color(0xFF231709)),
+                            border = BorderStroke(1.5.dp, if (tc.isDark) tc.border else Color(0xFF231709)),
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAF6EE), contentColor = Color(0xFF231709)),
+                            colors = ButtonDefaults.buttonColors(containerColor = tc.ivoryControl,
+                                contentColor = if (tc.isDark) tc.textPrimary else Color(0xFF231709)),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("Log Out", color = Color(0xFF231709), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.auth_log_out), color = if (tc.isDark) tc.textPrimary else Color(0xFF231709), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -450,12 +403,12 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
-                        label = { Text("Display Name") },
+                        label = { Text(stringResource(R.string.auth_player_name_2)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = tc.gold,
+                            focusedBorderColor = tc.goldAccent,
                             unfocusedBorderColor = tc.border,
-                            focusedLabelColor = tc.gold,
+                            focusedLabelColor = tc.goldAccent,
                             unfocusedLabelColor = tc.textSecondary,
                             unfocusedTextColor = tc.textPrimary,
                             focusedTextColor = tc.textPrimary
@@ -464,14 +417,14 @@ fun AuthScreen(
                     )
 
                     TactileGameButton(
-                        text = "Start as Guest",
+                        text = stringResource(R.string.auth_start_as_guest),
                         enabled = !isBusy,
                         tone = TactileButtonTone.PRIMARY,
                         height = 50.dp,
                         onClick = { viewModel.updateGuestOrDisplayName(displayName) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Progress stays on this device. You can link an account later.", color = tc.textSecondary, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.auth_progress_stays_on_this_device_you_can), color = tc.textSecondary, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
 
                 }
@@ -500,7 +453,7 @@ fun AuthScreen(
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (!isSignedInAccount) "Reset Guest Data" else "Delete Account & Data",
+                        text = if (!isSignedInAccount) stringResource(R.string.auth_reset_guest_data) else stringResource(R.string.auth_delete_account_data),
                         color = Color(0xFFC93B2B),
                         fontWeight = FontWeight.SemiBold
                     )
@@ -513,18 +466,18 @@ fun AuthScreen(
         val providerName = if (providerId == "google.com") "Google" else "Play Games"
         AlertDialog(
             onDismissRequest = { providerToUnlink = null },
-            title = { Text("Unlink $providerName?") },
-            text = { Text("You can still sign in with the other connected method.") },
+            title = { Text(stringResource(R.string.auth_unlink, providerName)) },
+            text = { Text(stringResource(R.string.auth_you_can_still_sign_in_with_the)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         providerToUnlink = null
                         viewModel.unlinkProvider(providerId)
                     }
-                ) { Text("Unlink", color = Color(0xFFC93B2B)) }
+                ) { Text(stringResource(R.string.auth_unlink_2), color = Color(0xFFC93B2B)) }
             },
             dismissButton = {
-                TextButton(onClick = { providerToUnlink = null }) { Text("Keep connected") }
+                TextButton(onClick = { providerToUnlink = null }) { Text(stringResource(R.string.auth_keep_connected)) }
             }
         )
     }
@@ -545,12 +498,12 @@ fun AuthScreen(
 
     if (showSignOutConfirm) {
         RoyalGameDialog(
-            title = "Log Out?",
-            subtitle = "End your current session",
+            title = stringResource(R.string.auth_log_out_2),
+            subtitle = stringResource(R.string.auth_end_your_current_session),
             onDismiss = { showSignOutConfirm = false }
         ) {
             Text(
-                text = "Are you sure you want to log out? You can sign back in anytime to restore your synced progress.",
+                text = stringResource(R.string.auth_are_you_sure_you_want_to_log),
                 color = tc.textSecondary,
                 fontSize = 14.sp
             )
@@ -559,7 +512,7 @@ fun AuthScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TactileGameButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.common_cancel),
                     tone = TactileButtonTone.SECONDARY,
                     height = 44.dp,
                     onClick = { showSignOutConfirm = false },
@@ -576,7 +529,7 @@ fun AuthScreen(
                         contentColor = Color(0xFFFAF6EE)
                     ),
                     modifier = Modifier.weight(1f)
-                ) { Text("Log Out", color = Color(0xFFFAF6EE), fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.auth_log_out), color = Color(0xFFFAF6EE), fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -601,13 +554,13 @@ fun AuthScreen(
                 OutlinedTextField(
                     value = deleteConfirmation,
                     onValueChange = { deleteConfirmation = it.take(16) },
-                    placeholder = { Text("Type DELETE to confirm") },
+                    placeholder = { Text(stringResource(R.string.auth_type_delete_to_confirm)) },
                     singleLine = true,
                     enabled = !isBusy,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = tc.dangerCoral,
+                        focusedBorderColor = tc.danger,
                         unfocusedBorderColor = tc.border,
-                        focusedLabelColor = tc.dangerCoral,
+                        focusedLabelColor = tc.danger,
                         unfocusedLabelColor = tc.textSecondary,
                         unfocusedTextColor = tc.textPrimary,
                         focusedTextColor = tc.textPrimary
@@ -620,7 +573,7 @@ fun AuthScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TactileGameButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.common_cancel),
                     tone = TactileButtonTone.SECONDARY,
                     height = 44.dp,
                     enabled = !isBusy,
@@ -661,8 +614,8 @@ fun AuthScreen(
                         disabledContentColor = Color(0xFFFAF6EE).copy(alpha = 0.4f)
                     ),
                     modifier = Modifier.weight(1f)
-                ) { Text(if (isGuestAccount) "Reset Data" else "Delete", fontWeight = FontWeight.Bold) }
-                if (isBusy) CircularProgressIndicator(color = tc.gold, modifier = Modifier.size(20.dp))
+                ) { Text(if (isGuestAccount) stringResource(R.string.auth_reset_data) else stringResource(R.string.auth_delete), fontWeight = FontWeight.Bold) }
+                if (isBusy) CircularProgressIndicator(color = tc.goldAccent, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -700,32 +653,32 @@ private fun AccountProviderRow(
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(if (isGoogle) "Google" else "Play Games", color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (isGoogle) stringResource(R.string.auth_google) else stringResource(R.string.auth_play_games), color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(detail, color = tc.textSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (connected) {
             Column(horizontalAlignment = Alignment.End) {
                 Surface(
                     shape = CircleShape,
-                    color = tc.exactGreen.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.38f))
+                    color = tc.success.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, tc.success.copy(alpha = 0.38f))
                 ) {
-                    Text("✓ Connected", color = tc.exactGreen, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    Text(stringResource(R.string.auth_connected), color = tc.success, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
                 if (canUnlink) {
                     TextButton(onClick = onUnlink, enabled = enabled, modifier = Modifier.height(30.dp)) {
-                        Text("Unlink", color = tc.textSecondary, fontSize = 10.sp)
+                        Text(stringResource(R.string.auth_unlink_2), color = tc.textSecondary, fontSize = 10.sp)
                     }
                 }
             }
         } else {
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFFAF6EE),
+                color = tc.ivoryControl,
                 border = BorderStroke(1.dp, Color(0xFFD4AF37)),
                 modifier = Modifier.clip(CircleShape).clickable(enabled = enabled, onClick = onConnect)
             ) {
-                Text(connectLabel, color = Color(0xFF8A6824), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                Text(connectLabel, color = tc.bronzeLabel, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
     }

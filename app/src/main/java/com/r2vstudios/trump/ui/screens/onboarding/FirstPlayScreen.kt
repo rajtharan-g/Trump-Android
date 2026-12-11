@@ -28,10 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -57,7 +59,7 @@ fun FirstPlayScreen(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onSkipToHome, modifier = Modifier.height(48.dp)) {
-                Text("Skip Tutorial", color = tc.textSecondary, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.first_play_skip_tutorial), color = tc.textSecondary, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -72,13 +74,13 @@ fun FirstPlayScreen(
             Spacer(Modifier.height(if (isShortScreen) 4.dp else 10.dp))
             Surface(
                 shape = CircleShape,
-                color = tc.goldSoft,
+                color = tc.softGoldTint,
                 modifier = Modifier.size(if (isShortScreen) 64.dp else 84.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = "♠",
-                        color = tc.gold,
+                        color = tc.goldAccent,
                         fontSize = if (isShortScreen) 36.sp else 48.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -86,7 +88,7 @@ fun FirstPlayScreen(
             }
             Spacer(Modifier.height(if (isShortScreen) 12.dp else 18.dp))
             Text(
-                text = "Learn the game in 2 minutes",
+                text = stringResource(R.string.first_play_learn_the_game_in_2_minutes),
                 color = tc.textPrimary,
                 fontSize = if (isShortScreen) 23.sp else 26.sp,
                 fontWeight = FontWeight.Black,
@@ -95,31 +97,31 @@ fun FirstPlayScreen(
             )
             Spacer(Modifier.height(if (isShortScreen) 6.dp else 8.dp))
             Text(
-                text = "Pick up the rules in 3 quick steps, then try a guided practice game with hints.",
+                text = stringResource(R.string.first_play_pick_up_the_rules_in_3_quick),
                 color = tc.textSecondary,
                 fontSize = if (isShortScreen) 14.sp else 15.sp,
                 textAlign = TextAlign.Center,
                 lineHeight = if (isShortScreen) 20.sp else 22.sp
             )
             Spacer(Modifier.height(if (isShortScreen) 16.dp else 24.dp))
-            FirstPlayStep(number = "1", title = "Learn the 3 core rules", detail = "Matching suits, using Spades trump, and picking a bid.")
+            FirstPlayStep(number = "1", title = stringResource(R.string.first_play_learn_the_3_core_rules), detail = stringResource(R.string.first_play_matching_suits_using_spades_trump_and_picking))
             Spacer(Modifier.height(if (isShortScreen) 8.dp else 10.dp))
-            FirstPlayStep(number = "2", title = "Play one guided game", detail = "Helpful live hints against friendly bots — no timer.")
+            FirstPlayStep(number = "2", title = stringResource(R.string.first_play_play_one_guided_game), detail = stringResource(R.string.first_play_helpful_live_hints_against_friendly_bots_no))
             Spacer(Modifier.height(if (isShortScreen) 8.dp else 10.dp))
-            FirstPlayStep(number = "3", title = "Unlock every mode", detail = "Play online, invite friends, or challenge harder bots anytime.")
+            FirstPlayStep(number = "3", title = stringResource(R.string.first_play_unlock_every_mode), detail = stringResource(R.string.first_play_play_online_invite_friends_or_challenge_harder))
             Spacer(Modifier.height(if (isShortScreen) 10.dp else 16.dp))
         }
 
         Spacer(Modifier.height(8.dp))
         TactileGameButton(
-            text = if (completedLessons >= 3) "Play guided practice game" else "Learn the basics",
+            text = if (completedLessons >= 3) stringResource(R.string.first_play_play_guided_practice_game) else stringResource(R.string.first_play_learn_the_basics),
             onClick = if (completedLessons >= 3) onGuidedPractice else onLearnBasics,
             modifier = Modifier.fillMaxWidth(),
             height = if (isShortScreen) 50.dp else 54.dp
         )
         Spacer(Modifier.height(if (isShortScreen) 8.dp else 10.dp))
         TactileGameButton(
-            text = if (completedLessons >= 3) "Review quick rules" else "Play a guided practice game",
+            text = if (completedLessons >= 3) stringResource(R.string.first_play_review_quick_rules) else stringResource(R.string.first_play_play_a_guided_practice_game),
             onClick = if (completedLessons >= 3) onLearnBasics else onGuidedPractice,
             tone = TactileButtonTone.SECONDARY,
             modifier = Modifier.fillMaxWidth(),
@@ -127,7 +129,7 @@ fun FirstPlayScreen(
         )
         Spacer(Modifier.height(if (isShortScreen) 6.dp else 10.dp))
         Text(
-            text = "You can do either in any order, or skip the tutorial.",
+            text = stringResource(R.string.first_play_you_can_do_either_in_any_order),
             color = tc.textSecondary,
             fontSize = 11.sp,
             textAlign = TextAlign.Center
@@ -145,9 +147,9 @@ private fun FirstPlayStep(number: String, title: String, detail: String) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = tc.goldSoft, modifier = Modifier.size(32.dp)) {
+            Surface(shape = CircleShape, color = tc.softGoldTint, modifier = Modifier.size(32.dp)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(number, color = tc.gold, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    Text(number, color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.Black)
                 }
             }
             Spacer(Modifier.width(12.dp))

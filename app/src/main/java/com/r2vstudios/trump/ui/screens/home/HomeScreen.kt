@@ -6,8 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -54,13 +54,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
@@ -103,30 +103,31 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
-import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.domain.model.BotDifficulty
-import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import com.r2vstudios.trump.domain.model.Card
+import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.UserProfile
-import com.r2vstudios.trump.ui.components.animatedLevelXp
+import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
@@ -135,6 +136,7 @@ import com.r2vstudios.trump.ui.components.SettingsModalDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.components.UserAvatarContent
+import com.r2vstudios.trump.ui.components.animatedLevelXp
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.CreamSurface
@@ -143,17 +145,17 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
-import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import java.time.LocalDate
-import java.time.Duration
-import java.time.LocalDateTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class ModeTileVisual {
     ONLINE,
@@ -378,7 +380,7 @@ fun HomeScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgBase, tc.bgWarm)))
+                .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgBase, tc.bgWarmEnd)))
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .then(
                     if (applyNavigationBarPadding) {
@@ -425,7 +427,7 @@ fun HomeScreen(
                     Box(modifier = Modifier.size(46.dp)) {
                         Surface(
                             shape = CircleShape,
-                            color = tc.goldSoft,
+                            color = tc.softGoldTint,
                             border = BorderStroke(2.dp, Color(0xFFD4AF37)),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -461,7 +463,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = userProfile?.displayName?.ifBlank { "Player" } ?: "Player",
-                            color = Color(0xFF231709),
+                            color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -478,7 +480,7 @@ fun HomeScreen(
                                     .background(Color(0xFFD4AF37))
                             )
                             Text(
-                                text = "$headerLevelXp/${XpCalculator.XP_PER_LEVEL} XP",
+                                text = stringResource(R.string.edit_player_profile_xp, headerLevelXp, XpCalculator.XP_PER_LEVEL),
                                 color = Color(0xFF231709),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -520,7 +522,7 @@ fun HomeScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFFEAE0CA),
+                            color = if (tc.isDark) tc.elevatedSurface else Color(0xFFEAE0CA),
                             border = BorderStroke(1.dp, coinPillBorder),
                             modifier = Modifier.align(Alignment.CenterStart).height(28.dp)
                                 .clip(RoundedCornerShape(999.dp))
@@ -532,7 +534,7 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = displayedCoinBalance.toString(),
-                                    color = Color(0xFF231709),
+                                    color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -546,7 +548,7 @@ fun HomeScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Filled.Add,
-                                            contentDescription = "Open coin store",
+                                            contentDescription = stringResource(R.string.home_open_coin_store),
                                             tint = Color(0xFF231709),
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -560,7 +562,8 @@ fun HomeScreen(
                         )
                     }
                     Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFAF6EE))
+                        modifier = Modifier.size(34.dp).clip(CircleShape)
+                            .background(tc.ivoryControl)
                             .border(1.5.dp, Color(0xFFD4AF37), CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -571,8 +574,8 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
-                            contentDescription = "Settings",
-                            tint = Color(0xFFC89D54),
+                            contentDescription = stringResource(R.string.settings_settings),
+                            tint = if (tc.isDark) tc.goldAccent else Color(0xFFC89D54),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -614,7 +617,7 @@ fun HomeScreen(
                                     .size(if (veryShortLayout) 92.dp else if (compactLayout) 114.dp else 156.dp)
                                     .background(
                                         Brush.radialGradient(
-                                            listOf(tc.goldBright.copy(alpha = 0.24f), Color.Transparent)
+                                            listOf(tc.brightGold.copy(alpha = 0.24f), Color.Transparent)
                                         ),
                                         CircleShape
                                     )
@@ -662,7 +665,7 @@ fun HomeScreen(
                                 style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                             )
                             Text(
-                                text = "Four players. One trump suit. Every trick counts.",
+                                text = stringResource(R.string.auth_four_players_one_trump_suit_every_trick),
                                 color = tc.textSecondary,
                                 fontSize = if (veryShortLayout) 11.sp else 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -714,8 +717,8 @@ fun HomeScreen(
                     }
 
                     CompactModeCard(
-                        title = "PLAY ONLINE",
-                        subtitle = "Quick Match · Find a table",
+                        title = stringResource(R.string.home_play_online),
+                        subtitle = stringResource(R.string.home_quick_match_find_a_table),
                         visual = ModeTileVisual.ONLINE,
                         onlinePlayersCount = onlinePlayersCount,
                         onClick = { showOnlineSetupDialog = true },
@@ -730,8 +733,8 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 10.dp)
                     ) {
                         CompactModeCard(
-                            title = "WITH FRIENDS",
-                            subtitle = "Create or join a table",
+                            title = stringResource(R.string.home_with_friends),
+                            subtitle = stringResource(R.string.home_create_or_join_a_table),
                             visual = ModeTileVisual.FRIENDS,
                             onClick = { showFriendsSetupDialog = true },
                             modifier = Modifier.weight(1f),
@@ -739,8 +742,8 @@ fun HomeScreen(
                             vibrateEnabled = preferences.vibrateEnabled
                         )
                         CompactModeCard(
-                            title = "VS COMPUTER",
-                            subtitle = "Offline Bots",
+                            title = stringResource(R.string.home_vs_computer),
+                            subtitle = stringResource(R.string.home_offline_bots),
                             visual = ModeTileVisual.COMPUTER,
                             onClick = { showSoloSetupDialog = true },
                             modifier = Modifier.weight(1f),
@@ -797,7 +800,7 @@ fun HomeScreen(
                         border = BorderStroke(1.dp, BrassGoldBright.copy(alpha = 0.72f))
                     ) {
                         Text(
-                            text = "NEW TO TRUMP?",
+                            text = stringResource(R.string.home_new_to_trump),
                             color = BrassGoldBright,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -827,7 +830,7 @@ fun HomeScreen(
                             border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.42f))
                         ) {
                             Text(
-                                text = "I know how to play · Let's go ›",
+                                text = stringResource(R.string.home_i_know_how_to_play_let_s),
                                 color = EspressoBtnText.copy(alpha = 0.92f),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -925,12 +928,12 @@ fun HomeScreen(
         val context = LocalContext.current
         val tc = TrumpTheme.colors
         RoyalGameDialog(
-            title = "Privacy Policy",
-            subtitle = "Trump Data & Safety",
+            title = stringResource(R.string.settings_privacy_policy),
+            subtitle = stringResource(R.string.home_trump_data_safety),
             onDismiss = { showPrivacyDialog = false }
         ) {
             Text(
-                text = "Trump uses Firebase for sign-in, online tables, rankings, notifications, analytics, and crash reports. Gameplay analytics include match starts, bids, round and match completion, and rematches. Offline match history stays on your device. No data is sold.",
+                text = stringResource(R.string.home_trump_uses_firebase_for_sign_in_online),
                 color = tc.textSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
@@ -940,14 +943,14 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TactileGameButton(
-                    text = "Close",
+                    text = stringResource(R.string.common_close),
                     tone = TactileButtonTone.SECONDARY,
                     height = 44.dp,
                     onClick = { showPrivacyDialog = false },
                     modifier = Modifier.weight(1f)
                 )
                 TactileGameButton(
-                    text = "Web Policy",
+                    text = stringResource(R.string.home_web_policy),
                     tone = TactileButtonTone.PRIMARY,
                     height = 44.dp,
                     onClick = {
@@ -967,12 +970,12 @@ fun HomeScreen(
     if (showLogoutConfirm) {
         val tc = TrumpTheme.colors
         RoyalGameDialog(
-            title = "Log Out?",
-            subtitle = "End your current session",
+            title = stringResource(R.string.auth_log_out_2),
+            subtitle = stringResource(R.string.auth_end_your_current_session),
             onDismiss = { showLogoutConfirm = false }
         ) {
             Text(
-                text = "Are you sure you want to log out? You can sign back in anytime to restore your synced progress.",
+                text = stringResource(R.string.auth_are_you_sure_you_want_to_log),
                 color = tc.textSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
@@ -982,14 +985,14 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TactileGameButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.common_cancel),
                     tone = TactileButtonTone.SECONDARY,
                     height = 44.dp,
                     onClick = { showLogoutConfirm = false },
                     modifier = Modifier.weight(1f)
                 )
                 TactileGameButton(
-                    text = "Log Out",
+                    text = stringResource(R.string.auth_log_out),
                     tone = TactileButtonTone.DANGER,
                     height = 44.dp,
                     onClick = {
@@ -1005,12 +1008,12 @@ fun HomeScreen(
     if (showExitAppConfirm) {
         val tc = TrumpTheme.colors
         RoyalGameDialog(
-            title = "Exit Trump?",
-            subtitle = "Close Application",
+            title = stringResource(R.string.home_exit_trump),
+            subtitle = stringResource(R.string.home_close_application),
             onDismiss = { showExitAppConfirm = false }
         ) {
             Text(
-                text = "Are you sure you want to exit Trump?",
+                text = stringResource(R.string.home_are_you_sure_you_want_to_exit),
                 color = tc.textSecondary,
                 fontSize = 14.sp
             )
@@ -1019,14 +1022,14 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TactileGameButton(
-                    text = "Stay",
+                    text = stringResource(R.string.home_stay),
                     tone = TactileButtonTone.SECONDARY,
                     height = 44.dp,
                     onClick = { showExitAppConfirm = false },
                     modifier = Modifier.weight(1f)
                 )
                 TactileGameButton(
-                    text = "Exit",
+                    text = stringResource(R.string.home_exit),
                     tone = TactileButtonTone.DANGER,
                     height = 44.dp,
                     onClick = {
@@ -1054,10 +1057,10 @@ private fun CompactModeCard(
 ) {
     val tc = TrumpTheme.colors
     val accent = when (visual) {
-        ModeTileVisual.ONLINE -> tc.gold
+        ModeTileVisual.ONLINE -> tc.goldAccent
         ModeTileVisual.FRIENDS -> Color(0xFF9C604B)
         ModeTileVisual.COMPUTER -> Color(0xFF557A5A)
-        ModeTileVisual.RULES -> tc.gold
+        ModeTileVisual.RULES -> tc.goldAccent
     }
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -1073,10 +1076,10 @@ private fun CompactModeCard(
         label = "modeCardScale"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (pressed) tc.goldBright else when (visual) {
-            ModeTileVisual.FRIENDS -> Color(0xFFD4AF37)
-            ModeTileVisual.COMPUTER -> Color(0xFFC5B393)
-            else -> if (primary) tc.gold else tc.border
+        targetValue = if (pressed) tc.brightGold else when (visual) {
+            ModeTileVisual.FRIENDS -> if (tc.isDark) tc.goldAccent else Color(0xFFD4AF37)
+            ModeTileVisual.COMPUTER -> if (tc.isDark) tc.border else Color(0xFFC5B393)
+            else -> if (primary) tc.goldAccent else tc.border
         },
         animationSpec = tween(120),
         label = "modeCardBorder"
@@ -1095,9 +1098,9 @@ private fun CompactModeCard(
             )
             .clip(RoundedCornerShape(18.dp))
             .background(when (visual) {
-                ModeTileVisual.FRIENDS -> Color(0xFFD4AF37)
-                ModeTileVisual.COMPUTER -> Color(0xFFC5B393)
-                else -> if (primary) tc.gold.copy(alpha = 0.76f) else tc.border.copy(alpha = 0.8f)
+                ModeTileVisual.FRIENDS -> if (tc.isDark) tc.goldAccent.copy(alpha = 0.55f) else Color(0xFFD4AF37)
+                ModeTileVisual.COMPUTER -> if (tc.isDark) tc.border else Color(0xFFC5B393)
+                else -> if (primary) tc.goldAccent.copy(alpha = 0.76f) else tc.border.copy(alpha = 0.8f)
             })
             .clickable(
                 interactionSource = interactionSource,
@@ -1114,8 +1117,8 @@ private fun CompactModeCard(
                 .padding(bottom = lipHeight),
             shape = RoundedCornerShape(18.dp),
             color = when (visual) {
-                ModeTileVisual.FRIENDS -> Color(0xFFFAF6EE)
-                ModeTileVisual.COMPUTER -> Color(0xFFEFE6D3)
+                ModeTileVisual.FRIENDS -> tc.ivoryControl
+                ModeTileVisual.COMPUTER -> if (tc.isDark) tc.elevatedSurface else Color(0xFFEFE6D3)
                 else -> if (primary) EspressoBtnTop else tc.surface
             },
             border = BorderStroke(if (primary) 1.8.dp else 1.5.dp, borderColor)
@@ -1140,7 +1143,7 @@ private fun CompactModeCard(
                         .clip(RoundedCornerShape(13.dp))
                         .background(
                             if (primary) Brush.verticalGradient(listOf(EspressoBtnBottom, EspressoBtnTop))
-                            else Brush.verticalGradient(listOf(tc.bgWarm, tc.surfaceElevated))
+                            else Brush.verticalGradient(listOf(tc.bgWarmEnd, tc.elevatedSurface))
                         )
                 ) {
                     ModeSceneGraphic(
@@ -1149,7 +1152,7 @@ private fun CompactModeCard(
                     )
                 }
 
-                // Bottom Gold-Cream / Dark-Espresso Title Banner
+                // Title banner
                 if (primary) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1188,7 +1191,7 @@ private fun CompactModeCard(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = "Open $title",
+                                        contentDescription = stringResource(R.string.home_open, title),
                                         tint = Color(0xFF231709),
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -1200,7 +1203,9 @@ private fun CompactModeCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(tc.surface, accent.copy(alpha = 0.07f))))
+                            .background(Brush.verticalGradient(
+                                listOf(tc.surface, if (tc.isDark) tc.elevatedSurface else accent.copy(alpha = 0.07f))
+                            ))
                             .padding(horizontal = 6.dp, vertical = if (compactLayout) 6.dp else 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1217,7 +1222,7 @@ private fun CompactModeCard(
                         )
                         Text(
                             text = subtitle,
-                            color = tc.textPrimary.copy(alpha = 0.88f),
+                            color = if (tc.isDark) tc.textSecondary else tc.textPrimary.copy(alpha = 0.88f),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1260,7 +1265,7 @@ private fun OnlineStatusPill(onlinePlayersCount: Int) {
                         .background(Color(0xFF62C47A), CircleShape)
                 )
                 Text(
-                    text = "$onlinePlayersCount Online",
+                    text = stringResource(R.string.home_online, onlinePlayersCount),
                     color = Color(0xFFFAF6EE),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -1274,7 +1279,7 @@ private fun OnlineStatusPill(onlinePlayersCount: Int) {
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Instant Match",
+                    text = stringResource(R.string.home_instant_match),
                     color = Color(0xFFFAF6EE),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -1298,7 +1303,7 @@ private fun HomeDailyQuestBar(
     Surface(
         shape = RoundedCornerShape(13.dp),
         color = tc.surface.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.52f)),
+        border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.52f)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(13.dp))
@@ -1311,13 +1316,13 @@ private fun HomeDailyQuestBar(
         ) {
             Text(
                 if (completedToday) "✓" else "♠",
-                color = if (completedToday) tc.exactGreen else tc.gold,
+                color = if (completedToday) tc.success else tc.goldAccent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Black
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    if (completedToday) "DAILY QUEST · COMPLETED" else "DAILY QUEST",
+                    if (completedToday) stringResource(R.string.home_daily_quest_completed) else stringResource(R.string.home_daily_quest),
                     color = tc.textPrimary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
@@ -1334,9 +1339,9 @@ private fun HomeDailyQuestBar(
                 )
             }
             if (completedToday) {
-                Text("DONE", color = tc.exactGreen, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.home_done), color = tc.success, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
             } else {
-                Text("VIEW ›", color = tc.gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.home_view), color = tc.goldAccent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -1693,7 +1698,7 @@ private fun ModeSceneGraphic(
                         }
                     }
                     Text(
-                        text = "VS",
+                        text = stringResource(R.string.home_vs),
                         color = BrassGoldBright,
                         fontFamily = TrumpUiFontFamily,
                         fontSize = 13.sp,
@@ -1811,7 +1816,7 @@ private fun HomeMenuDrawerContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = tc.surfaceElevated,
+                    color = tc.elevatedSurface,
                     border = BorderStroke(1.5.dp, BrassGoldBright),
                     modifier = Modifier.size(52.dp)
                 ) {
@@ -1862,7 +1867,7 @@ private fun HomeMenuDrawerContent(
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                text = "PLAY & CLUB",
+                text = stringResource(R.string.home_play_club),
                 color = tc.textSecondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -1871,7 +1876,7 @@ private fun HomeMenuDrawerContent(
             )
 
             NavigationDrawerItem(
-                label = { Text("Profile", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.home_profile), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenFullProfile,
                 icon = { Icon(Icons.Filled.Person, contentDescription = null) },
@@ -1879,35 +1884,35 @@ private fun HomeMenuDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
             NavigationDrawerItem(
-                label = { Text("Stats", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.home_stats), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenStats,
-                icon = { Icon(Icons.Filled.BarChart, contentDescription = null, tint = tc.gold) },
+                icon = { Icon(Icons.Filled.BarChart, contentDescription = null, tint = tc.goldAccent) },
                 colors = itemColors,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
             NavigationDrawerItem(
-                label = { Text("Leaderboard", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.home_leaderboard), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenLeaderboard,
-                icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tc.gold) },
+                icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tc.goldAccent) },
                 colors = itemColors,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
             NavigationDrawerItem(
-                label = { Text("Notifications", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.home_notifications), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenNotifications,
-                icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = if (unreadNotificationsCount > 0) tc.gold else tc.textPrimary) },
+                icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = if (unreadNotificationsCount > 0) tc.goldAccent else tc.textPrimary) },
                 badge = if (unreadNotificationsCount > 0) {
                     {
                         Surface(
                             shape = CircleShape,
-                            color = tc.ctaTop
+                            color = tc.primaryBtnTop
                         ) {
                             Text(
                                 text = unreadNotificationsCount.toString(),
-                                color = tc.ctaText,
+                                color = tc.primaryBtnText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -1919,7 +1924,7 @@ private fun HomeMenuDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
             NavigationDrawerItem(
-                label = { Text("How to Play", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.home_how_to_play), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenRules,
                 icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
@@ -1933,7 +1938,7 @@ private fun HomeMenuDrawerContent(
             )
 
             Text(
-                text = "ACCOUNT & APP",
+                text = stringResource(R.string.home_account_app),
                 color = tc.textSecondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -1944,9 +1949,9 @@ private fun HomeMenuDrawerContent(
             NavigationDrawerItem(
                 label = {
                     Column {
-                        Text("Account", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.home_account), fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (isGuest) "Sign in, sync or reset guest data" else "Cloud backup & account settings",
+                            text = if (isGuest) stringResource(R.string.home_sign_in_sync_or_reset_guest_data) else stringResource(R.string.home_cloud_backup_account_settings),
                             color = tc.textSecondary,
                             fontSize = 10.5.sp
                         )
@@ -1954,15 +1959,15 @@ private fun HomeMenuDrawerContent(
                 },
                 selected = false,
                 onClick = onOpenAccount,
-                icon = { Icon(Icons.Filled.ManageAccounts, contentDescription = null, tint = tc.gold) },
+                icon = { Icon(Icons.Filled.ManageAccounts, contentDescription = null, tint = tc.goldAccent) },
                 badge = {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (isGuest) tc.goldSoft else tc.exactGreen.copy(alpha = 0.15f)
+                        color = if (isGuest) tc.softGoldTint else tc.success.copy(alpha = 0.15f)
                     ) {
                         Text(
-                            text = if (isGuest) "Guest" else "Synced",
-                            color = if (isGuest) tc.gold else tc.exactGreen,
+                            text = if (isGuest) stringResource(R.string.home_guest) else stringResource(R.string.home_synced),
+                            color = if (isGuest) tc.goldAccent else tc.success,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -1973,7 +1978,7 @@ private fun HomeMenuDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
             NavigationDrawerItem(
-                label = { Text("Settings", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.settings_settings), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenSettings,
                 icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
@@ -1981,7 +1986,7 @@ private fun HomeMenuDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
             NavigationDrawerItem(
-                label = { Text("Privacy Policy", fontWeight = FontWeight.Bold) },
+                label = { Text(stringResource(R.string.settings_privacy_policy), fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = onOpenPrivacy,
                 icon = { Icon(Icons.Filled.PrivacyTip, contentDescription = null) },
@@ -1993,10 +1998,10 @@ private fun HomeMenuDrawerContent(
         if (!isGuest) {
             HorizontalDivider(color = tc.border.copy(alpha = 0.4f), modifier = Modifier.padding(horizontal = 16.dp))
             NavigationDrawerItem(
-                label = { Text("Log Out", color = tc.dangerCoral, fontWeight = FontWeight.ExtraBold) },
+                label = { Text(stringResource(R.string.auth_log_out), color = tc.danger, fontWeight = FontWeight.ExtraBold) },
                 selected = false,
                 onClick = onSignOut,
-                icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = tc.dangerCoral) },
+                icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = tc.danger) },
                 colors = itemColors,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
             )
@@ -2014,18 +2019,18 @@ private fun HomePrimaryPracticeCard(
     onOpenLessons: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    val title = if (isFirstRound) "Play a Guided Practice Game" else "Continue Practice"
+    val title = if (isFirstRound) stringResource(R.string.home_guided_practice_title) else stringResource(R.string.home_guided_practice_continue_title)
     val subtitle = if (isFirstRound) {
-        "Easy bots with live hints · No timer"
+        stringResource(R.string.home_guided_practice_intro)
     } else {
-        "Guided practice · Hints & scoring tips"
+        stringResource(R.string.home_guided_practice_tips)
     }
     val ctaLabel = if (isFirstRound) "Play" else "Continue"
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = tc.surface,
-        border = BorderStroke(1.5.dp, tc.gold),
+        border = BorderStroke(1.5.dp, tc.goldAccent),
         shadowElevation = 5.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -2042,14 +2047,14 @@ private fun HomePrimaryPracticeCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = tc.goldSoft,
-                    border = BorderStroke(1.dp, tc.gold),
+                    color = tc.softGoldTint,
+                    border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier.size(if (compactLayout) 34.dp else 38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = "♠",
-                            color = tc.gold,
+                            color = tc.goldAccent,
                             fontSize = if (compactLayout) 17.sp else 19.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -2074,15 +2079,15 @@ private fun HomePrimaryPracticeCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = tc.ctaTop,
-                    border = BorderStroke(1.dp, tc.gold),
+                    color = tc.primaryBtnTop,
+                    border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onPlayPractice() }
                 ) {
                     Text(
                         text = ctaLabel,
-                        color = tc.ctaText,
+                        color = tc.primaryBtnText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
@@ -2099,7 +2104,7 @@ private fun HomePrimaryPracticeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(tc.surfaceElevated.copy(alpha = 0.72f))
+                    .background(tc.elevatedSurface.copy(alpha = 0.72f))
                     .clickable { onOpenLessons() }
                     .padding(horizontal = 12.dp, vertical = if (compactLayout) 7.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2113,7 +2118,7 @@ private fun HomePrimaryPracticeCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = null,
-                        tint = tc.gold,
+                        tint = tc.goldAccent,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
@@ -2136,7 +2141,7 @@ private fun HomePrimaryPracticeCard(
                         completedLessons > 0 -> "Continue ›"
                         else -> "Learn ›"
                     },
-                    color = tc.gold,
+                    color = tc.goldAccent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -2156,7 +2161,7 @@ private fun HomeResumeMatchCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = tc.surface,
-        border = BorderStroke(1.5.dp, tc.gold),
+        border = BorderStroke(1.5.dp, tc.goldAccent),
         shadowElevation = 5.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -2172,7 +2177,7 @@ private fun HomeResumeMatchCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (pendingMatch.config.isGuidedPractice) "Resume guided practice" else "Resume match",
+                    text = if (pendingMatch.config.isGuidedPractice) stringResource(R.string.home_resume_guided_practice) else stringResource(R.string.home_resume_match),
                     color = tc.textPrimary,
                     fontSize = if (compactLayout) 12.5.sp else 13.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -2191,14 +2196,14 @@ private fun HomeResumeMatchCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = tc.surfaceElevated,
+                    color = tc.elevatedSurface,
                     border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onDiscard() }
                 ) {
                     Text(
-                        text = "Discard",
+                        text = stringResource(R.string.home_discard),
                         color = tc.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -2207,15 +2212,15 @@ private fun HomeResumeMatchCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = tc.ctaTop,
-                    border = BorderStroke(1.dp, tc.gold),
+                    color = tc.primaryBtnTop,
+                    border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onResume() }
                 ) {
                     Text(
-                        text = "Resume",
-                        color = tc.ctaText,
+                        text = stringResource(R.string.home_resume),
+                        color = tc.primaryBtnText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

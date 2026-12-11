@@ -22,6 +22,7 @@ interface OnlineMatchRepository {
     fun observeRoom(roomCode: String): Flow<OnlineRoom?>
     fun observeMatchState(roomCode: String): Flow<MatchState?>
     fun observeOnlinePlayersCount(uid: String?): Flow<Int>
+    suspend fun hasOtherOnlinePlayers(uid: String): Boolean?
     fun observeAwayPlayerIds(roomCode: String): Flow<Set<String>>
 
     suspend fun setPlayerAwayStatus(roomCode: String, playerId: String, isAway: Boolean)

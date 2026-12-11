@@ -46,6 +46,12 @@ In Android Studio, select `devDebug` in **Build Variants** to run Trump Dev on a
 - Analytics records query latency, result count, cache source, and whether the configured query limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
 - Remote Config controls the history display limit (10–50, default 50), leaderboard query limit (20–200, default 100), leaderboard cache duration (15–600 seconds, default 60), and Quick Match wait range (default 1.2–3 seconds). It also controls background reminders (enabled by default), unfinished-match delay (1–48 hours, default 6), streak delay (1–72 hours, default 22), reminder cooldown (12–168 hours, default 48), and the first-round spotlight (enabled by default). Local defaults apply before a fetch or when offline. Cloud match-history retention remains fixed at 50.
 
+## App localization
+
+English is the default in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). To add a language, create a matching Android resource directory such as `app/src/main/res/values-ta/` with a `strings.xml` using the same resource names. Android selects resources using the device locale and falls back to English for missing entries.
+
+Use `stringResource` in Compose and `Context.getString` elsewhere. Keep format arguments positional so translators can reorder them, and use Android plurals for counted text. Test with the device set to the new language, including dynamic messages and TalkBack labels. Firebase-supplied content such as catalog descriptions and remote announcements needs its own translated content.
+
 ## Google Play Store & Play Games Notes
 - Add both your **upload key SHA-1** and **Play App Signing SHA-1** (found in Google Play Console → *App integrity → Play App Signing*) to Firebase **Project settings → Your apps**.
 - If you later want Google Play Games Services profiles/achievements, link your Play Console Play Games project's Web Client ID under **Firebase Authentication → Play Games** once your Play Console listing is created.

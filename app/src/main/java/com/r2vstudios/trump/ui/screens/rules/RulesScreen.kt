@@ -39,10 +39,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
@@ -50,8 +52,8 @@ import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
-import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 
 @Composable
 fun RulesScreen(
@@ -63,7 +65,7 @@ fun RulesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarmEnd)))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .verticalScroll(rememberScrollState())
@@ -79,21 +81,21 @@ fun RulesScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = tc.textPrimary
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Column {
                     Text(
-                        text = "How to Play",
+                        text = stringResource(R.string.home_how_to_play),
                         color = tc.textPrimary,
                         fontFamily = TrumpUiFontFamily,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        text = "Visual quick-start guide",
+                        text = stringResource(R.string.rules_visual_quick_start_guide),
                         color = tc.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -107,7 +109,7 @@ fun RulesScreen(
         VisualRuleSection(
             stepNumber = "1",
             icon = Icons.Filled.Style,
-            title = "Deck & Card Strength",
+            title = stringResource(R.string.rules_deck_card_strength),
             subtitle = "52 cards dealt across 4 players (13 cards each) over 3 or 5 rounds."
         ) {
             Row(
@@ -136,12 +138,12 @@ fun RulesScreen(
             }
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = tc.surfaceElevated,
+                color = tc.elevatedSurface,
                 border = BorderStroke(1.dp, tc.border.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Highest → Lowest:  A > K > Q > J > 10 > 9 … 2",
+                    text = stringResource(R.string.rules_highest_lowest_a_k_q_j_10),
                     color = tc.textPrimary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -155,7 +157,7 @@ fun RulesScreen(
         VisualRuleSection(
             stepNumber = "2",
             icon = Icons.Filled.Gavel,
-            title = "Calling Your Bid (0–13)",
+            title = stringResource(R.string.rules_calling_your_bid_0_13),
             subtitle = "Holder of ♠A starts Round 1, then starter rotates clockwise each round."
         ) {
             Row(
@@ -163,21 +165,21 @@ fun RulesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CallTurnChip(label = "♠A First", sub = "Seat 1", highlighted = true)
+                CallTurnChip(label = stringResource(R.string.rules_a_first), sub = "Seat 1", highlighted = true)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = tc.gold,
+                    tint = tc.goldAccent,
                     modifier = Modifier.size(14.dp)
                 )
-                CallTurnChip(label = "Bid 3", sub = "Seat 2", highlighted = false)
+                CallTurnChip(label = stringResource(R.string.rules_bid_3), sub = "Seat 2", highlighted = false)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = tc.gold,
+                    tint = tc.goldAccent,
                     modifier = Modifier.size(14.dp)
                 )
-                CallTurnChip(label = "Calling", sub = "15s Turn", highlighted = true)
+                CallTurnChip(label = stringResource(R.string.rules_calling), sub = "15s Turn", highlighted = true)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -186,11 +188,11 @@ fun RulesScreen(
                 Icon(
                     imageVector = Icons.Filled.Timer,
                     contentDescription = null,
-                    tint = tc.gold,
+                    tint = tc.goldAccent,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Predict how many tricks you'll win. If time hits 0, the suggested bid auto-selects.",
+                    text = stringResource(R.string.rules_predict_how_many_tricks_you_ll_win),
                     color = tc.textSecondary,
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp
@@ -202,7 +204,7 @@ fun RulesScreen(
         VisualRuleSection(
             stepNumber = "3",
             icon = Icons.Filled.EmojiEvents,
-            title = "♠ Spades Are Always Trump",
+            title = stringResource(R.string.rules_spades_are_always_trump),
             subtitle = "You must follow the led suit if you hold it. If void, any ♠ Spade cuts and wins!"
         ) {
             Row(
@@ -214,37 +216,37 @@ fun RulesScreen(
             ) {
                 ExampleTrickSlot(
                     card = Card(Suit.HEARTS, Rank.KING),
-                    caption = "Led ♥",
+                    caption = stringResource(R.string.rules_led),
                     highlightColor = tc.textSecondary,
                     isWinner = false
                 )
                 ExampleTrickSlot(
                     card = Card(Suit.HEARTS, Rank.ACE),
-                    caption = "Follow ♥",
+                    caption = stringResource(R.string.rules_follow),
                     highlightColor = tc.textSecondary,
                     isWinner = false
                 )
                 ExampleTrickSlot(
                     card = Card(Suit.DIAMONDS, Rank.FIVE),
-                    caption = "Void ♦",
+                    caption = stringResource(R.string.rules_void),
                     highlightColor = tc.textSecondary,
                     isWinner = false
                 )
                 ExampleTrickSlot(
                     card = Card(Suit.SPADES, Rank.TWO),
-                    caption = "TRUMP WINS",
-                    highlightColor = tc.exactGreen,
+                    caption = stringResource(R.string.rules_trump_wins),
+                    highlightColor = tc.success,
                     isWinner = true
                 )
             }
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = tc.exactGreen.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, tc.exactGreen.copy(alpha = 0.5f)),
+                color = tc.success.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, tc.success.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Even ♠2 beats ♥A when ♥ is led and the Spade player has no Hearts!",
+                    text = stringResource(R.string.rules_even_2_beats_a_when_is_led),
                     color = tc.textPrimary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -258,7 +260,7 @@ fun RulesScreen(
         VisualRuleSection(
             stepNumber = "4",
             icon = Icons.Filled.EmojiEvents,
-            title = "Round Scoring",
+            title = stringResource(R.string.rules_round_scoring),
             subtitle = "Hit your exact call for double points — missing costs points."
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -267,17 +269,17 @@ fun RulesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ScoreFormulaTile(
-                        title = "Exact Call (1+)",
+                        title = stringResource(R.string.rules_exact_call_1),
                         formula = "+2 × Bid",
                         example = "Call 4, Win 4 = +8",
-                        accent = tc.exactGreen,
+                        accent = tc.success,
                         modifier = Modifier.weight(1f)
                     )
                     ScoreFormulaTile(
-                        title = "Zero Call Exact",
+                        title = stringResource(R.string.rules_zero_call_exact),
                         formula = "+2 pts",
                         example = "Call 0, Win 0 = +2",
-                        accent = tc.gold,
+                        accent = tc.goldAccent,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -286,17 +288,17 @@ fun RulesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ScoreFormulaTile(
-                        title = "Missed Call (1+)",
+                        title = stringResource(R.string.rules_missed_call_1),
                         formula = "-1 × Diff",
                         example = "Call 4, Win 2 = -2",
-                        accent = tc.dangerCoral,
+                        accent = tc.danger,
                         modifier = Modifier.weight(1f)
                     )
                     ScoreFormulaTile(
-                        title = "Zero Call Miss",
+                        title = stringResource(R.string.rules_zero_call_miss),
                         formula = "-2 × Won",
                         example = "Call 0, Win 2 = -4",
-                        accent = tc.dangerCoral,
+                        accent = tc.danger,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -306,7 +308,7 @@ fun RulesScreen(
         if (onPlayPracticeMatch != null) {
             Spacer(modifier = Modifier.height(4.dp))
             TactileGameButton(
-                text = "Play Practice Match",
+                text = stringResource(R.string.rules_play_practice_match),
                 tone = TactileButtonTone.PRIMARY,
                 height = 50.dp,
                 onClick = { onPlayPracticeMatch() },
@@ -342,14 +344,14 @@ private fun VisualRuleSection(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = tc.goldSoft,
-                    border = BorderStroke(1.dp, tc.gold),
+                    color = tc.softGoldTint,
+                    border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier.size(30.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = stepNumber,
-                            color = tc.gold,
+                            color = tc.goldAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -363,7 +365,7 @@ private fun VisualRuleSection(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = tc.gold,
+                            tint = tc.goldAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -395,10 +397,10 @@ private fun CallTurnChip(
     val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) tc.goldSoft else tc.surfaceElevated,
+        color = if (highlighted) tc.softGoldTint else tc.elevatedSurface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (highlighted) tc.gold else tc.border.copy(alpha = 0.55f)
+            color = if (highlighted) tc.goldAccent else tc.border.copy(alpha = 0.55f)
         )
     ) {
         Column(
@@ -407,7 +409,7 @@ private fun CallTurnChip(
         ) {
             Text(
                 text = label,
-                color = if (highlighted) tc.gold else tc.textPrimary,
+                color = if (highlighted) tc.goldAccent else tc.textPrimary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -441,7 +443,7 @@ private fun ExampleTrickSlot(
         )
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = if (isWinner) highlightColor else tc.surfaceElevated,
+            color = if (isWinner) highlightColor else tc.elevatedSurface,
             border = BorderStroke(1.dp, highlightColor.copy(alpha = if (isWinner) 1f else 0.4f))
         ) {
             Text(
@@ -466,7 +468,7 @@ private fun ScoreFormulaTile(
     val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = tc.surfaceElevated,
+        color = tc.elevatedSurface,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         modifier = modifier
     ) {

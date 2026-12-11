@@ -27,8 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,8 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
@@ -88,12 +90,12 @@ import com.r2vstudios.trump.ui.theme.OakDark
 import com.r2vstudios.trump.ui.theme.OakLight
 import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
-import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.trumpShadow
-import kotlinx.coroutines.delay
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 /**
  * Custom-drawn royal Spade Shield emblem used across launch, loading, and auth screens.
@@ -321,26 +323,26 @@ fun TactileGameButton(
     val surfaceBrush = when (tone) {
         TactileButtonTone.PRIMARY -> {
             val topLift = if (tc.isDark) {
-                lerp(tc.ctaTop, Color(0xFFFFE19C), 0.24f)
+                lerp(tc.primaryBtnTop, Color(0xFFFFE19C), 0.24f)
             } else {
-                lerp(tc.ctaTop, Color(0xFF725034), 0.24f)
+                lerp(tc.primaryBtnTop, Color(0xFF725034), 0.24f)
             }
             Brush.verticalGradient(
                 0f to topLift,
-                0.42f to tc.ctaTop,
-                1f to tc.ctaBottom
+                0.42f to tc.primaryBtnTop,
+                1f to tc.primaryBtnBottom
             )
         }
         TactileButtonTone.SECONDARY -> {
             if (tc.isDark) {
-                val topSatin = lerp(tc.surfaceElevated, Color(0xFF473425), 0.30f)
+                val topSatin = lerp(tc.elevatedSurface, Color(0xFF473425), 0.30f)
                 Brush.verticalGradient(
                     0f to topSatin,
-                    0.5f to tc.surfaceElevated,
+                    0.5f to tc.elevatedSurface,
                     1f to tc.surface
                 )
             } else {
-                val bottomWarmth = lerp(tc.surfaceElevated, tc.bgWarm, 0.40f)
+                val bottomWarmth = lerp(tc.elevatedSurface, tc.bgWarmEnd, 0.40f)
                 Brush.verticalGradient(
                     0f to Color(0xFFFFFFFF),
                     0.48f to tc.surface,
@@ -362,14 +364,14 @@ fun TactileGameButton(
     }
     val bottomCushionColor = when (tone) {
         TactileButtonTone.PRIMARY -> Color.Black.copy(alpha = if (tc.isDark) 0.16f else 0.24f)
-        TactileButtonTone.SECONDARY -> if (tc.isDark) Color.Black.copy(alpha = 0.26f) else tc.gold.copy(alpha = 0.12f)
+        TactileButtonTone.SECONDARY -> if (tc.isDark) Color.Black.copy(alpha = 0.26f) else tc.goldAccent.copy(alpha = 0.12f)
         TactileButtonTone.DANGER -> Color.Black.copy(alpha = 0.24f)
     }
     val borderBrush = when (tone) {
         TactileButtonTone.PRIMARY -> Brush.verticalGradient(
             listOf(
-                tc.goldBright.copy(alpha = if (tc.isDark) 0.72f else 0.56f),
-                tc.gold.copy(alpha = 0.20f)
+                tc.brightGold.copy(alpha = if (tc.isDark) 0.72f else 0.56f),
+                tc.goldAccent.copy(alpha = 0.20f)
             )
         )
         TactileButtonTone.SECONDARY -> Brush.verticalGradient(
@@ -386,7 +388,7 @@ fun TactileGameButton(
         )
     }
     val textColor = when (tone) {
-        TactileButtonTone.PRIMARY -> tc.ctaText
+        TactileButtonTone.PRIMARY -> tc.primaryBtnText
         TactileButtonTone.SECONDARY -> tc.textPrimary
         TactileButtonTone.DANGER -> Color.White
     }
@@ -511,12 +513,18 @@ fun RoyalGameDialog(
             ) + fadeIn(tween(180))
         ) {
             val tc = TrumpTheme.colors
+            val headerBrush = when {
+                tc.isDark -> Brush.verticalGradient(listOf(tc.modalHeaderBg, tc.modalHeaderBg))
+                headerColor != null -> Brush.verticalGradient(listOf(headerColor, headerColor))
+                else -> Brush.verticalGradient(listOf(tc.primaryBtnTop, tc.primaryBtnBottom))
+            }
+            val headerTitle = if (tc.isDark) tc.textPrimary else titleColor
             val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
             val dialogScrollState = rememberScrollState()
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = tc.surface,
-                border = BorderStroke(1.6.dp, tc.gold),
+                border = BorderStroke(1.6.dp, tc.goldAccent),
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -527,7 +535,7 @@ fun RoyalGameDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Brush.verticalGradient(headerColor?.let { listOf(it, it) } ?: listOf(EspressoBtnTop, EspressoBtnBottom)))
+                            .background(headerBrush)
                             .shadow(
                                 elevation = if (scrollHeaderShadow && dialogScrollState.value > 0) 5.dp else 0.dp,
                                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -542,7 +550,7 @@ fun RoyalGameDialog(
                             if (!eyebrow.isNullOrBlank()) {
                                 Text(
                                     text = eyebrow,
-                                    color = eyebrowColor,
+                                    color = if (tc.isDark) tc.brightGold else eyebrowColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.1.sp
@@ -550,7 +558,7 @@ fun RoyalGameDialog(
                             }
                             Text(
                                 text = title,
-                                color = titleColor,
+                                color = headerTitle,
                                 fontFamily = TrumpUiFontFamily,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -558,7 +566,7 @@ fun RoyalGameDialog(
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
-                                    color = BrassGoldBright,
+                                    color = tc.brightGold,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -579,8 +587,8 @@ fun RoyalGameDialog(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = "Close",
-                                        tint = EspressoBtnText,
+                                        contentDescription = stringResource(R.string.common_close),
+                                        tint = if (tc.isDark) tc.textPrimary else EspressoBtnText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -593,7 +601,7 @@ fun RoyalGameDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.dp)
-                            .background(Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright, BrassGold)))
+                            .background(Brush.horizontalGradient(listOf(tc.goldAccent, tc.brightGold, tc.goldAccent)))
                     )
 
                     // Dialog Body (scrollable for compact screens)

@@ -40,6 +40,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.domain.model.BotDifficulty
@@ -175,6 +176,7 @@ fun TrumpNavGraph(
             onlineMatchRepository = container.onlineMatchRepository,
             soundEffects = container.soundEffectsManager,
             localStorage = container.localStorage,
+            remoteConfig = container.remoteConfigManager,
             isNetworkOnline = container.isNetworkOnline
         )
     )
@@ -285,7 +287,7 @@ fun TrumpNavGraph(
                 onLearnBasics = { navController.navigate(Routes.TRICK_SCHOOL) },
                 onGuidedPractice = {
                     container.localStorage.markFirstPlayFlowCompleted()
-                    gameViewModel.startSoloMatch(3, currentUser?.displayName ?: "You", BotDifficulty.EASY, guidedPractice = true)
+                    gameViewModel.startSoloMatch(3, preferences.activePlayerHandle(currentUser), BotDifficulty.EASY, guidedPractice = true)
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.FIRST_PLAY) { inclusive = true }
                     }
@@ -381,7 +383,7 @@ fun TrumpNavGraph(
                 onJoinRoomCode = { code -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code)) },
                 onSoloMatch = { rounds, difficulty ->
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "single_player"); putInt("round_count", rounds); putString("bot_difficulty", difficulty.name.lowercase()) }
-                    gameViewModel.startSoloMatch(rounds, currentUser?.displayName ?: "You", difficulty)
+                    gameViewModel.startSoloMatch(rounds, preferences.activePlayerHandle(currentUser), difficulty)
                     navController.navigate(Routes.SOLO_GAME)
                 },
                 onOpenRules = { navController.navigate(Routes.RULES) },
@@ -390,7 +392,7 @@ fun TrumpNavGraph(
                 onPlayPracticeMatch = {
                     gameViewModel.startSoloMatch(
                         3,
-                        currentUser?.displayName ?: "You",
+                        preferences.activePlayerHandle(currentUser),
                         BotDifficulty.EASY,
                         guidedPractice = true
                     )
@@ -399,7 +401,7 @@ fun TrumpNavGraph(
                 onPracticeOffline = { rounds ->
                     gameViewModel.startSoloMatch(
                         rounds,
-                        currentUser?.displayName ?: "You",
+                        preferences.activePlayerHandle(currentUser),
                         BotDifficulty.EASY,
                         guidedPractice = true
                     )
@@ -475,7 +477,7 @@ fun TrumpNavGraph(
                 onPracticeOffline = { rounds ->
                     gameViewModel.startSoloMatch(
                         rounds,
-                        currentUser?.displayName ?: "You",
+                        preferences.activePlayerHandle(currentUser),
                         BotDifficulty.EASY,
                         guidedPractice = true
                     )
@@ -607,7 +609,7 @@ fun TrumpNavGraph(
                 onPlayFirstMatch = {
                     gameViewModel.startSoloMatch(
                         3,
-                        currentUser?.displayName ?: "You",
+                        preferences.activePlayerHandle(currentUser),
                         BotDifficulty.EASY,
                         guidedPractice = true
                     )
@@ -648,7 +650,7 @@ fun TrumpNavGraph(
                 onPlayPracticeMatch = {
                     gameViewModel.startSoloMatch(
                         3,
-                        currentUser?.displayName ?: "You",
+                        preferences.activePlayerHandle(currentUser),
                         BotDifficulty.EASY,
                         guidedPractice = true
                     )

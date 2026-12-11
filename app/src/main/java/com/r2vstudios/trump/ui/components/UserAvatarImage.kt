@@ -21,14 +21,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.core.graphics.drawable.toBitmap
 import com.google.android.gms.common.images.ImageManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.r2vstudios.trump.R
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private object AvatarBitmapCache {
     val bitmaps = ConcurrentHashMap<String, ImageBitmap>()
@@ -98,7 +100,7 @@ fun UserAvatarContent(
     if (image != null) {
         Image(
             bitmap = image,
-            contentDescription = "Profile photo",
+            contentDescription = stringResource(R.string.user_avatar_image_profile_photo),
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )

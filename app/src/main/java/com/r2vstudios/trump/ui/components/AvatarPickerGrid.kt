@@ -27,12 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
@@ -100,7 +102,7 @@ internal fun AvatarPickerGrid(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(CircleShape)
-                                    .background(tc.surfaceElevated)
+                                    .background(tc.elevatedSurface)
                                     .border(
                                         width = when {
                                             selected -> 2.5.dp
@@ -177,7 +179,7 @@ private fun ComingSoonAvatar(modifier: Modifier = Modifier) {
     ) {
         Surface(
             shape = CircleShape,
-            color = tc.surfaceElevated,
+            color = tc.elevatedSurface,
             border = BorderStroke(1.dp, tc.border),
             modifier = Modifier.size(48.dp)
         ) {
@@ -191,7 +193,7 @@ private fun ComingSoonAvatar(modifier: Modifier = Modifier) {
             }
         }
         Text(
-            "Coming soon",
+            stringResource(R.string.avatar_picker_grid_coming_soon),
             color = tc.textSecondary,
             fontSize = 10.sp,
             lineHeight = 11.sp,

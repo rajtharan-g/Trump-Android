@@ -10,8 +10,10 @@ enum class AppAppearanceMode(val displayName: String) {
     SYSTEM("System");
 
     companion object {
+        val selectableModes = listOf(LIGHT, DARK)
+
         fun fromKey(key: String?): AppAppearanceMode =
-            entries.firstOrNull { it.name == key } ?: LIGHT
+            entries.firstOrNull { it.name == key } ?: SYSTEM
     }
 }
 

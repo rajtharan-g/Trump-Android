@@ -1,7 +1,5 @@
 package com.r2vstudios.trump.ui.screens.leaderboard
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -84,30 +82,33 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
-import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
+import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
-import com.r2vstudios.trump.ui.components.avatarBackgroundColor
+import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.UserAvatarContent
-import com.r2vstudios.trump.domain.model.ProfileCatalog
+import com.r2vstudios.trump.ui.components.avatarBackgroundColor
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
-import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val LEADERBOARD_PAGE_SIZE = 7
 private val RefreshCream = Color(0xFFFAF6EE)
@@ -198,7 +199,7 @@ fun LeaderboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarmEnd)))
     ) {
         Box(
             modifier = Modifier
@@ -214,7 +215,7 @@ fun LeaderboardScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = tc.textPrimary
                     )
                 }
@@ -225,7 +226,7 @@ fun LeaderboardScreen(
                 modifier = Modifier.align(Alignment.Center)
             ) {
                 Text(
-                    text = "LEADERBOARD",
+                    text = stringResource(R.string.leaderboard_leaderboard),
                     color = tc.textPrimary,
                     fontFamily = TrumpUiFontFamily,
                     fontSize = 19.sp,
@@ -236,7 +237,7 @@ fun LeaderboardScreen(
                 Box {
                     Text(
                         text = "${if (isFirebaseConfigured) "Global" else "Local"} · $selectedTimeframe ▾",
-                        color = Color(0xFF6E5840),
+                        color = tc.mutedLabel,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
@@ -298,19 +299,19 @@ fun LeaderboardScreen(
                             LeaderboardSortMode.entries.forEach { mode ->
                                 val selected = sortMode == mode
                                 val chipBg by animateColorAsState(
-                                    targetValue = if (selected) tc.ctaTop else Color.Transparent,
+                                    targetValue = if (selected) tc.primaryBtnTop else Color.Transparent,
                                     animationSpec = tween(220),
                                     label = "sortBg_${mode.name}"
                                 )
                                 val chipText by animateColorAsState(
-                                    targetValue = if (selected) tc.ctaText else tc.textSecondary,
+                                    targetValue = if (selected) tc.primaryBtnText else tc.textSecondary,
                                     animationSpec = tween(220),
                                     label = "sortText_${mode.name}"
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = chipBg,
-                                    border = if (selected) BorderStroke(1.dp, tc.gold) else null,
+                                    border = if (selected) BorderStroke(1.dp, tc.goldAccent) else null,
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
@@ -374,8 +375,8 @@ fun LeaderboardScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                            color = Color(0xFFFAF6EE),
-                            border = BorderStroke(1.dp, Color(0xFFE5DCC5)),
+                            color = tc.ivoryPanel,
+                            border = BorderStroke(1.dp, if (tc.isDark) tc.border else Color(0xFFE5DCC5)),
                             shadowElevation = 8.dp,
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -393,7 +394,7 @@ fun LeaderboardScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = "More challengers will appear here as players join.",
+                                                    text = stringResource(R.string.leaderboard_more_challengers_will_appear_here_as_players),
                                                     color = tc.textSecondary,
                                                     fontSize = 13.sp,
                                                     textAlign = TextAlign.Center
@@ -493,7 +494,7 @@ private fun LeaderboardStatusCard(
         ) {
             RoyalSpadeCrest(size = 64.dp)
             Text(
-                text = if (unavailable) "Leaderboard Unavailable" else "No Rankings Yet",
+                text = if (unavailable) stringResource(R.string.leaderboard_leaderboard_unavailable) else stringResource(R.string.leaderboard_no_rankings_yet),
                 color = tc.textPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -531,7 +532,7 @@ private fun LeaderboardStatusCard(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Try Again")
+                            Text(stringResource(R.string.leaderboard_try_again))
                         }
                     }
                 }
@@ -742,7 +743,7 @@ private fun PodiumAvatarColumn(
                         .alpha(haloAlpha)
                         .background(
                             Brush.radialGradient(
-                                listOf(tc.goldBright, Color.Transparent)
+                                listOf(tc.brightGold, Color.Transparent)
                             ),
                             CircleShape
                         )
@@ -791,7 +792,7 @@ private fun PodiumAvatarColumn(
                     item.isBot -> leaderboardBotTint(item.uid).copy(alpha = 0.22f)
                     else -> tc.surface
                 },
-                border = BorderStroke(2.6.dp, if (item.isCurrentUser) tc.goldBright else ringColor),
+                border = BorderStroke(2.6.dp, if (item.isCurrentUser) tc.brightGold else ringColor),
                 shadowElevation = if (showCrown) 8.dp else 4.dp,
                 modifier = Modifier.size(avatarSize).offset(y = winnerIdentityShift)
             ) {
@@ -827,7 +828,7 @@ private fun PodiumAvatarColumn(
                 append(if (item.isCurrentUser) "You" else item.displayName)
                 if (flag.isNotEmpty()) append(" $flag")
             },
-            color = if (item.isCurrentUser) tc.gold else tc.textPrimary,
+            color = if (item.isCurrentUser) tc.goldAccent else tc.textPrimary,
             fontSize = if (showCrown) 13.sp else 12.sp,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
@@ -1004,9 +1005,14 @@ private fun LeaderboardRow(
 ) {
     val tc = TrumpTheme.colors
     val isMe = item.isCurrentUser
+    val secondaryText = when {
+        isMe -> Color(0xFFD8CEBE)
+        tc.isDark -> tc.textSecondary
+        else -> Color(0xFF6E5840)
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (isMe) EspressoBtnTop else tc.surfaceElevated,
+        color = if (isMe) EspressoBtnTop else tc.elevatedSurface,
         border = BorderStroke(
             width = if (isMe) 1.5.dp else 1.dp,
             color = if (isMe) BrassGoldBright else tc.border.copy(alpha = 0.45f)
@@ -1040,7 +1046,7 @@ private fun LeaderboardRow(
                         color = when {
                             isMe -> avatarBackgroundColor(currentAvatarIcon)
                             item.isBot -> botTint.copy(alpha = 0.18f)
-                            else -> tc.bgWarm
+                            else -> tc.bgWarmEnd
                         },
                         border = BorderStroke(
                             if (isMe) 1.5.dp else 1.dp,
@@ -1090,7 +1096,7 @@ private fun LeaderboardRow(
                     }
                     Text(
                         text = buildMetricSummary(item, sortMode),
-                        color = if (isMe) Color(0xFFD8CEBE) else Color(0xFF6E5840),
+                        color = secondaryText,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
                         fontWeight = FontWeight.Medium,
@@ -1117,7 +1123,7 @@ private fun LeaderboardRow(
             ) {
                 Text(
                     text = metricValue,
-                    color = if (isMe) BrassGoldBright else tc.gold,
+                    color = if (isMe) BrassGoldBright else tc.goldAccent,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -1125,7 +1131,7 @@ private fun LeaderboardRow(
                 )
                 Text(
                     text = metricUnit,
-                    color = if (isMe) Color(0xFFD8CEBE) else Color(0xFF6E5840),
+                    color = secondaryText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
@@ -1158,13 +1164,13 @@ private fun PaginationBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "Previous page",
+                contentDescription = stringResource(R.string.leaderboard_previous_page),
                 tint = if (currentPage > 0) tc.textPrimary else tc.textSecondary.copy(alpha = 0.35f)
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "Page ${currentPage + 1} of $totalPages",
+            text = stringResource(R.string.leaderboard_page_of, currentPage + 1, totalPages),
             color = tc.textSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
@@ -1177,7 +1183,7 @@ private fun PaginationBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Next page",
+                contentDescription = stringResource(R.string.leaderboard_next_page),
                 tint = if (currentPage < totalPages - 1) tc.textPrimary else tc.textSecondary.copy(alpha = 0.35f)
             )
         }

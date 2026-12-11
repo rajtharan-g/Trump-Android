@@ -5,16 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,8 +30,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -65,13 +65,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +84,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.notifications.AppNotification
 import com.r2vstudios.trump.notifications.NotificationCategory
 import com.r2vstudios.trump.notifications.NotificationHelper
@@ -178,7 +181,7 @@ fun NotificationsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarmEnd)))
             .windowInsetsPadding(WindowInsets.statusBars)
             .then(if (applyNavigationBarPadding) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
             .padding(vertical = 14.dp),
@@ -187,7 +190,7 @@ fun NotificationsScreen(
         Box(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 18.dp)) {
             if (showBackButton) {
                 IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = tc.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = tc.textPrimary)
                 }
             }
             Column(
@@ -196,7 +199,7 @@ fun NotificationsScreen(
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
-                    text = "INBOX",
+                    text = stringResource(R.string.notifications_inbox),
                     color = tc.textPrimary,
                     fontFamily = TrumpUiFontFamily,
                     fontSize = 19.sp,
@@ -204,7 +207,11 @@ fun NotificationsScreen(
                     letterSpacing = 1.2.sp
                 )
                 Text(
-                    text = if (unreadCount > 0) "$unreadCount unread inbox item${if (unreadCount == 1) "" else "s"}" else "Your game updates",
+                    text = if (unreadCount > 0) {
+                        pluralStringResource(R.plurals.notifications_unread_items, unreadCount, unreadCount)
+                    } else {
+                        stringResource(R.string.notifications_your_game_updates)
+                    },
                     color = tc.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -213,14 +220,14 @@ fun NotificationsScreen(
             Surface(
                 onClick = { showNotificationSettings = !showNotificationSettings },
                 shape = CircleShape,
-                color = Color(0xFFFAF6EE),
+                color = tc.ivoryControl,
                 border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                 modifier = Modifier.align(Alignment.CenterEnd).size(36.dp)
             ) {
                 Icon(
                     imageVector = if (showNotificationSettings) Icons.Filled.Close else Icons.Filled.Notifications,
-                    contentDescription = if (showNotificationSettings) "Hide notification settings" else "Notification settings",
-                    tint = Color(0xFFC89D54),
+                    contentDescription = if (showNotificationSettings) stringResource(R.string.notifications_hide_notification_settings) else stringResource(R.string.notifications_notification_settings),
+                    tint = if (tc.isDark) tc.goldAccent else Color(0xFFC89D54),
                     modifier = Modifier.padding(8.dp)
                 )
             }
@@ -234,7 +241,7 @@ fun NotificationsScreen(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = tc.surface,
-            border = BorderStroke(1.2.dp, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasSystemPermission) tc.gold else tc.border),
+            border = BorderStroke(1.2.dp, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasSystemPermission) tc.goldAccent else tc.border),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).animateContentSize(
                 animationSpec = tween(200, easing = CubicBezierEasing(0.33f, 1f, 0.68f, 1f))
             )
@@ -255,15 +262,15 @@ fun NotificationsScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (notificationsEnabled) tc.goldSoft else tc.surfaceElevated,
-                            border = BorderStroke(1.dp, if (notificationsEnabled) tc.gold else tc.border.copy(alpha = 0.6f)),
+                            color = if (notificationsEnabled) tc.softGoldTint else tc.elevatedSurface,
+                            border = BorderStroke(1.dp, if (notificationsEnabled) tc.goldAccent else tc.border.copy(alpha = 0.6f)),
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = if (notificationsEnabled) Icons.Filled.Notifications else Icons.Filled.NotificationsOff,
                                     contentDescription = null,
-                                    tint = if (notificationsEnabled) tc.gold else tc.textSecondary,
+                                    tint = if (notificationsEnabled) tc.goldAccent else tc.textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -273,13 +280,13 @@ fun NotificationsScreen(
                             verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
-                                text = "Push notifications",
+                                text = stringResource(R.string.settings_push_notifications),
                                 color = tc.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = "Get room invites and game alerts",
+                                text = stringResource(R.string.notifications_get_room_invites_and_game_alerts),
                                 color = tc.textSecondary,
                                 fontSize = 10.5.sp,
                                 maxLines = 1,
@@ -311,7 +318,7 @@ fun NotificationsScreen(
                                 }
                             }
                         ) {
-                            Text("Enable", color = Color(0xFFFAF6EE), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                            Text(stringResource(R.string.notifications_enable), color = Color(0xFFFAF6EE), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                         }
                     } else {
                         Switch(
@@ -369,7 +376,7 @@ fun NotificationsScreen(
                 modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp)
             ) {
                 Text(
-                    text = "Mark all as read",
+                    text = stringResource(R.string.notifications_mark_all_as_read),
                     color = tc.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -413,7 +420,7 @@ fun NotificationsScreen(
                         )
                         if (activeFilter == NotificationFilter.ALL && notifications.isEmpty()) {
                             TactileGameButton(
-                                text = "Invite friends",
+                                text = stringResource(R.string.notifications_invite_friends),
                                 tone = TactileButtonTone.PRIMARY,
                                 onClick = onCreateInviteRoom,
                                 modifier = Modifier.fillMaxWidth()
@@ -448,12 +455,12 @@ fun NotificationsScreen(
                     onClick = onClearAll,
                     shape = RoundedCornerShape(12.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, Color(0xFFD5C8B2)),
+                    border = BorderStroke(1.dp, tc.subtleBorder),
                     shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("Clear inbox", color = Color(0xFF6E5840), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.notifications_clear_inbox), color = tc.mutedLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -486,14 +493,14 @@ private fun InboxIllustration() {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
         Surface(
             shape = CircleShape,
-            color = tc.goldSoft,
-            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.45f)),
+            color = tc.softGoldTint,
+            border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxSize()
         ) {}
         Canvas(modifier = Modifier.size(42.dp, 32.dp)) {
             val envelopeBounds = Size(size.width, size.height)
             drawRoundRect(
-                color = tc.gold,
+                color = tc.goldAccent,
                 topLeft = Offset.Zero,
                 size = envelopeBounds,
                 cornerRadius = CornerRadius(5.dp.toPx())
@@ -504,7 +511,7 @@ private fun InboxIllustration() {
                 lineTo(size.width - 1.dp.toPx(), 3.dp.toPx())
                 close()
             }
-            drawPath(flap, color = tc.ctaTop)
+            drawPath(flap, color = tc.primaryBtnTop)
             val fold = Path().apply {
                 moveTo(2.dp.toPx(), size.height - 3.dp.toPx())
                 lineTo(size.width * 0.34f, size.height * 0.55f)
@@ -547,7 +554,7 @@ private fun NotificationDetailDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = tc.surface,
-            border = BorderStroke(1.2.dp, tc.gold.copy(alpha = 0.75f)),
+            border = BorderStroke(1.2.dp, tc.goldAccent.copy(alpha = 0.75f)),
             shadowElevation = 16.dp,
             modifier = Modifier.fillMaxWidth(0.9f)
         ) {
@@ -566,13 +573,13 @@ private fun NotificationDetailDialog(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF3E9D2),
+                        color = tc.parchmentAccent,
                         border = BorderStroke(1.dp, Color(0xFFD4AF37)),
                         modifier = Modifier.size(52.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (notification.category == NotificationCategory.ANNOUNCEMENT) {
-                                Icon(Icons.Filled.Notifications, contentDescription = null, tint = Color(0xFF8A6824), modifier = Modifier.size(22.dp))
+                                Icon(Icons.Filled.Notifications, contentDescription = null, tint = tc.bronzeLabel, modifier = Modifier.size(22.dp))
                             } else {
                                 Text(iconGlyph, fontSize = 22.sp)
                             }
@@ -581,7 +588,7 @@ private fun NotificationDetailDialog(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             categoryLabel,
-                            color = tc.gold,
+                            color = tc.goldAccent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 1.1.sp
@@ -596,7 +603,7 @@ private fun NotificationDetailDialog(
                     IconButton(onClick = onDismissRequest, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close notification details",
+                            contentDescription = stringResource(R.string.notifications_close_notification_details),
                             tint = tc.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -620,7 +627,7 @@ private fun NotificationDetailDialog(
                 notification.roomCode?.let { roomCode ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = tc.surfaceElevated,
+                        color = tc.elevatedSurface,
                         border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -628,7 +635,7 @@ private fun NotificationDetailDialog(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("ROOM CODE", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(stringResource(R.string.notifications_room_code), color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Text(roomCode, color = tc.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         }
                     }
@@ -636,7 +643,7 @@ private fun NotificationDetailDialog(
 
                 if (notification.roomCode != null) {
                     TactileGameButton(
-                        text = "Join Table",
+                        text = stringResource(R.string.online_lobby_join_table),
                         tone = TactileButtonTone.PRIMARY,
                         height = 48.dp,
                         onClick = onJoinRoom,
@@ -663,9 +670,9 @@ private fun NotificationDetailDialog(
                     onClick = onDismissNotification,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, tint = Color(0xFF6E5840), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Filled.Delete, contentDescription = null, tint = tc.mutedLabel, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Remove from inbox", color = Color(0xFF6E5840), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.notifications_remove_from_inbox), color = tc.mutedLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -687,10 +694,18 @@ private fun NotificationItemCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (!item.isRead) Color(0xFFFAF6EE) else Color(0xFFF4EDE0),
+        color = if (item.isRead) {
+            if (tc.isDark) tc.surface else Color(0xFFF4EDE0)
+        } else {
+            tc.ivoryControl
+        },
         border = BorderStroke(
             width = if (!item.isRead) 1.5.dp else 1.dp,
-            color = if (!item.isRead) Color(0xFFD4AF37) else Color(0xFFDFD4BE)
+            color = if (item.isRead) {
+                if (tc.isDark) tc.border else Color(0xFFDFD4BE)
+            } else {
+                if (tc.isDark) tc.goldAccent else Color(0xFFD4AF37)
+            }
         ),
         shadowElevation = if (!item.isRead) 2.dp else 0.dp,
         modifier = Modifier
@@ -708,13 +723,13 @@ private fun NotificationItemCard(
             Box {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF3E9D2),
+                    color = tc.parchmentAccent,
                     border = BorderStroke(1.dp, Color(0xFFD4AF37)),
                     modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (item.category == NotificationCategory.ANNOUNCEMENT) {
-                            Icon(Icons.Filled.Notifications, contentDescription = null, tint = Color(0xFF8A6824), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Filled.Notifications, contentDescription = null, tint = tc.bronzeLabel, modifier = Modifier.size(22.dp))
                         } else {
                             Text(text = iconGlyph, fontSize = 20.sp)
                         }
@@ -769,15 +784,15 @@ private fun NotificationItemCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Surface(
                         shape = RoundedCornerShape(9.dp),
-                        color = tc.ctaTop,
-                        border = BorderStroke(1.dp, tc.gold),
+                        color = tc.primaryBtnTop,
+                        border = BorderStroke(1.dp, tc.goldAccent),
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
                             .clickable(onClick = onOpen)
                     ) {
                         Text(
-                            text = "Join Room ${item.roomCode} ›",
-                            color = tc.ctaText,
+                            text = stringResource(R.string.notifications_join_room, item.roomCode),
+                            color = tc.primaryBtnText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -792,7 +807,7 @@ private fun NotificationItemCard(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Dismiss notification",
+                    contentDescription = stringResource(R.string.notifications_dismiss_notification),
                     tint = tc.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )

@@ -1,8 +1,6 @@
 package com.r2vstudios.trump.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -13,6 +11,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -54,18 +55,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.RoundSummary
 import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
-import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun RoundSummaryOverlay(
@@ -93,7 +95,7 @@ fun RoundSummaryOverlay(
     val tc = TrumpTheme.colors
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
     fun resultName(playerId: String, name: String): String =
-        if (isMatchOver && playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name
+        if (playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name
 
     val winnerName = sortedResults.firstOrNull()?.let { resultName(it.playerId, it.playerName) }.orEmpty()
     val myRoundResult = sortedResults.firstOrNull { it.playerId == localPlayerId }
@@ -114,7 +116,7 @@ fun RoundSummaryOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (isMatchOver) "Match Complete" else "Round $currentRound / $totalRounds",
+                text = if (isMatchOver) stringResource(R.string.scoreboard_match_complete) else stringResource(R.string.scoreboard_round, currentRound, totalRounds),
                 color = tc.textPrimary,
                 fontFamily = TrumpUiFontFamily,
                 fontSize = 22.sp,
@@ -133,10 +135,10 @@ fun RoundSummaryOverlay(
                 val delta = if (result.roundDelta >= 0) "+${result.roundDelta}" else result.roundDelta.toString()
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (result.isExactHit) tc.exactGreen.copy(alpha = 0.14f) else tc.goldSoft,
+                    color = if (result.isExactHit) tc.success.copy(alpha = 0.14f) else tc.softGoldTint,
                     border = BorderStroke(
                         1.dp,
-                        if (result.isExactHit) tc.exactGreen.copy(alpha = 0.65f) else tc.gold.copy(alpha = 0.65f)
+                        if (result.isExactHit) tc.success.copy(alpha = 0.65f) else tc.goldAccent.copy(alpha = 0.65f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -179,9 +181,9 @@ fun RoundSummaryOverlay(
                     else -> "Tough Match (#$myRank) • $winnerName Won"
                 }
                 val headlineColor = when {
-                    myRank == 1 -> tc.exactGreen
-                    myRank <= halfCount -> tc.gold
-                    else -> tc.dangerCoral
+                    myRank == 1 -> tc.success
+                    myRank <= halfCount -> tc.goldAccent
+                    else -> tc.danger
                 }
                 val breakdownParts = buildList {
                     add("+${breakdown.completionXp} Match")
@@ -211,7 +213,7 @@ fun RoundSummaryOverlay(
                         textAlign = TextAlign.Center
                     )
                     breakdown.questMessage?.let { message ->
-                        Text(message, color = tc.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(message, color = tc.goldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                     breakdown.noRewardMessage?.let { message ->
                         Text(
@@ -252,8 +254,8 @@ fun RoundSummaryOverlay(
                         }
                     }
                     if (breakdown.noRewardMessage == null) Text(
-                        text = "🎯 $totalExactHitsInMatch of $totalRounds exact bids",
-                        color = if (totalExactHitsInMatch > 0) tc.exactGreen else tc.textSecondary,
+                        text = stringResource(R.string.scoreboard_of_exact_bids, totalExactHitsInMatch, totalRounds),
+                        color = if (totalExactHitsInMatch > 0) tc.success else tc.textSecondary,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -262,7 +264,7 @@ fun RoundSummaryOverlay(
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = tc.surface,
-                            border = BorderStroke(1.4.dp, tc.gold),
+                            border = BorderStroke(1.4.dp, tc.goldAccent),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -270,8 +272,8 @@ fun RoundSummaryOverlay(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = if (breakdown.unlockedBadges.size == 1) "NEW ACHIEVEMENT" else "NEW ACHIEVEMENTS",
-                                    color = tc.gold,
+                                    text = if (breakdown.unlockedBadges.size == 1) stringResource(R.string.scoreboard_new_achievement) else stringResource(R.string.scoreboard_new_achievements),
+                                    color = tc.goldAccent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 1.sp
@@ -288,8 +290,8 @@ fun RoundSummaryOverlay(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(13.dp),
-                                            color = tc.surfaceElevated,
-                                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
+                                            color = tc.elevatedSurface,
+                                            border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.55f)),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
@@ -312,8 +314,8 @@ fun RoundSummaryOverlay(
                                                         fontWeight = FontWeight.ExtraBold
                                                     )
                                                     Text(
-                                                        text = "You earned this badge",
-                                                        color = tc.gold,
+                                                        text = stringResource(R.string.scoreboard_you_earned_this_badge),
+                                                        color = tc.goldAccent,
                                                         fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
@@ -331,8 +333,8 @@ fun RoundSummaryOverlay(
             if (isMatchOver && showGuestSavePrompt) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = tc.surfaceElevated,
-                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.75f)),
+                    color = tc.elevatedSurface,
+                    border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.75f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -340,7 +342,7 @@ fun RoundSummaryOverlay(
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Text(
-                            text = "Keep your badges and points",
+                            text = stringResource(R.string.scoreboard_keep_your_badges_and_points),
                             color = tc.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -348,7 +350,7 @@ fun RoundSummaryOverlay(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
-                            text = "They’re saved on this device. Sign in to back them up and use them on another device.",
+                            text = stringResource(R.string.scoreboard_they_re_saved_on_this_device_sign),
                             color = tc.textSecondary,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center,
@@ -359,14 +361,14 @@ fun RoundSummaryOverlay(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TactileGameButton(
-                                text = "Continue as guest",
+                                text = stringResource(R.string.scoreboard_continue_as_guest),
                                 tone = TactileButtonTone.SECONDARY,
                                 height = 48.dp,
                                 onClick = onDismissGuestSavePrompt,
                                 modifier = Modifier.weight(1f)
                             )
                             TactileGameButton(
-                                text = "Save progress",
+                                text = stringResource(R.string.scoreboard_save_progress),
                                 tone = TactileButtonTone.PRIMARY,
                                 height = 48.dp,
                                 onClick = onSaveProgress,
@@ -379,7 +381,7 @@ fun RoundSummaryOverlay(
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = tc.surfaceElevated,
+                color = tc.elevatedSurface,
                 border = BorderStroke(1.dp, tc.border.copy(alpha = 0.45f))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -387,11 +389,11 @@ fun RoundSummaryOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Player", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.7f))
-                        Text("Bid", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                        Text("Won", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                        Text("Round", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
-                        Text("Total", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                        Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.7f))
+                        Text(stringResource(R.string.scoreboard_bid), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                        Text(stringResource(R.string.scoreboard_won), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                        Text(stringResource(R.string.scoreboard_round_2), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                        Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
@@ -399,11 +401,11 @@ fun RoundSummaryOverlay(
                     sortedResults.forEachIndexed { index, row ->
                         val isMe = row.playerId == localPlayerId
                         val deltaText = if (row.roundDelta >= 0) "+${row.roundDelta}" else "${row.roundDelta}"
-                        val deltaColor = if (row.isExactHit) tc.exactGreen else tc.dangerCoral
+                        val deltaColor = if (row.isExactHit) tc.success else tc.danger
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isMe) tc.goldSoft else androidx.compose.ui.graphics.Color.Transparent,
-                            border = if (isMe) BorderStroke(1.dp, tc.gold) else null,
+                            color = if (isMe) tc.softGoldTint else androidx.compose.ui.graphics.Color.Transparent,
+                            border = if (isMe) BorderStroke(1.dp, tc.goldAccent) else null,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -452,7 +454,7 @@ fun RoundSummaryOverlay(
                                 )
                                 Text(
                                     text = row.totalScoreAfter.toString(),
-                                    color = tc.gold,
+                                    color = tc.goldAccent,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     textAlign = TextAlign.Center,
@@ -474,7 +476,7 @@ fun RoundSummaryOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TactileGameButton(
-                    text = if (isMatchOver) "Done" else "Leave",
+                    text = if (isMatchOver) stringResource(R.string.scoreboard_done) else stringResource(R.string.scoreboard_leave),
                     tone = TactileButtonTone.SECONDARY,
                     height = 48.dp,
                     onClick = onExitToMenu,
@@ -483,7 +485,7 @@ fun RoundSummaryOverlay(
 
                 if (isMatchOver) {
                     TactileGameButton(
-                        text = if (canAdvanceOnline) "Rematch" else "Waiting for Host…",
+                        text = if (canAdvanceOnline) stringResource(R.string.scoreboard_rematch) else stringResource(R.string.scoreboard_waiting_for_host),
                         enabled = canAdvanceOnline,
                         tone = TactileButtonTone.PRIMARY,
                         height = 48.dp,
@@ -534,8 +536,8 @@ private fun NextRoundCountdown(
     }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = tc.goldSoft,
-        border = BorderStroke(1.2.dp, tc.gold),
+        color = tc.softGoldTint,
+        border = BorderStroke(1.2.dp, tc.goldAccent),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         val showProgress = isHost && secondsRemaining != null
@@ -551,7 +553,7 @@ private fun NextRoundCountdown(
                     if (fillWidth > 0f) {
                         drawRect(
                             brush = Brush.horizontalGradient(
-                                listOf(tc.gold.copy(alpha = 0.20f), tc.gold.copy(alpha = 0.42f)),
+                                listOf(tc.goldAccent.copy(alpha = 0.20f), tc.goldAccent.copy(alpha = 0.42f)),
                                 endX = fillWidth
                             ),
                             size = Size(fillWidth, size.height)
@@ -658,7 +660,7 @@ private fun AnimatedXpRewardPill(
                     val y = cy + sin(rad).toFloat() * distY
                     val r = (3.4f - idx % 2).dp.toPx() * (1f - burst * 0.45f)
                     drawCircle(
-                        color = tc.gold.copy(alpha = alpha * 0.9f),
+                        color = tc.goldAccent.copy(alpha = alpha * 0.9f),
                         radius = r,
                         center = Offset(x, y)
                     )
@@ -668,8 +670,8 @@ private fun AnimatedXpRewardPill(
 
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = tc.goldSoft,
-            border = BorderStroke(1.2.dp, tc.gold),
+            color = tc.softGoldTint,
+            border = BorderStroke(1.2.dp, tc.goldAccent),
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .drawWithContent {
@@ -699,7 +701,7 @@ private fun AnimatedXpRewardPill(
                     fontSize = 12.sp
                 )
                 Text(
-                    text = "+$displayXp XP",
+                    text = stringResource(R.string.scoreboard_xp, displayXp),
                     color = tc.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -724,8 +726,8 @@ private fun AnimatedCoinRewardPill(coinsEarned: Int) {
     }
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = tc.goldSoft,
-        border = BorderStroke(1.2.dp, tc.gold)
+        color = tc.softGoldTint,
+        border = BorderStroke(1.2.dp, tc.goldAccent)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -734,7 +736,7 @@ private fun AnimatedCoinRewardPill(coinsEarned: Int) {
         ) {
             GoldCoinBadge(size = 22.dp)
             Text(
-                text = "+${count.value.roundToInt().coerceAtLeast(0)} Coins",
+                text = stringResource(R.string.scoreboard_coins, count.value.roundToInt().coerceAtLeast(0)),
                 color = tc.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,

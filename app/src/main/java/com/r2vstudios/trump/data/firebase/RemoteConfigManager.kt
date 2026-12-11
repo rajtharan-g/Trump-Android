@@ -40,6 +40,12 @@ object RemoteConfigKeys {
     const val LEADERBOARD_CACHE_SECONDS = "leaderboard_cache_seconds"
     const val QUICK_MATCH_WAIT_MIN_MS = "quick_match_wait_min_ms"
     const val QUICK_MATCH_WAIT_MAX_MS = "quick_match_wait_max_ms"
+    const val BOT_BID_DELAY_MIN_MS = "bot_bid_delay_min_ms"
+    const val BOT_BID_DELAY_MAX_MS = "bot_bid_delay_max_ms"
+    const val BOT_PLAY_DELAY_MIN_MS = "bot_play_delay_min_ms"
+    const val BOT_PLAY_DELAY_MAX_MS = "bot_play_delay_max_ms"
+    const val ONLINE_TABLE_LOAD_TIMEOUT_MS = "online_table_load_timeout_ms"
+    const val ONLINE_MATCH_START_TIMEOUT_MS = "online_match_start_timeout_ms"
     const val BACKGROUND_REMINDERS_ENABLED = "background_reminders_enabled"
     const val PENDING_MATCH_REMINDER_HOURS = "pending_match_reminder_hours"
     const val DAILY_STREAK_REMINDER_HOURS = "daily_streak_reminder_hours"
@@ -73,8 +79,14 @@ class RemoteConfigManager(private val context: Context) {
         RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT to MATCH_HISTORY_LIMIT.toLong(),
         RemoteConfigKeys.LEADERBOARD_QUERY_LIMIT to 100L,
         RemoteConfigKeys.LEADERBOARD_CACHE_SECONDS to 60L,
-        RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS to 1200L,
-        RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS to 3000L,
+        RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS to 8000L,
+        RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS to 12000L,
+        RemoteConfigKeys.BOT_BID_DELAY_MIN_MS to 800L,
+        RemoteConfigKeys.BOT_BID_DELAY_MAX_MS to 1_700L,
+        RemoteConfigKeys.BOT_PLAY_DELAY_MIN_MS to 600L,
+        RemoteConfigKeys.BOT_PLAY_DELAY_MAX_MS to 2_000L,
+        RemoteConfigKeys.ONLINE_TABLE_LOAD_TIMEOUT_MS to 15_000L,
+        RemoteConfigKeys.ONLINE_MATCH_START_TIMEOUT_MS to 10_000L,
         RemoteConfigKeys.BACKGROUND_REMINDERS_ENABLED to true,
         RemoteConfigKeys.PENDING_MATCH_REMINDER_HOURS to 6L,
         RemoteConfigKeys.DAILY_STREAK_REMINDER_HOURS to 22L,
@@ -200,12 +212,35 @@ class RemoteConfigManager(private val context: Context) {
 
     val quickMatchWaitRangeMs: LongRange
         get() {
-            val min = getLong(RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS, 1200L)
-                .takeIf { it > 0L }?.coerceIn(1000L, 10_000L) ?: 1200L
-            val max = getLong(RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS, 3000L)
-                .takeIf { it > 0L }?.coerceIn(min, 15_000L) ?: maxOf(min, 3000L)
+            val min = getLong(RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS, 8000L)
+                .takeIf { it > 0L }?.coerceIn(8000L, 10_000L) ?: 8000L
+            val max = getLong(RemoteConfigKeys.QUICK_MATCH_WAIT_MAX_MS, 12000L)
+                .takeIf { it > 0L }?.coerceIn(min, 15_000L) ?: maxOf(min, 12000L)
             return min..max
         }
+
+    val botBidDelayRangeMs: LongRange
+        get() = botDelayRange(RemoteConfigKeys.BOT_BID_DELAY_MIN_MS, RemoteConfigKeys.BOT_BID_DELAY_MAX_MS)
+
+    val botPlayDelayRangeMs: LongRange
+        get() = botDelayRange(RemoteConfigKeys.BOT_PLAY_DELAY_MIN_MS, RemoteConfigKeys.BOT_PLAY_DELAY_MAX_MS)
+
+    private fun botDelayRange(minKey: String, maxKey: String): LongRange {
+        val min = positiveTimingMs(minKey).coerceIn(200L, 3_000L)
+        val max = positiveTimingMs(maxKey).coerceIn(min, 5_000L)
+        return min..max
+    }
+
+    val onlineTableLoadTimeoutMs: Long
+        get() = positiveTimingMs(RemoteConfigKeys.ONLINE_TABLE_LOAD_TIMEOUT_MS).coerceIn(5_000L, 60_000L)
+
+    val onlineMatchStartTimeoutMs: Long
+        get() = positiveTimingMs(RemoteConfigKeys.ONLINE_MATCH_START_TIMEOUT_MS).coerceIn(5_000L, 60_000L)
+
+    private fun positiveTimingMs(key: String): Long {
+        val fallback = defaults.getValue(key) as Long
+        return getLong(key, fallback).takeIf { it > 0L } ?: fallback
+    }
 
     val backgroundRemindersEnabled: Boolean
         get() = getBoolean(RemoteConfigKeys.BACKGROUND_REMINDERS_ENABLED, true)

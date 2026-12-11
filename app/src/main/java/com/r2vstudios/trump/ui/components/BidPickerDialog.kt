@@ -51,21 +51,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -95,13 +97,13 @@ fun BidPickerOverlay(
                     level = 1,
                     label = "Low Risk · Matches Hint",
                     deltaBadge = "",
-                    color = tc.exactGreen
+                    color = tc.success
                 )
                 distance == 1 -> BidRiskAssessment(
                     level = 2,
                     label = if (delta > 0) "Moderate Risk · Slight Stretch" else "Moderate Risk · Playing Safe",
                     deltaBadge = if (delta > 0) "+1 vs Hint" else "-1 vs Hint",
-                    color = tc.gold
+                    color = tc.goldAccent
                 )
                 distance == 2 -> BidRiskAssessment(
                     level = 3,
@@ -113,13 +115,13 @@ fun BidPickerOverlay(
                     level = 4,
                     label = if (delta > 0) "Extreme Risk · Heavy Overbid" else "Extreme Risk · Far Under Hint",
                     deltaBadge = if (delta > 0) "+$distance vs Hint" else "-$distance vs Hint",
-                    color = tc.dangerCoral
+                    color = tc.danger
                 )
             }
         }
     }
     val animatedRiskColor by animateColorAsState(
-        targetValue = riskAssessment?.color ?: tc.goldBright,
+        targetValue = riskAssessment?.color ?: tc.brightGold,
         animationSpec = tween(durationMillis = 180),
         label = "bidRiskColor"
     )
@@ -128,7 +130,7 @@ fun BidPickerOverlay(
     val timerUrgency = secondsRemaining?.let {
         ((4f - it.toFloat()) / 4f).coerceIn(0f, 1f)
     } ?: 0f
-    val timerColorTarget = lerp(tc.gold, tc.dangerCoral, timerUrgency)
+    val timerColorTarget = lerp(tc.goldAccent, tc.danger, timerUrgency)
     val timerColor by animateColorAsState(
         targetValue = timerColorTarget,
         animationSpec = tween(durationMillis = 850),
@@ -166,7 +168,7 @@ fun BidPickerOverlay(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Choose your bid",
+                        text = stringResource(R.string.bid_picker_choose_your_bid),
                         color = tc.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -196,15 +198,15 @@ fun BidPickerOverlay(
                     if (suggestedBid != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = tc.goldSoft,
-                            border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.65f)),
+                            color = tc.softGoldTint,
+                            border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.65f)),
                             modifier = Modifier.clickable {
                                 selectedBid = suggestedBid.coerceIn(0, maxBid)
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         ) {
                             Text(
-                                text = "Hint: Try $suggestedBid",
+                                text = stringResource(R.string.bid_picker_hint_try, suggestedBid),
                                 color = tc.textPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -215,7 +217,7 @@ fun BidPickerOverlay(
                     if (secondsRemaining != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = lerp(tc.surfaceElevated, timerColor, timerUrgency),
+                            color = lerp(tc.elevatedSurface, timerColor, timerUrgency),
                             border = BorderStroke(1.dp, lerp(tc.border, timerColor, timerUrgency))
                         ) {
                             Text(
@@ -258,7 +260,7 @@ fun BidPickerOverlay(
                 ) {
                     val trackHeight = size.height
                     drawRoundRect(
-                        color = tc.bgWarm,
+                        color = tc.bgWarmEnd,
                         size = size,
                         cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
                     )
@@ -352,7 +354,7 @@ fun BidPickerOverlay(
             // Footer: Simplified Confirm CTA in practice, detailed Payout + Confirm in regular play
             if (isPracticeMode) {
                 TactileGameButton(
-                    text = "Confirm bid: $selectedBid ($exactPayout if exact)",
+                    text = stringResource(R.string.bid_picker_confirm_bid_if_exact, selectedBid, exactPayout),
                     tone = TactileButtonTone.PRIMARY,
                     height = 46.dp,
                     onClick = { onBidSelected(selectedBid) },
@@ -366,7 +368,7 @@ fun BidPickerOverlay(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = tc.surfaceElevated,
+                        color = tc.elevatedSurface,
                         border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .weight(1f)
@@ -377,8 +379,8 @@ fun BidPickerOverlay(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "Exact $selectedBid: $exactPayout",
-                                color = tc.exactGreen,
+                                text = stringResource(R.string.bid_picker_exact, selectedBid, exactPayout),
+                                color = tc.success,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1
@@ -395,7 +397,7 @@ fun BidPickerOverlay(
                     }
 
                     TactileGameButton(
-                        text = "Confirm bid: $selectedBid",
+                        text = stringResource(R.string.bid_picker_confirm_bid, selectedBid),
                         tone = TactileButtonTone.PRIMARY,
                         height = 48.dp,
                         onClick = { onBidSelected(selectedBid) },
@@ -512,14 +514,14 @@ private fun TactileBidSliderTrack(
         return (frac * safeMax).roundToInt().coerceIn(0, maxBid)
     }
 
-    val trackBgColor = tc.bgWarm
-    val trackGoldColor = tc.gold
-    val trackGoldBrightColor = tc.goldBright
+    val trackBgColor = tc.bgWarmEnd
+    val trackGoldColor = tc.goldAccent
+    val trackGoldBrightColor = tc.brightGold
     // The suggested-bid marker should read as a light gold/ivory pin, not a black notch.
     val notchAiColor = tc.surface
     val notchActiveColor = tc.surface.copy(alpha = 0.65f)
     val notchIdleColor = tc.border.copy(alpha = 0.5f)
-    val thumbBorderColor = if (suggestedBid != null) riskColor else tc.goldBright
+    val thumbBorderColor = if (suggestedBid != null) riskColor else tc.brightGold
 
     Box(
         modifier = modifier
@@ -661,7 +663,7 @@ private fun BidStepperChip(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (enabled) tc.surfaceElevated else tc.bgWarm.copy(alpha = 0.55f),
+            color = if (enabled) tc.elevatedSurface else tc.bgWarmEnd.copy(alpha = 0.55f),
             border = BorderStroke(1.2.dp, if (enabled) tc.border else tc.border.copy(alpha = 0.35f)),
             modifier = Modifier.size(36.dp)
         ) {

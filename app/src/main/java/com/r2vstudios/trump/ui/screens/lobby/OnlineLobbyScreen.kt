@@ -1,7 +1,5 @@
 package com.r2vstudios.trump.ui.screens.lobby
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -66,18 +64,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.r2vstudios.trump.BuildConfig
+import com.r2vstudios.trump.R
+import com.r2vstudios.trump.domain.model.extractRoomInviteCode
 import com.r2vstudios.trump.domain.model.OnlineSeat
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.RoomStatus
-import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
+import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
@@ -91,8 +92,9 @@ import com.r2vstudios.trump.ui.theme.ExactGreen
 import com.r2vstudios.trump.ui.theme.OakDark
 import com.r2vstudios.trump.ui.theme.OakLight
 import com.r2vstudios.trump.ui.theme.OakMid
-import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
+import kotlinx.coroutines.delay
 
 @Composable
 fun OnlineLobbyScreen(
@@ -116,7 +118,7 @@ fun OnlineLobbyScreen(
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var joinCode by remember(autoJoinCode) { mutableStateOf(extractRoomCode(autoJoinCode)) }
+    var joinCode by remember(autoJoinCode) { mutableStateOf(extractRoomInviteCode(autoJoinCode)) }
     var selectedDeals by remember(initialDeals) { mutableIntStateOf(if (initialDeals == 5) 5 else 3) }
     var copiedNotice by remember { mutableStateOf(false) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
@@ -138,7 +140,7 @@ fun OnlineLobbyScreen(
 
     LaunchedEffect(autoQuickMatch, autoCreateRoom, autoJoinCode, selectedDeals, isNetworkOnline) {
         if (room != null || !viewModel.isOnlineAvailable || !isNetworkOnline) return@LaunchedEffect
-        val cleanedInvite = extractRoomCode(autoJoinCode)
+        val cleanedInvite = extractRoomInviteCode(autoJoinCode)
         when {
             cleanedInvite.length >= 4 -> viewModel.joinRoom(cleanedInvite)
             autoQuickMatch -> viewModel.startQuickMatch(selectedDeals)
@@ -156,7 +158,7 @@ fun OnlineLobbyScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarmEnd)))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .verticalScroll(rememberScrollState())
@@ -174,12 +176,12 @@ fun OnlineLobbyScreen(
             }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = tc.textPrimary
                 )
             }
             Text(
-                text = if (autoQuickMatch) "Quick Match" else "Play with Friends",
+                text = if (autoQuickMatch) stringResource(R.string.online_lobby_quick_match) else stringResource(R.string.home_mode_setup_dialogs_play_with_friends),
                 color = tc.textPrimary,
                 fontFamily = TrumpUiFontFamily,
                 fontSize = 21.sp,
@@ -190,8 +192,8 @@ fun OnlineLobbyScreen(
         if (!isNetworkOnline) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = tc.dangerCoral.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, tc.dangerCoral),
+                color = tc.danger.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, tc.danger),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -199,13 +201,13 @@ fun OnlineLobbyScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Connection lost. Keep playing against bots offline.",
+                        text = stringResource(R.string.online_lobby_connection_lost_keep_playing_against_bots_offline),
                         color = tc.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     TactileGameButton(
-                        text = "Practice offline",
+                        text = stringResource(R.string.home_mode_setup_dialogs_practice_offline),
                         tone = TactileButtonTone.PRIMARY,
                         height = 44.dp,
                         onClick = {
@@ -222,11 +224,11 @@ fun OnlineLobbyScreen(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = tc.surface,
-                border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.6f)),
+                border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.6f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Online service unavailable. Check internet connection.",
+                    text = stringResource(R.string.online_lobby_online_service_unavailable_check_internet_connection),
                     color = tc.textSecondary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(16.dp)
@@ -237,8 +239,8 @@ fun OnlineLobbyScreen(
         error?.let { msg ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = tc.dangerCoral.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, tc.dangerCoral),
+                color = tc.danger.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, tc.danger),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -267,7 +269,7 @@ fun OnlineLobbyScreen(
                     ) {
                         if (isBusy || isMatchingPlayers) {
                             Text(
-                                text = if (isMatchingPlayers) "Filling your table…" else "Finding a table…",
+                                text = if (isMatchingPlayers) stringResource(R.string.online_lobby_waiting_for_players) else stringResource(R.string.online_lobby_finding_a_table),
                                 color = tc.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
@@ -278,7 +280,7 @@ fun OnlineLobbyScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = "Match starts automatically when full.",
+                                text = stringResource(R.string.online_lobby_match_starts_automatically_when_full),
                                 color = tc.textSecondary,
                                 fontSize = 11.sp,
                                 textAlign = TextAlign.Center
@@ -292,7 +294,7 @@ fun OnlineLobbyScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Leave", color = tc.textPrimary, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.scoreboard_leave), color = tc.textPrimary, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             Button(
@@ -300,12 +302,12 @@ fun OnlineLobbyScreen(
                                 enabled = viewModel.isOnlineAvailable && isNetworkOnline,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = tc.ctaTop,
-                                    contentColor = tc.ctaText
+                                    containerColor = tc.primaryBtnTop,
+                                    contentColor = tc.primaryBtnText
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Find Table", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.home_mode_setup_dialogs_find_table), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -323,7 +325,7 @@ fun OnlineLobbyScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Create Table", color = tc.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.online_lobby_create_table), color = tc.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -333,16 +335,16 @@ fun OnlineLobbyScreen(
                                 val selected = selectedDeals == count
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) tc.ctaTop else tc.surfaceElevated,
-                                    border = BorderStroke(1.dp, if (selected) tc.gold else tc.border.copy(alpha = 0.5f)),
+                                    color = if (selected) tc.primaryBtnTop else tc.elevatedSurface,
+                                    border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border.copy(alpha = 0.5f)),
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { selectedDeals = count }
                                 ) {
                                     Text(
-                                        text = "$count Rounds",
-                                        color = if (selected) tc.ctaText else tc.textSecondary,
+                                        text = stringResource(R.string.home_mode_setup_dialogs_rounds_2, count),
+                                        color = if (selected) tc.primaryBtnText else tc.textSecondary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         textAlign = TextAlign.Center,
@@ -357,14 +359,14 @@ fun OnlineLobbyScreen(
                             enabled = !isBusy && viewModel.isOnlineAvailable,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = tc.ctaTop,
-                                contentColor = tc.ctaText
+                                containerColor = tc.primaryBtnTop,
+                                contentColor = tc.primaryBtnText
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text("Create Room", fontWeight = FontWeight.ExtraBold)
+                            Text(stringResource(R.string.home_mode_setup_dialogs_create_room), fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -381,15 +383,15 @@ fun OnlineLobbyScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Join Table", color = tc.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.online_lobby_join_table), color = tc.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                         OutlinedTextField(
                             value = joinCode,
-                            onValueChange = { joinCode = extractRoomCode(it) },
-                            label = { Text("Room Code or Invite Link") },
+                            onValueChange = { joinCode = extractRoomInviteCode(it) },
+                            label = { Text(stringResource(R.string.online_lobby_room_code_or_invite_link)) },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = tc.gold,
-                                focusedLabelColor = tc.gold,
+                                focusedBorderColor = tc.goldAccent,
+                                focusedLabelColor = tc.goldAccent,
                                 unfocusedLabelColor = tc.textSecondary,
                                 unfocusedBorderColor = tc.border,
                                 unfocusedTextColor = tc.textPrimary,
@@ -400,13 +402,13 @@ fun OnlineLobbyScreen(
                         OutlinedButton(
                             onClick = { viewModel.joinRoom(joinCode) },
                             enabled = !isBusy && joinCode.length >= 4 && viewModel.isOnlineAvailable,
-                            border = BorderStroke(1.2.dp, tc.gold),
+                            border = BorderStroke(1.2.dp, tc.goldAccent),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp)
                         ) {
-                            Text("Join Room", color = tc.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.home_mode_setup_dialogs_join_room), color = tc.textPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -443,7 +445,7 @@ fun OnlineLobbyScreen(
                     ) {
                         Column {
                             Text(
-                                text = if (activeRoom.isPublicMatchmaking) "PUBLIC TABLE" else "TABLE CODE",
+                                text = if (activeRoom.isPublicMatchmaking) stringResource(R.string.online_lobby_public_table) else stringResource(R.string.online_lobby_table_code),
                                 color = tc.textSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -464,11 +466,11 @@ fun OnlineLobbyScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = tc.surfaceElevated,
+                            color = tc.elevatedSurface,
                             border = BorderStroke(1.dp, tc.border)
                         ) {
                             Text(
-                                text = "${activeRoom.totalRounds} Rounds • ♠",
+                                text = stringResource(R.string.online_lobby_rounds, activeRoom.totalRounds),
                                 color = tc.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -480,7 +482,7 @@ fun OnlineLobbyScreen(
                     if (activeRoom.isPublicMatchmaking) {
                         val seatedCount = activeRoom.seats.size
                         Text(
-                            text = "$seatedCount of 4 seats filled",
+                            text = stringResource(R.string.online_lobby_of_4_seats_filled, seatedCount),
                             color = tc.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -539,14 +541,14 @@ fun OnlineLobbyScreen(
                                         fontWeight = FontWeight.Black
                                     )
                                     Text(
-                                        text = "${activeRoom.seats.size}/4 Seated",
+                                        text = stringResource(R.string.online_lobby_4_seated, activeRoom.seats.size),
                                         color = EspressoPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     if (!activeRoom.isPublicMatchmaking) {
                                         Text(
-                                            text = "Tap seat to invite",
+                                            text = stringResource(R.string.online_lobby_tap_seat_to_invite),
                                             color = EspressoSecondary,
                                             fontSize = 10.sp,
                                             textAlign = TextAlign.Center,
@@ -578,7 +580,7 @@ fun OnlineLobbyScreen(
 
                     if (activeRoom.isPublicMatchmaking) {
                         Text(
-                            text = "Match starts automatically when full.",
+                            text = stringResource(R.string.online_lobby_match_starts_automatically_when_full),
                             color = tc.textSecondary,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
@@ -600,7 +602,7 @@ fun OnlineLobbyScreen(
                             modifier = Modifier.weight(1.4f)
                         ) {
                             Icon(imageVector = Icons.Rounded.ChatBubble, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(" WhatsApp", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(stringResource(R.string.online_lobby_whatsapp), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
 
                         OutlinedButton(
@@ -609,7 +611,7 @@ fun OnlineLobbyScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Share", color = tc.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(stringResource(R.string.online_lobby_share), color = tc.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
 
                         if (copiedNotice) {
@@ -619,7 +621,7 @@ fun OnlineLobbyScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(" Copied", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(stringResource(R.string.online_lobby_copied), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         } else {
                             OutlinedButton(
@@ -633,7 +635,7 @@ fun OnlineLobbyScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = "Copy",
+                                    contentDescription = stringResource(R.string.online_lobby_copy),
                                     tint = tc.textPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -651,8 +653,8 @@ fun OnlineLobbyScreen(
                             enabled = !isBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = tc.ctaTop,
-                                contentColor = tc.ctaText
+                                containerColor = tc.primaryBtnTop,
+                                contentColor = tc.primaryBtnText
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -660,7 +662,7 @@ fun OnlineLobbyScreen(
                         ) {
                             val humanCount = activeRoom.seats.count { !it.isBot }
                             Text(
-                                if (humanCount < 4) "Start with Bots (${4 - humanCount} Open)" else "Start Match",
+                                if (humanCount < 4) stringResource(R.string.online_lobby_start_with_bots_open, 4 - humanCount) else stringResource(R.string.home_mode_setup_dialogs_start_match),
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp
                             )
@@ -670,14 +672,14 @@ fun OnlineLobbyScreen(
                             onClick = { viewModel.toggleReady(!mySeat.isReady) },
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (mySeat.isReady) tc.surfaceElevated else tc.ctaTop,
-                                contentColor = if (mySeat.isReady) tc.textPrimary else tc.ctaText
+                                containerColor = if (mySeat.isReady) tc.elevatedSurface else tc.primaryBtnTop,
+                                contentColor = if (mySeat.isReady) tc.textPrimary else tc.primaryBtnText
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text(if (mySeat.isReady) "Not Ready" else "Ready", fontWeight = FontWeight.Bold)
+                            Text(if (mySeat.isReady) stringResource(R.string.online_lobby_not_ready) else stringResource(R.string.online_lobby_ready), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -690,7 +692,7 @@ fun OnlineLobbyScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Leave", color = tc.textPrimary)
+                        Text(stringResource(R.string.scoreboard_leave), color = tc.textPrimary)
                     }
                 }
             }
@@ -702,7 +704,7 @@ fun OnlineLobbyScreen(
 
     if (showLeaveConfirm) {
         RoyalGameDialog(
-            title = "Leave Table?",
+            title = stringResource(R.string.online_lobby_leave_table),
             onDismiss = { showLeaveConfirm = false },
             eyebrow = leavingRoom?.roomCode?.let { "ROOM $it" } ?: "QUICK MATCH"
         ) {
@@ -724,14 +726,14 @@ fun OnlineLobbyScreen(
                 OutlinedButton(
                     onClick = { showLeaveConfirm = false },
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0xFFFAF6EE),
+                        containerColor = tc.ivoryControl,
                         contentColor = tc.textPrimary
                     ),
-                    border = BorderStroke(1.dp, Color(0xFFD5C8B2)),
+                    border = BorderStroke(1.dp, tc.subtleBorder),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
-                    Text("Stay", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.home_stay), fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = {
@@ -784,7 +786,7 @@ private fun QuickMatchSeatProgress(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "1 of 4 seats filled",
+            text = stringResource(R.string.online_lobby_1_of_4_seats_filled),
             color = tc.textSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
@@ -824,7 +826,7 @@ private fun QuickMatchSeatProgress(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text("♠", color = EspressoPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                        Text("1/4 Seated", color = EspressoPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.online_lobby_1_4_seated), color = EspressoPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -879,8 +881,8 @@ private fun TableLobbySeatNode(
             Box(contentAlignment = Alignment.BottomEnd) {
                 Surface(
                     shape = CircleShape,
-                    color = if (seat.isHost || seat.isBot) EspressoBtnTop else tc.surfaceElevated,
-                    border = BorderStroke(1.5.dp, if (seat.isReady) tc.exactGreen else tc.gold),
+                    color = if (seat.isHost || seat.isBot) EspressoBtnTop else tc.elevatedSurface,
+                    border = BorderStroke(1.5.dp, if (seat.isReady) tc.success else tc.goldAccent),
                     modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -903,7 +905,7 @@ private fun TableLobbySeatNode(
                     Icon(
                         imageVector = Icons.Filled.HourglassTop,
                         contentDescription = null,
-                        tint = tc.gold,
+                        tint = tc.goldAccent,
                         modifier = Modifier
                             .size(16.dp)
                             .background(tc.surface, CircleShape)
@@ -942,10 +944,10 @@ private fun TableLobbySeatNode(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = tc.surfaceElevated,
+                    color = tc.elevatedSurface,
                     border = BorderStroke(
                         width = 1.4.dp,
-                        color = if (isPublicMatchmaking) tc.gold.copy(alpha = 0.45f) else tc.gold
+                        color = if (isPublicMatchmaking) tc.goldAccent.copy(alpha = 0.45f) else tc.goldAccent
                     ),
                     modifier = Modifier
                         .size(44.dp)
@@ -955,8 +957,8 @@ private fun TableLobbySeatNode(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPublicMatchmaking) Icons.Filled.HourglassTop else Icons.Filled.PersonAdd,
-                            contentDescription = if (isPublicMatchmaking) "Finding player" else "Invite friend",
-                            tint = tc.gold,
+                            contentDescription = if (isPublicMatchmaking) stringResource(R.string.online_lobby_finding_player) else stringResource(R.string.online_lobby_invite_friend),
+                            tint = tc.goldAccent,
                             modifier = Modifier
                                 .size(20.dp)
                                 .graphicsLayer {
@@ -967,7 +969,7 @@ private fun TableLobbySeatNode(
                 }
             }
             Text(
-                text = if (isPublicMatchmaking) "Finding…" else "Invite",
+                text = if (isPublicMatchmaking) stringResource(R.string.online_lobby_finding) else stringResource(R.string.online_lobby_invite),
                 color = tc.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1001,17 +1003,4 @@ private fun shareInvite(context: Context, message: String, preferWhatsApp: Boole
 private fun copyInviteToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("Trump Invite", text))
-}
-
-private fun extractRoomCode(raw: String): String {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return ""
-    val linkRegex = Regex("""(?:join/|code=)([A-Za-z0-9]{4,8})""")
-    val linkMatch = linkRegex.find(trimmed)?.groupValues?.getOrNull(1)
-    if (linkMatch != null) return linkMatch.uppercase().take(6)
-
-    val tokenMatch = Regex("""\b([A-HJ-NP-Z2-9]{6})\b""").find(trimmed.uppercase())?.groupValues?.getOrNull(1)
-    if (tokenMatch != null) return tokenMatch
-
-    return trimmed.uppercase().filter { it.isLetterOrDigit() }.take(6)
 }

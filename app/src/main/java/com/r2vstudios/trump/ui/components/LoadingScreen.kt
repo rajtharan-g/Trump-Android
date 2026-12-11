@@ -54,7 +54,7 @@ fun BrandedLoadingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm))),
+            .background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarmEnd))),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -88,7 +88,7 @@ fun BrandedLoadingScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             LinearProgressIndicator(
-                color = tc.gold,
+                color = tc.goldAccent,
                 trackColor = tc.border.copy(alpha = 0.3f),
                 modifier = Modifier
                     .width(180.dp)

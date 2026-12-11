@@ -51,12 +51,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
@@ -65,9 +67,8 @@ import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.CardBackBottom
 import com.r2vstudios.trump.ui.theme.CardBackTop
 import com.r2vstudios.trump.ui.theme.CardBorder
-import com.r2vstudios.trump.ui.theme.CardIvory
-import com.r2vstudios.trump.ui.theme.CardWhite
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
+import com.r2vstudios.trump.ui.theme.TrumpTheme
 import com.r2vstudios.trump.ui.theme.SuitBlack
 import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
@@ -94,6 +95,7 @@ fun PlayingCardView(
     animateLift: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
+    val (faceTop, faceBottom) = TrumpTheme.colors.cardFaceGradient
     val suitColor = when {
         card.suit == Suit.HEARTS && flatHeartSuit -> SuitRed
         card.suit.isRed -> SuitRed
@@ -193,11 +195,30 @@ fun PlayingCardView(
             .clip(RoundedCornerShape(cornerRadius))
             .then(
                 if (onClick != null && isPlayable) {
+                    val rankName = stringResource(when (card.rank) {
+                        Rank.TWO -> R.string.card_two
+                        Rank.THREE -> R.string.card_three
+                        Rank.FOUR -> R.string.card_four
+                        Rank.FIVE -> R.string.card_five
+                        Rank.SIX -> R.string.card_six
+                        Rank.SEVEN -> R.string.card_seven
+                        Rank.EIGHT -> R.string.card_eight
+                        Rank.NINE -> R.string.card_nine
+                        Rank.TEN -> R.string.card_ten
+                        Rank.JACK -> R.string.card_jack
+                        Rank.QUEEN -> R.string.card_queen
+                        Rank.KING -> R.string.card_king
+                        Rank.ACE -> R.string.card_ace
+                    })
+                    val suitName = stringResource(when (card.suit) {
+                        Suit.SPADES -> R.string.card_spades
+                        Suit.HEARTS -> R.string.card_hearts
+                        Suit.CLUBS -> R.string.card_clubs
+                        Suit.DIAMONDS -> R.string.card_diamonds
+                    })
+                    val cardDescription = stringResource(R.string.card_accessibility_description, rankName, suitName)
                     Modifier
-                        .semantics(mergeDescendants = true) {
-                            val rankName = card.rank.name.lowercase().replaceFirstChar { it.uppercase() }
-                            contentDescription = "$rankName of ${card.suit.name.lowercase()}"
-                        }
+                        .semantics(mergeDescendants = true) { contentDescription = cardDescription }
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -217,13 +238,13 @@ fun PlayingCardView(
                 shape = RoundedCornerShape(cornerRadius)
             ),
         shape = RoundedCornerShape(cornerRadius),
-        color = CardWhite,
+        color = faceTop,
         border = borderStroke
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(CardWhite, CardIvory)))
+                .background(Brush.verticalGradient(listOf(faceTop, faceBottom)))
         ) {
             // Subtle inner card hairline trim + winner shimmer
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -507,7 +528,7 @@ fun CardBackView(
 }
 
 @Composable
-fun OpponentCardStack(
+fun SharedCardStack(
     cardCount: Int,
     modifier: Modifier = Modifier,
     style: String = "CLASSIC"

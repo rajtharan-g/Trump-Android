@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
@@ -95,9 +96,10 @@ class OnlineLobbyViewModel(
                         putInt("round_count", totalRounds)
                         putBoolean("room_reused", room.seats.size > 1)
                     }
+                    _currentRoom.value = room
                     observeRoom(room.roomCode)
                     if (room.isPublicMatchmaking) {
-                        startPublicMatchmakingTimer(room)
+                        scheduleBotFillFallback(room)
                     }
                 }
                 .onFailure {
@@ -224,12 +226,19 @@ class OnlineLobbyViewModel(
         _startedRoomCode.value = null
     }
 
-    private fun startPublicMatchmakingTimer(initialRoom: OnlineRoom) {
+    private fun scheduleBotFillFallback(initialRoom: OnlineRoom) {
         countdownJob?.cancel()
         countdownJob = viewModelScope.launch {
             _isMatchingPlayers.value = true
+            val uid = _currentUser.value?.uid
+            val shouldStartBotFill = uid == initialRoom.hostId &&
+                initialRoom.seats.size == 1 &&
+                withTimeoutOrNull(2_000L) { onlineMatchRepository.hasOtherOnlinePlayers(initialRoom.hostId) } == false
+            val latestRoom = _currentRoom.value
+            val canStartBotFill = shouldStartBotFill &&
+                latestRoom?.roomCode == initialRoom.roomCode && latestRoom.seats.size == 1
             val waitRange = remoteConfig.quickMatchWaitRangeMs
-            val waitMillis = Random.nextLong(waitRange.first, waitRange.last + 1L)
+            val waitMillis = if (canStartBotFill) 0L else Random.nextLong(waitRange.first, waitRange.last + 1L)
             var elapsed = 0L
             while (elapsed < waitMillis) {
                 val latest = _currentRoom.value ?: initialRoom
@@ -268,6 +277,7 @@ class OnlineLobbyViewModel(
                 return null
             }
         val profile = base.copy(
+            displayName = prefs.activePlayerHandle(base),
             avatarIcon = prefs.avatarIcon,
             countryCode = prefs.countryCode.takeIf { prefs.showCountryInOnline }.orEmpty()
         )
@@ -286,7 +296,7 @@ class OnlineLobbyViewModel(
                 if (room?.status == RoomStatus.IN_GAME) {
                     countdownJob?.cancel()
                     _isMatchingPlayers.value = false
-                    val initialState = withTimeoutOrNull(MATCH_STATE_START_TIMEOUT_MS) {
+                    val initialState = withTimeoutOrNull(remoteConfig.onlineMatchStartTimeoutMs) {
                         onlineMatchRepository.observeMatchState(room.roomCode)
                             .catch { _errorMessage.value = errorText("load_match", it) }
                             .firstOrNull { it != null }
@@ -339,7 +349,4 @@ class OnlineLobbyViewModel(
         }
     }
 
-    private companion object {
-        const val MATCH_STATE_START_TIMEOUT_MS = 10_000L
-    }
 }

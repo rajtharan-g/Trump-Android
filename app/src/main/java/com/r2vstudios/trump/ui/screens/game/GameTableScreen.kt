@@ -1,9 +1,8 @@
 package com.r2vstudios.trump.ui.screens.game
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -84,10 +83,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.engine.RuleEngine
 import com.r2vstudios.trump.domain.model.Card
@@ -106,11 +109,11 @@ import com.r2vstudios.trump.ui.components.BotBadgeIcon
 import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
 import com.r2vstudios.trump.ui.components.MatchResultAnimationOverlay
 import com.r2vstudios.trump.ui.components.MatchResultTier
-import com.r2vstudios.trump.ui.components.OpponentCardStack
 import com.r2vstudios.trump.ui.components.PlayerSeatBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoundSummaryOverlay
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
+import com.r2vstudios.trump.ui.components.SharedCardStack
 import com.r2vstudios.trump.ui.components.TableSurfaceBackdrop
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
@@ -120,8 +123,8 @@ import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 @Composable
 private fun GameTableStatus(message: String, onExitToMenu: () -> Unit) {
@@ -132,7 +135,7 @@ private fun GameTableStatus(message: String, onExitToMenu: () -> Unit) {
     ) {
         Text(text = message, textAlign = TextAlign.Center)
         Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onExitToMenu) { Text("Back to menu") }
+        Button(onClick = onExitToMenu) { Text(stringResource(R.string.game_table_back_to_menu)) }
     }
 }
 
@@ -198,12 +201,12 @@ fun GameTableScreen(
     if (currentState == null) {
         when {
             !isNetworkOnline && isOnlineTable -> GameTableStatus(
-                message = "You’re offline. Reconnect to load the table.",
+                message = stringResource(R.string.game_table_you_re_offline_reconnect_to_load_the),
                 onExitToMenu = onExitToMenu
             )
             errorBanner != null -> GameTableStatus(errorBanner.orEmpty(), onExitToMenu)
             else -> BrandedLoadingScreen(
-                message = if (isOnlineTable) "Loading your table…" else "Dealing 52-card deck…"
+                message = if (isOnlineTable) stringResource(R.string.game_table_loading_online_table) else stringResource(R.string.game_table_dealing_deck)
             )
         }
         return
@@ -213,8 +216,8 @@ fun GameTableScreen(
         (onlinePlayerId.isNullOrBlank() || currentState.players.none { it.id == onlinePlayerId })
     ) {
         GameTableStatus(
-            message = if (onlinePlayerId.isNullOrBlank()) "Couldn’t identify your player account."
-            else "Your seat is unavailable at this table.",
+            message = if (onlinePlayerId.isNullOrBlank()) stringResource(R.string.game_table_account_unavailable)
+            else stringResource(R.string.game_table_seat_unavailable),
             onExitToMenu = onExitToMenu
         )
         return
@@ -320,7 +323,7 @@ fun GameTableScreen(
                         .padding(horizontal = 8.dp)
                 ) {
                     Text(
-                        text = "Offline — Temp Bot holds your seat while reconnecting…",
+                        text = stringResource(R.string.game_table_offline_temp_bot_holds_your_seat_while),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -334,7 +337,7 @@ fun GameTableScreen(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = tc.surface.copy(alpha = 0.95f),
-                    border = BorderStroke(1.dp, tc.gold),
+                    border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
@@ -367,13 +370,16 @@ fun GameTableScreen(
                 }
             }
 
-            // North seat + mini card-back stack
+            // The fullest hand still includes this trick’s card until the last player plays.
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                OpponentCardStack(cardCount = currentState.hands[topPlayer.id]?.size ?: 0, style = preferences.cardBackStyle)
+                SharedCardStack(
+                    cardCount = currentState.hands.values.maxOfOrNull { it.size } ?: 0,
+                    style = preferences.cardBackStyle
+                )
                 Box(contentAlignment = Alignment.Center) {
                     PlayerSeatBadge(
                         player = topPlayer,
@@ -387,7 +393,8 @@ fun GameTableScreen(
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
                         animateFullCountdown = topPlayer.isBot,
-                        isAway = topPlayer.id in awayPlayerIds
+                        isAway = topPlayer.id in awayPlayerIds,
+                        showOnlineStatus = isOnlineTable
                     )
                     EmoteBubble(
                         emote = activeEmotes[topPlayer.id],
@@ -425,7 +432,8 @@ fun GameTableScreen(
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
                         animateFullCountdown = leftPlayer.isBot,
-                        isAway = leftPlayer.id in awayPlayerIds
+                        isAway = leftPlayer.id in awayPlayerIds,
+                        showOnlineStatus = isOnlineTable
                     )
                 }
 
@@ -459,16 +467,18 @@ fun GameTableScreen(
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
                         animateFullCountdown = rightPlayer.isBot,
-                        isAway = rightPlayer.id in awayPlayerIds
+                        isAway = rightPlayer.id in awayPlayerIds,
+                        showOnlineStatus = isOnlineTable
                     )
                 }
             }
 
             // Tactile 0-13 Sliding Bar Bidding Overlay
             AnimatedVisibility(
-                visible = currentState.phase == GamePhase.BIDDING && isBottomPlayersTurn,
+                visible = currentState.phase == GamePhase.BIDDING &&
+                    isBottomPlayersTurn && bottomPlayer.id !in currentState.bids,
                 enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                exit = fadeOut()
+                exit = ExitTransition.None
             ) {
                 val placedBidsText = currentState.players
                     .filter { currentState.bids.containsKey(it.id) }
@@ -557,7 +567,8 @@ fun GameTableScreen(
                             }.orEmpty(),
                             isCurrentUser = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER ||
                                 bottomPlayer.id == onlinePlayerId,
-                            isAway = bottomPlayer.id in awayPlayerIds
+                            isAway = bottomPlayer.id in awayPlayerIds || (isOnlineTable && !isNetworkOnline),
+                            showOnlineStatus = isOnlineTable
                         )
                         EmoteBubble(emote = activeEmotes[bottomPlayer.id])
                     }
@@ -577,8 +588,8 @@ fun GameTableScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.EmojiEmotions,
-                                    contentDescription = "Quick Emote",
-                                    tint = tc.gold,
+                                    contentDescription = stringResource(R.string.game_table_quick_emote),
+                                    tint = tc.goldAccent,
                                     modifier = Modifier.size(18.dp).scale(emoteIconScale.value)
                                 )
                             }
@@ -599,12 +610,12 @@ fun GameTableScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.SwapVert,
-                                        contentDescription = "Sort cards",
-                                        tint = tc.gold,
+                                        contentDescription = stringResource(R.string.game_table_sort_cards),
+                                        tint = tc.goldAccent,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = if (sortByRankOnly) "Sort: Rank" else "Sort: Suit",
+                                        text = if (sortByRankOnly) stringResource(R.string.game_table_sort_rank) else stringResource(R.string.game_table_sort_suit),
                                         color = tc.textPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
@@ -698,18 +709,20 @@ fun GameTableScreen(
                         .background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (currentState.phase == GamePhase.MATCH_OVER) {
+                    val resultTier = if (currentState.phase == GamePhase.MATCH_OVER) {
                         val ranked = latestSummary.results.sortedByDescending { it.totalScoreAfter }
-                        val myRank = (ranked.indexOfFirst { it.playerId == bottomPlayer.id } + 1).coerceAtLeast(1)
-                        val resultTier = when {
-                            myRank == 1 -> MatchResultTier.WINNER
-                            myRank <= (ranked.size / 2).coerceAtLeast(1) -> MatchResultTier.TOP_HALF
-                            else -> MatchResultTier.LOWER_HALF
+                        val rankIndex = ranked.indexOfFirst { it.playerId == bottomPlayer.id }
+                        when {
+                            rankIndex == 0 -> MatchResultTier.WINNER
+                            rankIndex in 1 until (ranked.size / 2).coerceAtLeast(1) -> MatchResultTier.TOP_HALF
+                            rankIndex >= 0 -> MatchResultTier.LOWER_HALF
+                            else -> null
                         }
-                        MatchResultAnimationOverlay(
-                            tier = resultTier,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    } else {
+                        null
+                    }
+                    if (resultTier != null && resultTier != MatchResultTier.WINNER) {
+                        MatchResultAnimationOverlay(tier = resultTier)
                     }
                     val exactHitsInMatch = currentState.roundHistory.sumOf { round ->
                         round.results.count { it.playerId == bottomPlayer.id && it.isExactHit }
@@ -744,6 +757,20 @@ fun GameTableScreen(
                             }
                         }
                     )
+                    if (resultTier == MatchResultTier.WINNER) {
+                        var showWinnerConfetti by remember(currentState.matchId) { mutableStateOf(true) }
+                        LaunchedEffect(currentState.matchId) {
+                            delay(2400L)
+                            showWinnerConfetti = false
+                        }
+                        AnimatedVisibility(
+                            visible = showWinnerConfetti,
+                            exit = fadeOut(tween(450)),
+                            modifier = Modifier.matchParentSize()
+                        ) {
+                            MatchResultAnimationOverlay(tier = MatchResultTier.WINNER)
+                        }
+                    }
                 }
             }
         }
@@ -751,15 +778,15 @@ fun GameTableScreen(
         if (showExitConfirmDialog) {
             val tc = TrumpTheme.colors
             RoyalGameDialog(
-                title = "Leave match?",
-                subtitle = "Round ${currentState.currentRound} of ${currentState.totalRounds}",
+                title = stringResource(R.string.game_table_leave_match),
+                subtitle = stringResource(R.string.game_table_round_of, currentState.currentRound, currentState.totalRounds),
                 onDismiss = { showExitConfirmDialog = false }
             ) {
                 BackHandler(enabled = showExitConfirmDialog) {
                     showExitConfirmDialog = false
                 }
                 Text(
-                    text = "Leaving ends this match. Your progress in this match won’t be saved.",
+                    text = stringResource(R.string.game_table_leaving_ends_this_match_your_progress_in),
                     color = tc.textSecondary,
                     fontSize = 14.sp
                 )
@@ -772,7 +799,7 @@ fun GameTableScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             TactileGameButton(
-                                text = "Leave match",
+                                text = stringResource(R.string.game_table_leave_match_2),
                                 tone = TactileButtonTone.SECONDARY,
                                 height = 46.dp,
                                 onClick = {
@@ -782,7 +809,7 @@ fun GameTableScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             TactileGameButton(
-                                text = "Keep playing",
+                                text = stringResource(R.string.game_table_keep_playing),
                                 tone = TactileButtonTone.PRIMARY,
                                 height = 46.dp,
                                 onClick = { showExitConfirmDialog = false },
@@ -795,14 +822,14 @@ fun GameTableScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TactileGameButton(
-                                text = "Keep playing",
+                                text = stringResource(R.string.game_table_keep_playing),
                                 tone = TactileButtonTone.PRIMARY,
                                 height = 46.dp,
                                 onClick = { showExitConfirmDialog = false },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             TactileGameButton(
-                                text = "Leave match",
+                                text = stringResource(R.string.game_table_leave_match_2),
                                 tone = TactileButtonTone.SECONDARY,
                                 height = 44.dp,
                                 onClick = {
@@ -820,25 +847,25 @@ fun GameTableScreen(
         if (isRemovedForInactivity) {
             val tc = TrumpTheme.colors
             RoyalGameDialog(
-                title = "Removed for Inactivity",
-                eyebrow = "EXTENDED ABSENCE",
+                title = stringResource(R.string.game_table_removed_for_inactivity),
+                eyebrow = stringResource(R.string.game_table_extended_absence),
                 onDismiss = onExitToMenu,
                 dismissible = false
             ) {
                 Text(
-                    text = "Your seat was covered by a Bot until the match ended or the 5-minute return window expired, so it can no longer be reclaimed.",
+                    text = stringResource(R.string.game_table_your_seat_was_covered_by_a_bot),
                     color = tc.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
                 Surface(
                     shape = RoundedCornerShape(99.dp),
-                    color = Color(0xFFF3E9D2),
+                    color = tc.parchmentAccent,
                     border = BorderStroke(1.dp, Color(0xFFD4AF37))
                 ) {
                     Text(
-                        text = "Match Forfeited · No XP Earned",
-                        color = Color(0xFF8A6824),
+                        text = stringResource(R.string.game_table_match_forfeited_no_xp_earned),
+                        color = tc.bronzeLabel,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -848,12 +875,12 @@ fun GameTableScreen(
                     onClick = onExitToMenu,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF231709),
-                        contentColor = Color(0xFFFAF6EE)
+                        containerColor = if (tc.isDark) tc.primaryBtnTop else Color(0xFF231709),
+                        contentColor = if (tc.isDark) tc.primaryBtnText else Color(0xFFFAF6EE)
                     ),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("Return Home", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.game_table_return_home), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -862,26 +889,26 @@ fun GameTableScreen(
             val coveredTurns = seatReclaimPendingTurns ?: 1
             val tc = TrumpTheme.colors
             RoyalGameDialog(
-                title = "Take Back Your Seat?",
-                eyebrow = "WELCOME BACK",
+                title = stringResource(R.string.game_table_take_back_your_seat),
+                eyebrow = stringResource(R.string.game_table_welcome_back),
                 onDismiss = viewModel::dismissSeatReclaimPrompt,
                 dismissible = false
             ) {
                 Text(
-                    text = "The bot covered $coveredTurns turn${if (coveredTurns == 1) "" else "s"} while you were away. Take back your seat within 5 minutes of the first bot turn to resume playing.",
+                    text = pluralStringResource(R.plurals.game_table_bot_covered_turns, coveredTurns, coveredTurns),
                     color = tc.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
                 TactileGameButton(
-                    text = "Take Back Seat",
+                    text = stringResource(R.string.game_table_take_back_seat),
                     tone = TactileButtonTone.PRIMARY,
                     height = 46.dp,
                     onClick = viewModel::takeBackOnlineSeat,
                     modifier = Modifier.fillMaxWidth()
                 )
                 TactileGameButton(
-                    text = "Keep Watching",
+                    text = stringResource(R.string.game_table_keep_watching),
                     tone = TactileButtonTone.SECONDARY,
                     height = 42.dp,
                     onClick = viewModel::dismissSeatReclaimPrompt,
@@ -922,7 +949,7 @@ private fun TopTableBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Exit match",
+                contentDescription = stringResource(R.string.game_table_exit_match),
                 tint = subtleBackTint,
                 modifier = Modifier.size(20.dp)
             )
@@ -949,7 +976,7 @@ private fun TopTableBar(
                 ) {
                     if (state.totalRounds > 1) {
                         Text(
-                            text = "Round ${state.currentRound}/${state.totalRounds}",
+                            text = stringResource(R.string.game_table_round, state.currentRound, state.totalRounds),
                             color = tc.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -957,7 +984,7 @@ private fun TopTableBar(
                         Text("•", color = tc.textSecondary, fontSize = 11.sp)
                     }
                     Text(
-                        text = "Trick ${state.trickNumber}/${state.cardsPerHand}",
+                        text = stringResource(R.string.game_table_trick, state.trickNumber, state.cardsPerHand),
                         color = tc.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -969,20 +996,20 @@ private fun TopTableBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "♠ Trump",
-                        color = tc.gold,
+                        text = stringResource(R.string.game_table_trump),
+                        color = tc.goldAccent,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (hasBids) {
                         Text("•", color = tc.textSecondary, fontSize = 10.sp)
                         val bidTotalColor = when {
-                            totalBids == state.cardsPerHand -> tc.exactGreen
-                            totalBids > state.cardsPerHand -> tc.dangerCoral
-                            else -> tc.gold
+                            totalBids == state.cardsPerHand -> tc.success
+                            totalBids > state.cardsPerHand -> tc.danger
+                            else -> tc.goldAccent
                         }
                         Text(
-                            text = "Bids $totalBids/${state.cardsPerHand}",
+                            text = stringResource(R.string.game_table_bids, totalBids, state.cardsPerHand),
                             color = bidTotalColor,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -992,7 +1019,7 @@ private fun TopTableBar(
                     if (led != null && (state.phase == GamePhase.PLAYING || state.phase == GamePhase.TRICK_COMPLETE)) {
                         Text("•", color = tc.textSecondary, fontSize = 10.sp)
                         Text(
-                            text = "Lead ${led.symbol}",
+                            text = stringResource(R.string.game_table_lead, led.symbol),
                             color = if (led.isRed) SuitRed else tc.textPrimary,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -1010,7 +1037,7 @@ private fun TopTableBar(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFFAF6EE),
+                color = tc.ivoryControl,
                 border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                 modifier = Modifier
                     .size(36.dp)
@@ -1020,15 +1047,15 @@ private fun TopTableBar(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.Leaderboard,
-                        contentDescription = "Score card",
-                        tint = tc.gold,
+                        contentDescription = stringResource(R.string.game_table_score_card),
+                        tint = tc.goldAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFFAF6EE),
+                color = tc.ivoryControl,
                 border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                 modifier = Modifier
                     .size(36.dp)
@@ -1042,8 +1069,8 @@ private fun TopTableBar(
                         } else {
                             Icons.AutoMirrored.Filled.VolumeUp
                         },
-                        contentDescription = if (isAudioMuted) "Turn audio on" else "Mute all audio",
-                        tint = if (isAudioMuted) tc.textSecondary else tc.gold,
+                        contentDescription = if (isAudioMuted) stringResource(R.string.game_table_turn_audio_on) else stringResource(R.string.game_table_mute_all_audio),
+                        tint = if (isAudioMuted) tc.textSecondary else tc.goldAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1222,7 +1249,7 @@ private fun CenterTrickArena(
         }
         }
 
-        if (displayedTrick.isEmpty()) {
+        if (displayedTrick.isEmpty() && state.phase == GamePhase.PLAYING) {
             val tc = TrumpTheme.colors
             val starterName = state.playerById(state.activePlayerId)?.name
                 ?.let(::displayNameWithoutBotMarker)
@@ -1236,13 +1263,7 @@ private fun CenterTrickArena(
                     .scale(idlePulse)
             ) {
                 Text(
-                    text = if (state.phase == GamePhase.BIDDING) {
-                        val firstCaller = state.playerById(state.roundStarterId)?.name
-                            ?.let(::displayNameWithoutBotMarker).orEmpty()
-                        "Calling\n$firstCaller starts"
-                    } else {
-                        "Waiting for\n$starterName"
-                    },
+                    text = stringResource(R.string.game_table_waiting_for_player, starterName),
                     color = tc.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1260,11 +1281,11 @@ private fun TrickWinnerBanner(winnerName: String) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = tc.surface,
-        border = BorderStroke(1.dp, tc.gold),
+        border = BorderStroke(1.dp, tc.goldAccent),
         shadowElevation = 2.dp
     ) {
         Text(
-            text = "★ $winnerName wins the trick! ★",
+            text = stringResource(R.string.game_table_wins_the_trick, winnerName),
             color = tc.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -1312,7 +1333,7 @@ private fun GuidedPracticeCoachPill(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = tc.surface.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.7f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
@@ -1431,7 +1452,7 @@ private fun FannedPlayerHand(
                             modifier = Modifier.offset(y = (-10).dp)
                         ) {
                             Text(
-                                text = "TRY",
+                                text = stringResource(R.string.game_table_try),
                                 color = EspressoBtnText,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Black,
@@ -1483,7 +1504,7 @@ private fun LiveScoreSheetDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Score Sheet (${state.totalRounds} Rounds)",
+                    text = stringResource(R.string.game_table_score_sheet_rounds, state.totalRounds),
                     color = tc.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -1491,10 +1512,10 @@ private fun LiveScoreSheetDialog(
                 HorizontalDivider(color = tc.border.copy(alpha = 0.4f))
 
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("Player", color = tc.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
-                    Text("Bid", color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                    Text("Won", color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                    Text("Total", color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                    Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
+                    Text(stringResource(R.string.scoreboard_bid), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                    Text(stringResource(R.string.scoreboard_won), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                    Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                 }
 
                 state.players.sortedByDescending { state.scores[it.id] ?: 0 }.forEachIndexed { index, player ->
@@ -1504,8 +1525,8 @@ private fun LiveScoreSheetDialog(
                     val total = state.scores[player.id] ?: 0
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isMe) tc.goldSoft else Color.Transparent,
-                        border = if (isMe) BorderStroke(1.dp, tc.gold) else null,
+                        color = if (isMe) tc.softGoldTint else Color.Transparent,
+                        border = if (isMe) BorderStroke(1.dp, tc.goldAccent) else null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1532,17 +1553,17 @@ private fun LiveScoreSheetDialog(
                             }
                             Text(bid, color = tc.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
                             Text("$won", color = tc.textPrimary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                            Text("$total pts", color = tc.gold, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                            Text(stringResource(R.string.player_seat_badge_pts, total), color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                         }
                     }
                 }
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = tc.ctaTop, contentColor = tc.ctaText),
+                    colors = ButtonDefaults.buttonColors(containerColor = tc.primaryBtnTop, contentColor = tc.primaryBtnText),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Back to Table", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.game_table_back_to_table), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1577,11 +1598,11 @@ private fun PassDeviceOverlay(
                 Icon(
                     imageVector = Icons.Filled.Lock,
                     contentDescription = null,
-                    tint = tc.gold,
+                    tint = tc.goldAccent,
                     modifier = Modifier.size(40.dp)
                 )
                 Text(
-                    text = "Pass Device to $playerName",
+                    text = stringResource(R.string.game_table_pass_device_to, playerName),
                     color = tc.textPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -1590,13 +1611,13 @@ private fun PassDeviceOverlay(
                 Button(
                     onClick = onReveal,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = tc.ctaTop,
-                        contentColor = tc.ctaText
+                        containerColor = tc.primaryBtnTop,
+                        contentColor = tc.primaryBtnText
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Reveal Hand", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.game_table_reveal_hand), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1667,7 +1688,7 @@ private fun QuickEmoteStrip(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = tc.surface,
-        border = BorderStroke(1.2.dp, tc.gold),
+        border = BorderStroke(1.2.dp, tc.goldAccent),
         shadowElevation = 8.dp
     ) {
         Row(

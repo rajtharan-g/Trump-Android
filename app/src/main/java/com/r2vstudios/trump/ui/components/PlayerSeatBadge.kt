@@ -43,8 +43,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.Player
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.BrassGold
@@ -77,6 +79,7 @@ fun PlayerSeatBadge(
     countryCodeOverride: String? = null,
     isCurrentUser: Boolean = false,
     isAway: Boolean = false,
+    showOnlineStatus: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
@@ -130,13 +133,13 @@ fun PlayerSeatBadge(
             turnScale.animateTo(1f, tween(240))
         }
     }
-    val pipeTrackColor = tc.gold.copy(alpha = 0.22f)
+    val pipeTrackColor = tc.goldAccent.copy(alpha = 0.22f)
 
     val bidColor = when {
         bid == null -> tc.textSecondary
-        tricksWon == bid -> tc.exactGreen
-        tricksWon > bid -> tc.dangerCoral
-        else -> tc.gold
+        tricksWon == bid -> tc.success
+        tricksWon > bid -> tc.danger
+        else -> tc.goldAccent
     }
 
     val avatarColors = listOf(
@@ -165,11 +168,28 @@ fun PlayerSeatBadge(
         nameParts.size >= 2 && nameParts[1].all { it.isDigit() } -> "${nameParts[0]} ${nameParts[1]}"
         else -> nameParts[0]
     }
+    val seatStatus = if (showOnlineStatus) {
+        stringResource(when {
+            player.isAutoBot || player.isKickedForInactivity -> R.string.player_seat_status_bot_playing
+            player.isBot -> R.string.player_seat_status_bot
+            isAway -> R.string.player_seat_status_away
+            else -> R.string.player_seat_status_online
+        })
+    } else {
+        null
+    }
     val headerTitle = when {
+        seatStatus != null -> firstName
         player.isAutoBot && !isCurrentUser -> firstName
-        player.isBot && !isCurrentUser -> "BOT · $firstName"
-        isAway && !player.isBot -> "$firstName (Away)"
+        player.isBot && !isCurrentUser -> stringResource(R.string.player_seat_badge_bot, firstName)
+        isAway && !player.isBot -> stringResource(R.string.player_seat_badge_away, firstName)
         else -> firstName
+    }
+
+    val turnDescription = when {
+        !isActiveTurn -> null
+        isBiddingPhase -> stringResource(R.string.player_seat_badge_bidding)
+        else -> stringResource(R.string.player_seat_badge_active_turn)
     }
 
     // Unified Gold-Trimmed Player Pod with Fixed Height & Whole-Box Clockwise Timer Perimeter
@@ -183,14 +203,13 @@ fun PlayerSeatBadge(
                 scaleY = turnScale.value
             }
             .semantics {
-                if (isActiveTurn) {
-                    stateDescription = if (isBiddingPhase) "Bidding" else "Active turn"
-                }
+                val descriptions = listOfNotNull(seatStatus, turnDescription)
+                if (descriptions.isNotEmpty()) stateDescription = descriptions.joinToString(", ")
             }
     ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = if (isActiveTurn) tc.seatBadgeBg else tc.surfaceElevated.copy(alpha = 0.96f),
+            color = if (isActiveTurn) tc.seatBadgeBg else tc.elevatedSurface.copy(alpha = 0.96f),
             border = BorderStroke(
                 width = if (isActiveTurn) 2.dp else 1.2.dp,
                 color = if (isActiveTurn) Color(0xFFD4AF37).copy(alpha = turnGlowAlpha) else tc.border
@@ -222,6 +241,7 @@ fun PlayerSeatBadge(
                     )
                     Text(
                         text = headerTitle,
+                        modifier = if (seatStatus != null) Modifier.weight(1f) else Modifier,
                         color = if (isActiveTurn) EspressoBtnTop else EspressoBtnText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -229,6 +249,17 @@ fun PlayerSeatBadge(
                         lineHeight = 12.sp,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (seatStatus != null) {
+                        Text(
+                            text = seatStatus,
+                            color = if (isActiveTurn) EspressoBtnTop else EspressoBtnText,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 // Body Row: Avatar beside Bid / Points Box
@@ -271,7 +302,7 @@ fun PlayerSeatBadge(
                     // Side Info Panel: Bid / Won-Bid on top + Current Points below
                     Surface(
                         shape = RoundedCornerShape(9.dp),
-                        color = tc.surfaceElevated,
+                        color = tc.elevatedSurface,
                         border = BorderStroke(1.dp, tc.border.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .weight(1f)
@@ -285,7 +316,7 @@ fun PlayerSeatBadge(
                             val isCallingNow = isBiddingPhase && bid == null && isActiveTurn
                             val isWaitingBid = isBiddingPhase && bid == null && !isActiveTurn
                             Text(
-                                text = if (isBiddingPhase) "BID" else "WON/BID",
+                                text = if (isBiddingPhase) stringResource(R.string.player_seat_badge_bid) else stringResource(R.string.player_seat_badge_won_bid),
                                 color = tc.textSecondary,
                                 fontSize = 7.sp,
                                 fontWeight = FontWeight.Bold,
@@ -300,8 +331,8 @@ fun PlayerSeatBadge(
                                     else -> "$tricksWon/$bid"
                                 },
                                 color = when {
-                                    isBiddingPhase && bid != null -> tc.gold
-                                    isCallingNow -> tc.gold
+                                    isBiddingPhase && bid != null -> tc.goldAccent
+                                    isCallingNow -> tc.goldAccent
                                     isWaitingBid -> tc.textSecondary
                                     else -> bidColor
                                 },
@@ -321,8 +352,8 @@ fun PlayerSeatBadge(
                                 modifier = Modifier.padding(horizontal = 3.dp)
                             )
                             Text(
-                                text = "${totalScore} pts",
-                                color = if (totalScore >= 0) tc.gold else tc.dangerCoral,
+                                text = stringResource(R.string.player_seat_badge_pts, totalScore),
+                                color = if (totalScore >= 0) tc.goldAccent else tc.danger,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
@@ -369,9 +400,9 @@ fun PlayerSeatBadge(
                 val progress = timerProgressAnim.value.coerceIn(0f, 1f)
                 val amber = Color(0xFFE88B32)
                 val pipeColor = when {
-                    progress >= 0.5f -> tc.gold
-                    progress >= 0.2f -> lerp(amber, tc.gold, ((progress - 0.2f) / 0.3f).coerceIn(0f, 1f))
-                    else -> lerp(tc.dangerCoral, amber, progress / 0.2f)
+                    progress >= 0.5f -> tc.goldAccent
+                    progress >= 0.2f -> lerp(amber, tc.goldAccent, ((progress - 0.2f) / 0.3f).coerceIn(0f, 1f))
+                    else -> lerp(tc.danger, amber, progress / 0.2f)
                 }
                 val measure = PathMeasure().apply { setPath(fullPath, false) }
                 val totalLength = measure.length

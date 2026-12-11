@@ -17,13 +17,43 @@
     },
     "quick_match_wait_min_ms": {
       "valueType": "NUMBER",
-      "defaultValue": { "value": "1200" },
-      "description": "Minimum Quick Match wait in milliseconds, clamped to 1000–10000."
+      "defaultValue": { "value": "8000" },
+      "description": "Minimum Quick Match wait in milliseconds, clamped to 8000–10000."
     },
     "quick_match_wait_max_ms": {
       "valueType": "NUMBER",
-      "defaultValue": { "value": "3000" },
+      "defaultValue": { "value": "12000" },
       "description": "Maximum Quick Match wait in milliseconds, clamped to the minimum through 15000."
+    },
+    "bot_bid_delay_min_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "800" },
+      "description": "Minimum bot bid delay in milliseconds (200–3000)."
+    },
+    "bot_bid_delay_max_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "1700" },
+      "description": "Maximum bot bid delay in milliseconds (minimum–5000)."
+    },
+    "bot_play_delay_min_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "600" },
+      "description": "Minimum bot card-play delay in milliseconds (200–3000)."
+    },
+    "bot_play_delay_max_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "2000" },
+      "description": "Maximum bot card-play delay in milliseconds (minimum–5000)."
+    },
+    "online_table_load_timeout_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "15000" },
+      "description": "Time before showing a slow table load message (5000–60000 milliseconds)."
+    },
+    "online_match_start_timeout_ms": {
+      "valueType": "NUMBER",
+      "defaultValue": { "value": "10000" },
+      "description": "Time the lobby waits for initial match state (5000–60000 milliseconds)."
     },
     "background_reminders_enabled": {
       "valueType": "BOOLEAN",

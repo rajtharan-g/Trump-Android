@@ -2,19 +2,20 @@ package com.r2vstudios.trump.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -24,33 +25,34 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.AvatarUnlockMilestone
@@ -60,8 +62,15 @@ import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 private val ProfileFieldBorder = Color(0xFFD5C8B2)
 private val ProfileEspresso = Color(0xFF231709)
-private val PlayerNamePattern = Regex("[A-Za-z0-9_]+(?: [A-Za-z0-9_]+)*")
+private const val PlayerNameCharacter =
+    """(?:[A-Za-z0-9_]|[\x{2639}\x{263A}\x{1F600}-\x{1F644}\x{1F910}-\x{1F92F}\x{1F970}-\x{1F976}]\uFE0F?)"""
+private val PlayerNamePattern = Regex("$PlayerNameCharacter+(?: $PlayerNameCharacter+)*")
 private const val MaxPlayerNameLength = 16
+
+private fun playerNameLength(name: String): Int {
+    val withoutEmojiSelectors = name.replace("\uFE0F", "")
+    return withoutEmojiSelectors.codePointCount(0, withoutEmojiSelectors.length)
+}
 
 @Composable
 fun EditPlayerProfileDialog(
@@ -95,11 +104,11 @@ fun EditPlayerProfileDialog(
     var countryMenuExpanded by remember { mutableStateOf(false) }
     val selectedCountry = ProfileCatalog.countryForCode(countryCode) ?: ProfileCatalog.COUNTRIES.first()
     var countryFocused by remember { mutableStateOf(false) }
-    val validName = name.length in 3..MaxPlayerNameLength && PlayerNamePattern.matches(name)
+    val validName = playerNameLength(name) in 3..MaxPlayerNameLength && PlayerNamePattern.matches(name)
     val nameChanged = name != currentName
 
     RoyalGameDialog(
-        title = "Edit Player Profile",
+        title = stringResource(R.string.edit_player_profile_edit_player_profile),
         onDismiss = onDismiss,
         scrollHeaderShadow = true,
         eyebrow = "CLUB IDENTITY",
@@ -140,23 +149,25 @@ fun EditPlayerProfileDialog(
         ProfileNameField(
             name = name,
             onNameChange = { candidate ->
-                if (candidate.length <= MaxPlayerNameLength || candidate.length < name.length) {
+                val fitsNameLimit = candidate.length <= MaxPlayerNameLength * 3 &&
+                    playerNameLength(candidate) <= MaxPlayerNameLength
+                if (fitsNameLimit || candidate.length < name.length) {
                     name = candidate
                 }
             },
             isError = nameChanged && !validName
         )
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Country", color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.edit_player_profile_country), color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Box {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    contentColor = ProfileEspresso,
+                    color = (tc.fieldSurface),
+                    contentColor = if (tc.isDark) tc.textPrimary else ProfileEspresso,
                     border = if (countryFocused || countryMenuExpanded) {
                         BorderStroke(1.5.dp, ProfileAntiqueGold)
                     } else {
-                        BorderStroke(1.dp, ProfileFieldBorder)
+                        BorderStroke(1.dp, if (tc.isDark) tc.border else ProfileFieldBorder)
                     },
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .onFocusChanged { countryFocused = it.isFocused }
@@ -169,15 +180,15 @@ fun EditPlayerProfileDialog(
                         Text(selectedCountry.flag, fontSize = 19.sp)
                         Text(
                             selectedCountry.name,
-                            color = ProfileEspresso,
+                            color = if (tc.isDark) tc.textPrimary else ProfileEspresso,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f).padding(start = 9.dp)
                         )
                         Icon(
                             Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "Choose country",
-                            tint = ProfileEspresso
+                            contentDescription = stringResource(R.string.edit_player_profile_choose_country),
+                            tint = if (tc.isDark) tc.textPrimary else ProfileEspresso
                         )
                     }
                 }
@@ -205,8 +216,8 @@ fun EditPlayerProfileDialog(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Show country in online games", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Your choice · Can be changed anytime", color = tc.textSecondary, fontSize = 10.sp)
+                    Text(stringResource(R.string.edit_player_profile_show_country_in_online_games), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.edit_player_profile_your_choice_can_be_changed_anytime), color = tc.textSecondary, fontSize = 10.sp)
                 }
                 Switch(
                     checked = countryCode.isNotBlank() && showCountryOnline,
@@ -221,7 +232,7 @@ fun EditPlayerProfileDialog(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAF6EE), contentColor = Color(0xFF231709)),
                 modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text("Cancel", fontWeight = FontWeight.SemiBold) }
+            ) { Text(stringResource(R.string.common_cancel), fontWeight = FontWeight.SemiBold) }
             Button(
                 onClick = {
                     onSave { current ->
@@ -239,7 +250,7 @@ fun EditPlayerProfileDialog(
                 enabled = !nameChanged || validName,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF231709), contentColor = Color(0xFFFAF6EE)),
                 modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text("Save", fontWeight = FontWeight.Bold) }
+            ) { Text(stringResource(R.string.common_save), fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -247,26 +258,29 @@ fun EditPlayerProfileDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileNameField(name: String, onNameChange: (String) -> Unit, isError: Boolean) {
+    val tc = TrumpTheme.colors
+    val fieldText = if (tc.isDark) tc.textPrimary else ProfileEspresso
+    val fieldSurface = tc.fieldSurface
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(12.dp)
     val colors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = ProfileEspresso,
-        unfocusedTextColor = ProfileEspresso,
-        errorTextColor = ProfileEspresso,
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White,
-        errorContainerColor = Color.White,
+        focusedTextColor = fieldText,
+        unfocusedTextColor = fieldText,
+        errorTextColor = fieldText,
+        focusedContainerColor = fieldSurface,
+        unfocusedContainerColor = fieldSurface,
+        errorContainerColor = fieldSurface,
         focusedBorderColor = ProfileAntiqueGold,
-        unfocusedBorderColor = ProfileFieldBorder
+        unfocusedBorderColor = if (tc.isDark) tc.border else ProfileFieldBorder
     )
     BasicTextField(
         value = name,
         onValueChange = onNameChange,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        textStyle = LocalTextStyle.current.copy(color = ProfileEspresso),
-        cursorBrush = SolidColor(ProfileEspresso),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+        textStyle = LocalTextStyle.current.copy(color = fieldText),
+        cursorBrush = SolidColor(fieldText),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
         interactionSource = interactionSource,
         decorationBox = { innerTextField ->
             OutlinedTextFieldDefaults.DecorationBox(
@@ -277,8 +291,8 @@ private fun ProfileNameField(name: String, onNameChange: (String) -> Unit, isErr
                 visualTransformation = VisualTransformation.None,
                 interactionSource = interactionSource,
                 isError = isError,
-                label = { Text("Name", color = ProfileEspresso) },
-                supportingText = { Text("3–16 characters · Letters, numbers, underscores, and single spaces") },
+                label = { Text(stringResource(R.string.edit_player_profile_name), color = fieldText) },
+                supportingText = { Text(stringResource(R.string.edit_player_profile_3_16_characters_letters_numbers_underscores_spaces)) },
                 colors = colors,
                 container = {
                     OutlinedTextFieldDefaults.Container(
@@ -306,7 +320,7 @@ private fun AvatarUnlockCard(
     val tc = TrumpTheme.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = tc.surfaceElevated,
+        color = tc.elevatedSurface,
         border = BorderStroke(1.dp, tc.border),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -318,7 +332,7 @@ private fun AvatarUnlockCard(
             Box(Modifier.size(46.dp)) {
                 Surface(
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, tc.gold),
+                    border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier.size(42.dp)
                 ) {
                     AnimojiAvatar(
@@ -344,7 +358,7 @@ private fun AvatarUnlockCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    "How to unlock",
+                    stringResource(R.string.edit_player_profile_how_to_unlock),
                     color = tc.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 16.sp,
@@ -373,9 +387,10 @@ private fun AvatarUnlockCard(
                             progress = { current.toFloat() / target },
                             modifier = Modifier.weight(1f).height(3.dp),
                             color = ProfileAntiqueGold,
-                            trackColor = tc.border
+                            trackColor = tc.border,
+                            gapSize = 0.dp
                         )
-                        Text("$current/$target XP", color = tc.textSecondary, fontSize = 10.sp, lineHeight = 12.sp)
+                        Text(stringResource(R.string.edit_player_profile_xp, current, target), color = tc.textSecondary, fontSize = 10.sp, lineHeight = 12.sp)
                     }
                 }
             }
@@ -383,7 +398,7 @@ private fun AvatarUnlockCard(
                 OutlinedButton(
                     onClick = onAction,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.55f)),
                     contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(

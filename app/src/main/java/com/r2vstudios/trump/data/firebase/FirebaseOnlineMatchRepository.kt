@@ -23,6 +23,7 @@ import com.r2vstudios.trump.domain.model.RoomStatus
 import com.r2vstudios.trump.domain.model.TableEmote
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -87,8 +88,6 @@ class FirebaseOnlineMatchRepository(
         }
         val normalizedRounds = if (totalRounds == 5) 5 else 3
         return runCatching {
-            runCatching { cleanupExpiredRooms() }
-                .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_expired_rooms", it) }
             val queueNode = matchmakingQueueNode(normalizedRounds)
             val candidates = queueNode.orderByValue().limitToFirst(MAX_QUEUE_CANDIDATES).get().await()
             val candidateCodes = linkedMapOf<String, Long>()
@@ -127,14 +126,7 @@ class FirebaseOnlineMatchRepository(
                     continue
                 }
 
-                val joined = runCatching {
-                    transactRoom(code) { current ->
-                        check(current.isPublicMatchmaking && current.totalRounds == normalizedRounds)
-                        check(System.currentTimeMillis() - current.createdAtMs in 0L..PUBLIC_ROOM_MAX_AGE_MS)
-                        check(current.status == RoomStatus.WAITING)
-                        current.withJoinedSeat(user, ready = true)
-                    }
-                }.getOrNull()
+                val joined = tryJoinPublicRoom(code, normalizedRounds, user)
                 if (joined != null) {
                     if (joined.seats.size >= MAX_SEATS) {
                         removeQueueEntryIfSame(normalizedRounds, code, queuedAtMs)
@@ -154,14 +146,45 @@ class FirebaseOnlineMatchRepository(
                 }
             }
 
-            // No open public room available — reserve a fresh code atomically.
+            runCatching { cleanupExpiredRooms() }
+                .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_expired_rooms", it) }
             val newRoom = createWaitingRoom(user, normalizedRounds, isPublic = true)
+            // Resolve simultaneous room creation before advertising a second room.
+            val reservedCode = reserveLegacyQueueIfEmpty(normalizedRounds, newRoom.roomCode)
+            if (reservedCode != null && reservedCode != newRoom.roomCode &&
+                reservedCode.matches(ROOM_CODE_REGEX) && fetchRoom(reservedCode) != null
+            ) {
+                val joined = tryJoinPublicRoom(reservedCode, normalizedRounds, user)
+                if (joined != null) {
+                    runCatching { roomNode(newRoom.roomCode).removeValue().await() }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            AppErrorHandler.reportUnexpected(context, "discard_unpublished_room", it)
+                        }
+                    if (joined.seats.size >= MAX_SEATS) clearQueueIfRoom(normalizedRounds, reservedCode)
+                    return@runCatching joined
+                }
+            }
             matchmakingQueueEntryNode(normalizedRounds, newRoom.roomCode)
                 .setValue(newRoom.createdAtMs).await()
-            reserveLegacyQueueIfEmpty(normalizedRounds, newRoom.roomCode)
             newRoom
         }
     }
+
+    private suspend fun tryJoinPublicRoom(
+        roomCode: String,
+        totalRounds: Int,
+        user: UserProfile
+    ): OnlineRoom? = runCatching {
+        transactRoom(roomCode) { room ->
+            check(room.isPublicMatchmaking && room.totalRounds == totalRounds)
+            check(System.currentTimeMillis() - room.createdAtMs in 0L..PUBLIC_ROOM_MAX_AGE_MS)
+            check(room.status == RoomStatus.WAITING)
+            room.withJoinedSeat(user, ready = true)
+        }
+    }.onFailure {
+        if (it is CancellationException) throw it
+    }.getOrNull()
 
     override suspend fun createRoom(host: UserProfile, totalRounds: Int): Result<OnlineRoom> {
         if (!isOnlineBackendAvailable) {
@@ -228,31 +251,29 @@ class FirebaseOnlineMatchRepository(
                 current
             }
             val botNames = listOf("Aria (Bot)", "Vikram (Bot)", "Nova (Bot)", "Kai (Bot)")
-            val openSeatIndexes = (0..3).filter { index ->
-                roomBeforeFill.seats.none { it.seatIndex == index }
-            }
-            openSeatIndexes.forEachIndexed { fillIndex, seatIndex ->
-                if (fillIndex > 0) {
-                    delay(1_000)
-                }
-                transactRoom(roomCode) { current ->
+            fun botSeat(index: Int) = OnlineSeat(
+                seatIndex = index,
+                playerId = "bot_seat_$index",
+                displayName = botNames[index],
+                isBot = true,
+                isReady = true,
+                isHost = false
+            )
+
+            var roomToFill = roomBeforeFill
+            var hasAddedBot = false
+            while (roomToFill.seats.size < MAX_SEATS) {
+                if (hasAddedBot) delay(1_000)
+                roomToFill = transactRoom(roomCode) { current ->
                     check(current.hostId == uid) { "The room host changed. Please try again." }
                     check(current.status == RoomStatus.WAITING) { "This table has already started." }
-                    if (current.seats.any { it.seatIndex == seatIndex }) {
-                        current
-                    } else {
-                        current.copy(
-                            seats = current.seats + OnlineSeat(
-                                seatIndex = seatIndex,
-                                playerId = "bot_seat_$seatIndex",
-                                displayName = botNames[seatIndex],
-                                isBot = true,
-                                isReady = true,
-                                isHost = false
-                            )
-                        )
+                    val openSeat = (0 until MAX_SEATS).firstOrNull { index ->
+                        current.seats.none { it.seatIndex == index }
                     }
+                    if (openSeat == null) current
+                    else current.copy(seats = current.seats + botSeat(openSeat))
                 }
+                hasAddedBot = true
             }
             val startedRoom = transactRoom(roomCode) { current ->
                 check(current.hostId == uid) { "The room host changed. Please try again." }
@@ -422,6 +443,21 @@ class FirebaseOnlineMatchRepository(
             ref.addValueEventListener(listener)
             awaitClose { ref.removeEventListener(listener) }
         }
+    }
+
+    override suspend fun hasOtherOnlinePlayers(uid: String): Boolean? {
+        if (!isOnlineBackendAvailable || FirebaseAuth.getInstance().currentUser == null) return null
+        return runCatching {
+            val freshAfter = System.currentTimeMillis() - STALE_PRESENCE_TTL_MS
+            dbRef().child("rooms").child(PRESENCE_NODE)
+                .orderByValue()
+                .startAt(freshAfter.toDouble())
+                .limitToLast(2)
+                .get().await().children.any { it.key != uid }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            AppErrorHandler.reportUnexpected(context, "check_matchmaking_presence", it)
+        }.getOrNull()
     }
 
     override fun observeOnlinePlayersCount(uid: String?): Flow<Int> {
@@ -836,6 +872,12 @@ class FirebaseOnlineMatchRepository(
         var updateError: Throwable? = null
         roomNode(roomCode).runTransaction(object : Transaction.Handler {
             override fun doTransaction(currentData: MutableData): Transaction.Result {
+                // A cold local cache can initially be empty for an existing server room.
+                // Returning an unchanged value lets Firebase retry with the current room.
+                if (currentData.value == null) {
+                    updateError = null
+                    return Transaction.success(currentData)
+                }
                 val root = currentData.value.asStringMap().toMutableMap()
                 return try {
                     val current = root.toOnlineRoom(roomCode) ?: error("Room $roomCode not found.")
@@ -873,7 +915,7 @@ class FirebaseOnlineMatchRepository(
                     !committed -> continuation.resumeWithException(IllegalStateException("The room changed. Please try again."))
                     else -> {
                         val updated = (currentData?.value).asStringMap().toOnlineRoom(roomCode)
-                        if (updated == null) continuation.resumeWithException(IllegalStateException("The room data is invalid."))
+                        if (updated == null) continuation.resumeWithException(IllegalStateException("Room $roomCode not found."))
                         else continuation.resume(updated)
                     }
                 }
@@ -955,7 +997,7 @@ class FirebaseOnlineMatchRepository(
     }
 
     private suspend fun reserveLegacyQueueIfEmpty(totalRounds: Int, roomCode: String) =
-        suspendCancellableCoroutine<Unit> { continuation ->
+        suspendCancellableCoroutine<String?> { continuation ->
             legacyMatchmakingQueueNode(totalRounds).runTransaction(object : Transaction.Handler {
                 override fun doTransaction(currentData: MutableData): Transaction.Result {
                     if (currentData.value == null) currentData.value = roomCode
@@ -965,7 +1007,7 @@ class FirebaseOnlineMatchRepository(
                 override fun onComplete(error: DatabaseError?, committed: Boolean, currentData: DataSnapshot?) {
                     if (!continuation.isActive) return
                     if (error != null) continuation.resumeWithException(error.toException())
-                    else continuation.resume(Unit)
+                    else continuation.resume(currentData?.getValue(String::class.java))
                 }
             }, false)
         }

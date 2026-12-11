@@ -13,6 +13,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.Image
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,9 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -211,7 +212,7 @@ fun SplashScreen(
                         Surface(
                             shape = CircleShape,
                             color = tc.surface,
-                            border = BorderStroke(1.2.dp, tc.gold.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.2.dp, tc.goldAccent.copy(alpha = 0.65f)),
                             shadowElevation = 3.dp,
                             modifier = Modifier
                                 .size(38.dp)
@@ -238,10 +239,10 @@ fun SplashScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(1.dp)
-                            .background(Brush.horizontalGradient(listOf(Color.Transparent, tc.gold.copy(alpha = 0.55f))))
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, tc.goldAccent.copy(alpha = 0.55f))))
                     )
                     Text(
-                        text = "ROYAL 52-CARD EDITION",
+                        text = stringResource(R.string.splash_royal_52_card_edition),
                         color = tc.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -251,7 +252,7 @@ fun SplashScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(1.dp)
-                            .background(Brush.horizontalGradient(listOf(tc.gold.copy(alpha = 0.55f), Color.Transparent)))
+                            .background(Brush.horizontalGradient(listOf(tc.goldAccent.copy(alpha = 0.55f), Color.Transparent)))
                     )
                 }
             }
@@ -263,7 +264,7 @@ fun SplashScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_splash_art),
-                    contentDescription = "Trump playing cards and crowned spade",
+                    contentDescription = stringResource(R.string.splash_trump_playing_cards_and_crowned_spade),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(if (compactSplash) 260.dp else 330.dp)
@@ -299,13 +300,13 @@ fun SplashScreen(
                                 .width((64f * dividerWidthFraction.value).dp)
                                 .height(2.dp)
                                 .background(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, tc.goldBright)),
+                                    Brush.horizontalGradient(listOf(Color.Transparent, tc.brightGold)),
                                     RoundedCornerShape(2.dp)
                                 )
                         )
                         Text(
                             text = "♠",
-                            color = tc.gold,
+                            color = tc.goldAccent,
                             fontSize = 13.sp,
                             modifier = Modifier.alpha(dividerWidthFraction.value)
                         )
@@ -314,7 +315,7 @@ fun SplashScreen(
                                 .width((64f * dividerWidthFraction.value).dp)
                                 .height(2.dp)
                                 .background(
-                                    Brush.horizontalGradient(listOf(tc.goldBright, Color.Transparent)),
+                                    Brush.horizontalGradient(listOf(tc.brightGold, Color.Transparent)),
                                     RoundedCornerShape(2.dp)
                                 )
                         )
@@ -327,7 +328,7 @@ fun SplashScreen(
                         shadowElevation = 2.dp
                     ) {
                         Text(
-                            text = "Spades Trump  •  Call, Bid & Win Tricks",
+                            text = stringResource(R.string.splash_spades_trump_call_bid_win_tricks),
                             color = tc.textSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -361,7 +362,7 @@ fun SplashScreen(
                         )
                     }
                     Text(
-                        text = "Shuffling Deck…",
+                        text = stringResource(R.string.splash_shuffling_deck),
                         color = tc.textSecondary.copy(alpha = 0.85f),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -381,7 +382,7 @@ fun SplashScreen(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = "CRAFTED BY",
+                    text = stringResource(R.string.splash_crafted_by),
                     color = tc.textSecondary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,

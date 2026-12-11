@@ -59,7 +59,7 @@ val DarkBrassGoldSoft = Color(0x33E2A73E)
 val DarkExactGreen = Color(0xFF39C483)
 val DarkDangerCoral = Color(0xFFE8605A)
 val DarkCtaTop = Color(0xFFD19428)
-val DarkCtaBottom = Color(0xFFA67015)
+val DarkCtaBottom = Color(0xFFB47C23)
 val DarkCtaText = Color(0xFF1B120A)
 
 // Aliases kept for seamless screen compatibility
