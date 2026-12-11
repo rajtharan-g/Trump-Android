@@ -174,7 +174,8 @@ fun TrumpNavGraph(
             statsRepository = container.statsRepository,
             onlineMatchRepository = container.onlineMatchRepository,
             soundEffects = container.soundEffectsManager,
-            localStorage = container.localStorage
+            localStorage = container.localStorage,
+            isNetworkOnline = container.isNetworkOnline
         )
     )
 
@@ -186,19 +187,12 @@ fun TrumpNavGraph(
         }
     }
 
-    LaunchedEffect(isNetworkOnline) {
-        if (isNetworkOnline) {
-            gameViewModel.onNetworkRestored()
-        }
-    }
-
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestUid by rememberUpdatedState(currentUser?.uid ?: "local_guest")
     DisposableEffect(lifecycleOwner, gameViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    NotificationHelper.isAppInForeground = false
                     gameViewModel.onAppBackgrounded()
                     val pending = gameViewModel.pendingLocalMatch.value
                     val stats = container.localStorage.getPlayerStats(latestUid)
@@ -210,7 +204,6 @@ fun TrumpNavGraph(
                     )
                 }
                 Lifecycle.Event.ON_START -> {
-                    NotificationHelper.isAppInForeground = true
                     NotificationHelper.cancelActiveMatchNotifications(context)
                     NotificationHelper.cancelScheduledReminder(context)
                     gameViewModel.onAppForegrounded()
@@ -516,7 +509,7 @@ fun TrumpNavGraph(
                     }
                 },
                 onExitToMenu = {
-                    gameViewModel.leaveCurrentOnlineGame()
+                    gameViewModel.clearLocalMatchOnExit()
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 }
             )
@@ -539,6 +532,7 @@ fun TrumpNavGraph(
                 preferences = preferences,
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
+                isOnlineTable = true,
                 onSaveProgress = { navController.navigate(Routes.AUTH) },
                 onToggleAllAudio = {
                     val enableAudio = !preferences.soundEnabled && !preferences.musicEnabled
@@ -673,6 +667,13 @@ fun TrumpNavGraph(
                 completedLessons = completedLessons,
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
                 onBack = { navController.popBackStack() },
+                onGoToPlay = {
+                    container.localStorage.markFirstPlayFlowCompleted()
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.FIRST_PLAY) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
                 vibrateEnabled = preferences.vibrateEnabled,
                 soundEffectsManager = container.soundEffectsManager
             )

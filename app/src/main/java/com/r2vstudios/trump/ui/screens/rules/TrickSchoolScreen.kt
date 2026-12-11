@@ -70,6 +70,7 @@ import androidx.compose.foundation.Canvas
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -78,6 +79,7 @@ import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.sound.SoundEffectsManager
 
 private data class Lesson(
+    val type: TrickSchoolLesson,
     val title: String,
     val rule: String,
     val prompt: String,
@@ -91,6 +93,7 @@ private data class Lesson(
 
 private val lessons = listOf(
     Lesson(
+        type = TrickSchoolLesson.FOLLOW_SUIT,
         title = "Follow suit",
         rule = "You must play the led suit if you have it.",
         prompt = "Which card must you play?",
@@ -102,6 +105,7 @@ private val lessons = listOf(
         hand = listOf(Card(Suit.HEARTS, Rank.KING), Card(Suit.SPADES, Rank.ACE))
     ),
     Lesson(
+        type = TrickSchoolLesson.USE_TRUMP,
         title = "Use trump",
         rule = "If you can’t follow suit, a Spade can beat cards in the suit that was led.",
         prompt = "Which card can take the trick?",
@@ -113,6 +117,7 @@ private val lessons = listOf(
         hand = listOf(Card(Suit.DIAMONDS, Rank.KING), Card(Suit.SPADES, Rank.TWO))
     ),
     Lesson(
+        type = TrickSchoolLesson.MAKE_BID,
         title = "Make a bid",
         rule = "A bid is your prediction of how many tricks you’ll win.",
         prompt = "Look at your hand. How many tricks do you expect to win?",
@@ -137,20 +142,21 @@ fun TrickSchoolScreen(
     applyNavigationBarPadding: Boolean = true,
     showBackButton: Boolean = true,
     vibrateEnabled: Boolean = true,
-    soundEffectsManager: SoundEffectsManager? = null
+    soundEffectsManager: SoundEffectsManager? = null,
+    onGoToPlay: () -> Unit = onBack
 ) {
     val tc = TrumpTheme.colors
     val haptics = LocalHapticFeedback.current
     val isShortScreen = LocalConfiguration.current.screenHeightDp < 680
     var index by remember {
         mutableIntStateOf(
-            lessons.indexOfFirst { idForLesson(it.title) !in completedLessons }.coerceAtLeast(0)
+            lessons.indexOfFirst { it.type.id !in completedLessons }.coerceAtLeast(0)
         )
     }
     var choice by remember(index) { mutableIntStateOf(-1) }
     var passed by remember(index) { mutableStateOf(false) }
     var checked by remember(index) { mutableStateOf(false) }
-    val allLessonsComplete = lessons.all { idForLesson(it.title) in completedLessons }
+    val allLessonsComplete = TrickSchoolLesson.areAllCompleted(completedLessons)
     var showCompletionSummary by remember { mutableStateOf(allLessonsComplete) }
     var returningToSummary by remember { mutableStateOf(false) }
     LaunchedEffect(allLessonsComplete) {
@@ -374,7 +380,7 @@ fun TrickSchoolScreen(
                                     tint = SuitRed,
                                     modifier = Modifier.size(12.dp)
                                 )
-                                if (lesson.title == "Use trump") {
+                                if (lesson.type == TrickSchoolLesson.USE_TRUMP) {
                                     Text("♠", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Black)
                                 }
                             }
@@ -571,8 +577,8 @@ fun TrickSchoolScreen(
                 ) {
                     val explanation = when {
                         passed -> lesson.explanation
-                        lesson.title == "Follow suit" -> "You still have K♥. Follow Hearts when you can; save A♠ for later."
-                        lesson.title == "Use trump" -> "You’re out of Hearts. A Spade is trump, so 2♠ can beat A♥."
+                        lesson.type == TrickSchoolLesson.FOLLOW_SUIT -> "You still have K♥. Follow Hearts when you can; save A♠ for later."
+                        lesson.type == TrickSchoolLesson.USE_TRUMP -> "You’re out of Hearts. A Spade is trump, so 2♠ can beat A♥."
                         else -> "A♠, K♠ and A♥ are strong cards. Two tricks is a sensible estimate."
                     }
                     LessonAnswerFeedback(
@@ -580,7 +586,7 @@ fun TrickSchoolScreen(
                         choice = choice,
                         passed = passed,
                         explanation = explanation,
-                        completedBefore = idForLesson(lesson.title) in completedLessons
+                        completedBefore = lesson.type.id in completedLessons
                     )
                 }
             }
@@ -603,21 +609,15 @@ fun TrickSchoolScreen(
                     lesson.leadCard == null -> "Choose your bid"
                     else -> "Choose a card"
                 },
-                enabled = showCompletionSummary || passed || choice >= 0,
+                enabled = if (showCompletionSummary) allLessonsComplete else passed || choice >= 0,
                 onClick = {
                     if (showCompletionSummary) {
-                        onBack()
-                    } else if (passed) {
-                        if (idForLesson(lesson.title) !in completedLessons) soundEffectsManager?.playCoinReward()
-                        onCompleteLesson(idForLesson(lesson.title))
+                        onGoToPlay()
+                    } else if (passed || checked) {
+                        if (lesson.type.id !in completedLessons) soundEffectsManager?.playCoinReward()
+                        onCompleteLesson(lesson.type.id)
                         if (index < lessons.lastIndex) index++
-                        else if (returningToSummary || lessons.dropLast(1).all { idForLesson(it.title) in completedLessons }) showCompletionSummary = true
-                        else onBack()
-                    } else if (checked) {
-                        if (idForLesson(lesson.title) !in completedLessons) soundEffectsManager?.playCoinReward()
-                        onCompleteLesson(idForLesson(lesson.title))
-                        if (index < lessons.lastIndex) index++
-                        else if (returningToSummary || lessons.dropLast(1).all { idForLesson(it.title) in completedLessons }) showCompletionSummary = true
+                        else if (returningToSummary || lessons.dropLast(1).all { it.type.id in completedLessons }) showCompletionSummary = true
                         else onBack()
                     } else if (choice >= 0) {
                         checked = true
@@ -752,9 +752,3 @@ private fun suitInlineContent() = mapOf(
         }
     }
 )
-
-private fun idForLesson(title: String) = when (title) {
-    "Follow suit" -> "follow_suit"
-    "Use trump" -> "use_trump"
-    else -> "make_bid"
-}

@@ -1,19 +1,14 @@
 package com.r2vstudios.trump.ui.screens.profile
 
+import android.content.ClipData
 import android.content.Intent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,14 +51,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,7 +81,6 @@ import androidx.compose.foundation.layout.offset
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.domain.model.AvatarCatalog
-import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.CountryOption
 import com.r2vstudios.trump.domain.model.GameMode
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
@@ -94,13 +89,9 @@ import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import com.r2vstudios.trump.domain.model.BadgeCatalogState
 import com.r2vstudios.trump.domain.model.BadgeDefinition
 import com.r2vstudios.trump.domain.model.ProfileCatalog
-import com.r2vstudios.trump.domain.model.Rank
-import com.r2vstudios.trump.domain.model.Suit
-import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.ui.components.animatedLevelXp
-import com.r2vstudios.trump.ui.components.CardBackView
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.AchievementBadgeArtwork
 import com.r2vstudios.trump.ui.components.AchievementBadgeType
@@ -109,8 +100,6 @@ import com.r2vstudios.trump.ui.components.RewardShimmerOverlay
 import com.r2vstudios.trump.ui.components.EditPlayerProfileDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
-import com.r2vstudios.trump.ui.components.PlayingCardView
-import com.r2vstudios.trump.ui.components.TableSurfaceBackdrop
 import com.r2vstudios.trump.ui.components.UserAvatarContent
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
@@ -125,9 +114,9 @@ import java.time.LocalDateTime
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
-import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
 
 @Composable
 fun ProfileScreen(
@@ -342,6 +331,7 @@ private fun ProfileProgressStrip(stats: PlayerStats) {
             }
             LinearProgressIndicator(
                 progress = { levelProgress },
+                drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth().height(5.dp),
                 color = tc.gold,
                 trackColor = tc.goldSoft
@@ -360,7 +350,8 @@ private fun ProfileIdentityCard(
     onEdit: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = tc.surface,
@@ -398,7 +389,11 @@ private fun ProfileIdentityCard(
                             maxLines = 1
                         )
                         IconButton(
-                            onClick = { clipboard.setText(AnnotatedString(uid)) },
+                            onClick = {
+                                clipboardScope.launch {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Player ID", uid)))
+                                }
+                            },
                             modifier = Modifier.size(26.dp)
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy player ID", tint = tc.gold, modifier = Modifier.size(13.dp))
@@ -512,7 +507,26 @@ private fun RewardsProgressCard(
 ) {
     val tc = TrumpTheme.colors
     val quest = (dailyQuestState as? DailyQuestLoadState.Available)?.quest
-    if (quest == null) return
+    if (quest == null) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = tc.surface,
+            border = BorderStroke(1.dp, tc.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = if (dailyQuestState == DailyQuestLoadState.Loading) {
+                    "Loading daily quest…"
+                } else {
+                    "The daily quest is unavailable right now."
+                },
+                color = tc.textSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+        return
+    }
     val questComplete = stats.dailyCoinQuestEpochDay == LocalDate.now().toEpochDay()
     var minutesUntilReset by remember { mutableIntStateOf(minutesUntilDailyReset().toInt()) }
     LaunchedEffect(Unit) {
@@ -1021,25 +1035,6 @@ private fun RecentMatchRow(entry: MatchHistoryEntry) {
 }
 
 @Composable
-private fun CollectionAndBadgesSection(
-    stats: PlayerStats,
-    badgeCatalog: BadgeCatalogState,
-    onRefreshBadgeCatalog: () -> Unit,
-    onPlayPracticeMatch: () -> Unit,
-    preferences: AppPreferences,
-    onSelectCardBack: (String) -> Unit,
-    onSelectTableTheme: (TableThemeOption) -> Unit
-) {
-    ProfileBadgeShelf(stats = stats, catalog = badgeCatalog, onRefresh = onRefreshBadgeCatalog, onPlayMatch = onPlayPracticeMatch)
-    CollectionShowcase(
-        stats = stats,
-        preferences = preferences,
-        onSelectCardBack = onSelectCardBack,
-        onSelectTableTheme = onSelectTableTheme
-    )
-}
-
-@Composable
 private fun ProfileBadgeShelf(
     stats: PlayerStats,
     catalog: BadgeCatalogState,
@@ -1076,7 +1071,7 @@ private fun ProfileBadgeShelf(
         if (catalog.error != null) {
             Text(catalog.error, color = tc.textSecondary, fontSize = 11.sp)
         }
-        if (catalog.hasSnapshot && catalog.badges.isEmpty() && catalog.error == null) {
+        if (catalog.hasSnapshot && catalog.badges.isEmpty() && catalog.error == null && !catalog.isLoading) {
             Text("No badges are available right now.", color = tc.textSecondary, fontSize = 11.sp)
         }
         if (!catalog.hasSnapshot || catalog.error != null || catalog.badges.isEmpty()) {
@@ -1085,6 +1080,7 @@ private fun ProfileBadgeShelf(
                 tone = TactileButtonTone.PRIMARY,
                 height = 42.dp,
                 onClick = onRefresh,
+                enabled = !catalog.isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1548,242 +1544,5 @@ private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
                 Text("STAY TUNED", color = tc.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-    }
-}
-
-@Composable
-private fun CollectionShowcase(
-    stats: PlayerStats,
-    preferences: AppPreferences,
-    onSelectCardBack: (String) -> Unit,
-    onSelectTableTheme: (TableThemeOption) -> Unit
-) {
-    val tc = TrumpTheme.colors
-    val cardBacks = ProfileCatalog.CARD_BACK_STYLES.filter { it.first in stats.unlockedCardBacks }
-    val themes = TableThemeOption.entries.filter { it.name in stats.unlockedTableThemes }
-    val activeTheme = TableThemeOption.fromKey(preferences.tableTheme)
-    val activeCardBackLabel = ProfileCatalog.cardBackLabelFor(preferences.cardBackStyle)
-
-    Surface(
-        shape = RoundedCornerShape(9.dp),
-        color = tc.surface,
-        border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.28f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("PERSONALIZE", color = tc.gold, fontSize = 11.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text(
-                    text = "Earn more by playing and learning",
-                    color = tc.textSecondary,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            // Live Tabletop Preview combining active Card Back & Table Theme
-            CollectionLiveTablePreview(
-                theme = activeTheme,
-                cardBackStyle = preferences.cardBackStyle,
-                cardBackLabel = activeCardBackLabel
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("CARD DECKS", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    cardBacks.forEach { (style, label) ->
-                        val isSelected = preferences.cardBackStyle == style
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onSelectCardBack(style) }
-                                .padding(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(if (isSelected) tc.goldSoft else Color.Transparent)
-                                    .padding(2.dp)
-                            ) {
-                                CardBackView(width = 44.dp, height = 62.dp, style = style)
-                            }
-                            Text(
-                                text = label,
-                                color = if (isSelected) tc.gold else tc.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("BOARDS", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    themes.forEach { theme ->
-                        val isSelected = activeTheme == theme
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable { onSelectTableTheme(theme) }
-                                .padding(2.dp)
-                        ) {
-                            TableThemeThumbnail(theme = theme, selected = isSelected)
-                            Text(
-                                text = theme.displayName,
-                                color = if (isSelected) tc.gold else tc.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-        }
-    }
-}
-
-@Composable
-private fun CollectionLiveTablePreview(
-    theme: TableThemeOption,
-    cardBackStyle: String,
-    cardBackLabel: String
-) {
-    val tc = TrumpTheme.colors
-    val sheenTransition = rememberInfiniteTransition(label = "profileCollectionSheen")
-    val sheenPosition by sheenTransition.animateFloat(
-        initialValue = -0.4f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing)
-        ),
-        label = "profileCollectionSheenPosition"
-    )
-    Surface(
-        shape = RoundedCornerShape(7.dp),
-        border = BorderStroke(1.3.dp, tc.gold.copy(alpha = 0.8f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(100.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            TableSurfaceBackdrop(
-                tableTheme = theme,
-                modifier = Modifier.fillMaxSize(),
-                grainStreaks = 12,
-                watermarkSize = 44.sp,
-                watermarkAlphaScale = 1.6f
-            )
-            Text(
-                text = "♠",
-                color = Color.White.copy(alpha = 0.055f),
-                fontSize = 82.sp,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .graphicsLayer { rotationZ = -14f }
-            )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val centerX = sheenPosition * size.width
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.035f),
-                            BrassGold.copy(alpha = 0.075f),
-                            Color.Transparent
-                        ),
-                        start = Offset(centerX - size.width * 0.22f, 0f),
-                        end = Offset(centerX + size.width * 0.22f, size.height)
-                    )
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "ACTIVE TABLE",
-                        color = BrassGold,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = "$cardBackLabel Deck",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = theme.displayName,
-                        color = Color.White.copy(alpha = 0.82f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CardBackView(
-                        width = 44.dp,
-                        height = 62.dp,
-                        style = cardBackStyle,
-                        modifier = Modifier.graphicsLayer { rotationZ = -8f }
-                    )
-                    PlayingCardView(
-                        card = Card(Suit.SPADES, Rank.ACE),
-                        width = 44.dp,
-                        height = 62.dp,
-                        isWinnerGlow = true,
-                        modifier = Modifier.graphicsLayer { rotationZ = 7f }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TableThemeThumbnail(
-    theme: TableThemeOption,
-    selected: Boolean
-) {
-    val tc = TrumpTheme.colors
-    Surface(
-        shape = RoundedCornerShape(9.dp),
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) tc.gold else tc.gold.copy(alpha = 0.3f)
-        ),
-        modifier = Modifier.size(width = 104.dp, height = 62.dp)
-    ) {
-        TableSurfaceBackdrop(
-            tableTheme = theme,
-            modifier = Modifier.fillMaxSize(),
-            grainStreaks = 9,
-            watermarkSize = 24.sp,
-            watermarkAlphaScale = 1.6f
-        )
     }
 }

@@ -82,7 +82,7 @@ internal fun AvatarPickerGrid(
                         icon == null -> "Google profile photo"
                         else -> milestone?.name ?: icon
                     }
-                    val interaction = if (locked && icon != null) {
+                    val interaction = if (locked) {
                         Modifier.clickable(role = Role.Button, onClickLabel = "How to unlock") { onInspectLocked(icon) }
                     } else {
                         Modifier.selectable(selected = selected, role = Role.RadioButton) {

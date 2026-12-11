@@ -7,6 +7,7 @@ import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +25,7 @@ class HomeViewModel(
     onlineMatchRepository: OnlineMatchRepository
 ) : ViewModel() {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<HomeUiState> = authRepository.currentUser
         .flatMapLatest { user ->
             val uid = user?.uid ?: "local_guest"

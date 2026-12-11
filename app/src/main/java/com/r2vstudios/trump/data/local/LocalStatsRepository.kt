@@ -1,6 +1,8 @@
 package com.r2vstudios.trump.data.local
 
+import com.r2vstudios.trump.domain.model.MATCH_HISTORY_LIMIT
 import com.r2vstudios.trump.domain.model.BadgeReward
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.model.mergeBadgeUnlockTimes
 import com.r2vstudios.trump.domain.model.CoinCalculator
 import com.r2vstudios.trump.domain.model.DailyQuestConfig
@@ -82,10 +84,7 @@ class LocalStatsRepository(
 
     override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> = flow {
         ensureLegacyDataMigrated()
-        emitAll(dao.observeMatchHistory().map { entity ->
-            entity?.payload?.let { runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrNull() }
-                ?: emptyList()
-        })
+        emitAll(dao.observeMatchHistory().map { entity -> decodeMatchHistory(entity) })
     }
 
     suspend fun mergeMatchHistory(entries: List<MatchHistoryEntry>) {
@@ -93,7 +92,7 @@ class LocalStatsRepository(
         database.withTransaction {
             val current = readMatchHistory()
             saveMatchHistory((current + entries).distinctBy { it.ownerUid to it.id }
-                .sortedByDescending { it.playedAtEpochMs }.take(50))
+                .sortedByDescending { it.playedAtEpochMs }.take(MATCH_HISTORY_LIMIT))
         }
     }
 
@@ -106,9 +105,13 @@ class LocalStatsRepository(
     }
 
     private suspend fun readMatchHistory(): List<MatchHistoryEntry> =
-        dao.getMatchHistory()?.payload?.let {
-            runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrDefault(emptyList())
-        }.orEmpty()
+        decodeMatchHistory(dao.getMatchHistory())
+
+    private fun decodeMatchHistory(entity: MatchHistoryEntity?): List<MatchHistoryEntry> {
+        val payload = entity?.payload ?: return emptyList()
+        return runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(payload) }
+            .getOrDefault(emptyList())
+    }
 
     private suspend fun saveMatchHistory(entries: List<MatchHistoryEntry>) {
         dao.saveMatchHistory(MatchHistoryEntity(payload = storage.json.encodeToString(entries)))
@@ -251,12 +254,7 @@ class LocalStatsRepository(
             playedAtEpochMs = System.currentTimeMillis(),
             ownerUid = uid
         )
-        val history = dao.getMatchHistory()?.payload
-            ?.let { runCatching { storage.json.decodeFromString<List<MatchHistoryEntry>>(it) }.getOrDefault(emptyList()) }
-            .orEmpty()
-        val updatedHistory = (listOf(newEntry) + history).take(50)
-        dao.saveMatchHistory(MatchHistoryEntity(payload = storage.json.encodeToString(updatedHistory)))
-        storage.saveMatchHistory(updatedHistory)
+        saveMatchHistory((listOf(newEntry) + readMatchHistory()).take(MATCH_HISTORY_LIMIT))
 
         val unlockedBadges = newlyEarnedBadges.map { BadgeReward(it.symbol, it.label, it.artworkKey) }
         xpBreakdown.copy(
@@ -273,25 +271,26 @@ class LocalStatsRepository(
     }
 
     override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
-        val (cardBack, tableTheme) = when (lessonId) {
-            "follow_suit" -> "RUBY" to "ESPRESSO_LOUNGE"
-            "use_trump" -> "EMERALD" to "ROYAL_EMERALD"
-            "make_bid" -> "GOLD" to "ESPRESSO_LOUNGE"
-            else -> return false
-        }
+        val lesson = TrickSchoolLesson.fromId(lessonId) ?: return false
         ensureLegacyDataMigrated()
         return database.withTransaction {
             val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
             if (lessonId in current.completedLessons) return@withTransaction false
-            val allDone = current.completedLessons + lessonId == setOf("follow_suit", "use_trump", "make_bid")
+            val completedLessons = current.completedLessons + lesson.id
+            val unlockedCardBacks = current.unlockedCardBacks + lesson.cardBackKey
+            val graduationReward = if (TrickSchoolLesson.areAllCompleted(completedLessons)) {
+                setOf(TrickSchoolLesson.GRADUATION_CARD_BACK_KEY)
+            } else {
+                emptySet()
+            }
             val updated = current.copy(
                 displayName = displayName,
                 experiencePoints = current.experiencePoints + 10,
                 avatarXpAwards = current.avatarXpAwards + ("lesson_$lessonId" to 10),
                 coinTransactions = current.coinTransactions + ("lesson_$lessonId" to CoinCalculator.LESSON_COMPLETION),
-                completedLessons = current.completedLessons + lessonId,
-                unlockedCardBacks = current.unlockedCardBacks + cardBack + if (allDone) setOf("ONYX") else emptySet(),
-                unlockedTableThemes = current.unlockedTableThemes + tableTheme,
+                completedLessons = completedLessons,
+                unlockedCardBacks = unlockedCardBacks + graduationReward,
+                unlockedTableThemes = current.unlockedTableThemes + lesson.tableTheme.name,
                 lastUpdatedEpochMs = System.currentTimeMillis()
             ).withEarnedAvatarUnlocks(avatarCatalog.value)
             dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))

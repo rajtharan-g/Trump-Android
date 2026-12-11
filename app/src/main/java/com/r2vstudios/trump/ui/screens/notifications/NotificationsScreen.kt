@@ -328,21 +328,23 @@ fun NotificationsScreen(
         }
         }
 
-        // Category Filters
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            LazyRow(
-                modifier = Modifier.weight(1f).height(36.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(NotificationFilter.entries) { filter ->
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(NotificationFilter.entries) { filter ->
                 val selected = filter == activeFilter
                 val badgeCount = unreadCountByCategory[filter] ?: 0
                 val label = if (badgeCount > 0) "${filter.label} · $badgeCount" else filter.label
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (selected) Color(0xFF231709) else tc.surface,
-                    border = BorderStroke(1.dp, if (selected) Color(0xFFD4AF37) else tc.border.copy(alpha = 0.7f)),
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) Color(0xFFD4AF37) else tc.border.copy(alpha = 0.7f)
+                    ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { activeFilter = filter }
@@ -356,16 +358,23 @@ fun NotificationsScreen(
                     )
                 }
             }
-            }
-            if (unreadCount > 0) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFFAF6EE),
-                    border = BorderStroke(1.dp, Color(0xFFD5C8B2)),
-                    modifier = Modifier.padding(end = 16.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMarkAllRead)
-                ) {
-                    Text("Mark all read", color = Color(0xFF6E5840), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp), maxLines = 1)
-                }
+        }
+
+        if (unreadCount > 0) {
+            Surface(
+                onClick = onMarkAllRead,
+                shape = RoundedCornerShape(10.dp),
+                color = tc.surface,
+                border = BorderStroke(1.dp, tc.border),
+                modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = "Mark all as read",
+                    color = tc.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
             }
         }
 

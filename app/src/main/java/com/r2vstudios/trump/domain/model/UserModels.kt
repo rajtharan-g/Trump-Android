@@ -425,6 +425,8 @@ object XpCalculator {
     )
 }
 
+internal const val MATCH_HISTORY_LIMIT = 50
+
 @Serializable
 data class MatchHistoryEntry(
     val id: String,

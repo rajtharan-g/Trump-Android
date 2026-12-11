@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
 import com.r2vstudios.trump.BuildConfig
+import com.r2vstudios.trump.domain.model.MATCH_HISTORY_LIMIT
 import com.r2vstudios.trump.domain.model.DailyQuestConfig
 import com.r2vstudios.trump.domain.model.DailyQuestGoal
 import com.r2vstudios.trump.domain.model.DailyQuestLoadState
@@ -69,7 +70,7 @@ class RemoteConfigManager(private val context: Context) {
     )
 
     private val defaults: Map<String, Any> = mapOf(
-        RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT to 50L,
+        RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT to MATCH_HISTORY_LIMIT.toLong(),
         RemoteConfigKeys.LEADERBOARD_QUERY_LIMIT to 100L,
         RemoteConfigKeys.LEADERBOARD_CACHE_SECONDS to 60L,
         RemoteConfigKeys.QUICK_MATCH_WAIT_MIN_MS to 1200L,
@@ -184,8 +185,10 @@ class RemoteConfigManager(private val context: Context) {
     }
 
     val matchHistoryDisplayLimit: Int
-        get() = getLong(RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT, 50L)
-            .takeIf { it > 0L }?.coerceIn(10L, 50L)?.toInt() ?: 50
+        get() = getLong(RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT, MATCH_HISTORY_LIMIT.toLong())
+            .takeIf { it > 0L }
+            ?.coerceIn(10L, MATCH_HISTORY_LIMIT.toLong())
+            ?.toInt() ?: MATCH_HISTORY_LIMIT
 
     val leaderboardQueryLimit: Int
         get() = getLong(RemoteConfigKeys.LEADERBOARD_QUERY_LIMIT, 100L)

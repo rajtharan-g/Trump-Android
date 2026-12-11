@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.r2vstudios.trump.domain.model.MATCH_HISTORY_LIMIT
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.AvatarCatalog
@@ -146,7 +147,7 @@ class LocalStorage(context: Context) {
 
     fun saveMatchHistory(entries: List<MatchHistoryEntry>) {
         prefs.edit()
-            .putString(KEY_HISTORY, json.encodeToString(entries.take(50)))
+            .putString(KEY_HISTORY, json.encodeToString(entries.take(MATCH_HISTORY_LIMIT)))
             .apply()
     }
 

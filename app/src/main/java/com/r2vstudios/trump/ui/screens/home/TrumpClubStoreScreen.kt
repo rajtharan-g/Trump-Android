@@ -98,6 +98,7 @@ import com.r2vstudios.trump.domain.model.StoreCatalogState
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.TableThemeOption
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.CardBackView
 import com.r2vstudios.trump.ui.components.GoldConfettiOverlay
@@ -242,7 +243,7 @@ fun TrumpClubStoreScreen(
                 Text("No store items are available right now.", color = tc.textSecondary)
                 Text("Refresh", modifier = Modifier.clickable(onClick = onRefreshCatalog), color = Brass, fontWeight = FontWeight.Bold)
             }
-            if (items.isEmpty() && storeItems.isNotEmpty() && catalog.error == null) {
+            if (items.isEmpty() && storeItems.isNotEmpty() && catalog.error == null && !catalog.isLoading) {
                 Text("No ${tab.title.lowercase()} are available right now.", color = Espresso)
             }
             EarnCoinsFooter(
@@ -254,7 +255,7 @@ fun TrumpClubStoreScreen(
                 onOpenLearn = onOpenLearn,
                 onOpenPlay = onDismiss
             )
-            val tiles: List<CoinShopItem?> = if (tab != StoreTab.AVATARS && catalog.hasSnapshot) {
+            val tiles: List<CoinShopItem?> = if (tab != StoreTab.AVATARS && items.isNotEmpty()) {
                 items + listOf(null)
             } else items
             tiles.chunked(2).forEach { rowItems ->
@@ -1115,8 +1116,8 @@ private fun EarnCoinsFooter(
                         destination = "Play",
                         onClick = onOpenPlay
                     )
-                    val lessons = setOf("follow_suit", "use_trump", "make_bid")
-                    val completed = lessons.count { it in stats.completedLessons }
+                    val lessons = TrickSchoolLesson.entries
+                    val completed = lessons.count { it.id in stats.completedLessons }
                     val remaining = lessons.size - completed
                     EarnRule(
                         label = "Trick School",

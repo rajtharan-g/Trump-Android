@@ -68,6 +68,7 @@ import com.r2vstudios.trump.domain.model.BadgeCatalogState
 import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.DailyQuestLoadState
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
@@ -169,7 +170,7 @@ fun HomeHubScreen(
     val coinBalance = profileStats.coins
     val displayedCoinBalance by animateIntAsState(coinBalance, tween(700), label = "hubCoinBalance")
     val unreadCount = notifications.count { !it.isRead }
-    val trickSchoolComplete = listOf("follow_suit", "use_trump", "make_bid").all { it in completedLessons }
+    val trickSchoolComplete = TrickSchoolLesson.areAllCompleted(completedLessons)
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Crossfade(

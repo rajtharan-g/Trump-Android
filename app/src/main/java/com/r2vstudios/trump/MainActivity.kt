@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.r2vstudios.trump.domain.model.AppAppearanceMode
+import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.notifications.NotificationInboxStore
 import com.r2vstudios.trump.ui.navigation.TrumpNavGraph
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -72,11 +73,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() {
+        NotificationHelper.isAppInForeground = true
         super.onStart()
         (application as TrumpApplication).container.soundEffectsManager.setAppForeground(true)
     }
 
     override fun onStop() {
+        NotificationHelper.isAppInForeground = false
         (application as TrumpApplication).container.soundEffectsManager.setAppForeground(false)
         super.onStop()
     }

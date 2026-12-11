@@ -35,7 +35,7 @@ object NotificationHelper {
     private const val LIVE_MATCH_ALERT_DEDUP_MS = 30_000L
 
     @Volatile
-    var isAppInForeground: Boolean = true
+    var isAppInForeground: Boolean = false
 
     @Volatile
     var notifiedTurnThisBackgroundSession: Boolean = false

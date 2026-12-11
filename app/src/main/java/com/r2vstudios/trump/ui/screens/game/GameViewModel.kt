@@ -36,7 +36,8 @@ class GameViewModel(
     private val statsRepository: StatsRepository,
     private val onlineMatchRepository: OnlineMatchRepository,
     private val soundEffects: SoundEffectsManager,
-    private val localStorage: LocalStorage
+    private val localStorage: LocalStorage,
+    private val isNetworkOnline: StateFlow<Boolean>
 ) : ViewModel() {
 
     private val _matchState = MutableStateFlow<MatchState?>(null)
@@ -87,17 +88,8 @@ class GameViewModel(
 
     fun onAppBackgrounded() {
         isAppInForeground = false
+        if (updateAttachedRoomPresence(isAway = true)) return
         val state = _matchState.value ?: return
-        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
-            val roomCode = state.config.onlineRoomCode
-            val uid = _localOnlinePlayerId.value
-            if (!roomCode.isNullOrBlank() && !uid.isNullOrBlank()) {
-                viewModelScope.launch {
-                    onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway = true)
-                }
-            }
-            return
-        }
         // Offline / Solo / Pass & Play: suspend timers cleanly & save RAM-kill recovery snapshot
         isSoloPausedInBackground = true
         if (state.phase != GamePhase.MATCH_OVER) {
@@ -112,8 +104,11 @@ class GameViewModel(
 
     fun onAppForegrounded() {
         isAppInForeground = true
-        NotificationHelper.cancelActiveMatchNotifications(localStorage.appContext)
-        val state = _matchState.value ?: return
+        val state = _matchState.value
+        if (state == null) {
+            updateAttachedRoomPresence(isAway = false)
+            return
+        }
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             val roomCode = state.config.onlineRoomCode
             val uid = _localOnlinePlayerId.value
@@ -130,18 +125,36 @@ class GameViewModel(
         scheduleSoloAutomationAndTimers(state, preserveRemainingCountdown = true)
     }
 
-    fun onNetworkRestored() {
-        val state = _matchState.value ?: return
-        if (state.config.mode != GameMode.ONLINE_MULTIPLAYER || !isAppInForeground) return
-        val roomCode = state.config.onlineRoomCode ?: return
-        val uid = _localOnlinePlayerId.value ?: return
-        handleOnlineReturn(state, roomCode, uid)
-        if (_isOnlineHost.value) {
-            scheduleOnlineHostAutomationIfNeeded(roomCode, state)
+    private fun onNetworkRestored() {
+        val roomCode = attachedOnlineRoomCode ?: return
+        val state = _matchState.value
+        if (state == null || !isAppInForeground) {
+            updateAttachedRoomPresence(isAway = !isAppInForeground)
+        } else {
+            _localOnlinePlayerId.value?.let { handleOnlineReturn(state, roomCode, it) }
+        }
+        if (state != null) {
+            scheduleOnlineHumanTimersIfNeeded(roomCode, state)
+            scheduleOnlineHostAutomationIfNeeded(
+                roomCode, state, rescueDelayMs = if (_isOnlineHost.value) null else 4500L
+            )
+            scheduleInactiveSeatExpiry(roomCode, state)
         }
     }
 
+    private fun updateAttachedRoomPresence(isAway: Boolean): Boolean {
+        val roomCode = attachedOnlineRoomCode ?: return false
+        val uid = _localOnlinePlayerId.value ?: return true
+        viewModelScope.launch {
+            if (isNetworkOnline.value && attachedOnlineRoomCode == roomCode && isAway == !isAppInForeground) {
+                onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway)
+            }
+        }
+        return true
+    }
+
     private fun handleOnlineReturn(state: MatchState, roomCode: String, uid: String) {
+        if (!isNetworkOnline.value) return
         val me = state.playerById(uid)
         if (me?.isKickedForInactivity == true) {
             _isRemovedForInactivity.value = true
@@ -186,6 +199,7 @@ class GameViewModel(
 
     fun takeBackOnlineSeat() {
         val state = _matchState.value ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         val roomCode = state.config.onlineRoomCode ?: return
         val uid = _localOnlinePlayerId.value ?: return
         val player = state.playerById(uid) ?: return
@@ -234,11 +248,9 @@ class GameViewModel(
             ?.takeIf { it.phase != GamePhase.MATCH_OVER && it.config.mode != GameMode.ONLINE_MULTIPLAYER }
             ?: return false
         _isGuidedPractice.value = saved.config.isGuidedPractice
-        onlineRoomObserverJob?.cancel()
+        startMatchJob?.cancel()
+        resetOnlineSession()
         cancelAllTurnTimers()
-        _isOnlineHost.value = false
-        _localOnlinePlayerId.value = null
-        _isRemovedForInactivity.value = false
         _errorBanner.value = null
         _infoBanner.value = null
         isSoloPausedInBackground = false
@@ -254,7 +266,7 @@ class GameViewModel(
     }
 
     fun clearLocalMatchOnExit() {
-        automationJob?.cancel()
+        startMatchJob?.cancel()
         cancelAllTurnTimers()
         _matchState.value = null
         _lastMatchXpBreakdown.value = null
@@ -291,11 +303,13 @@ class GameViewModel(
     private var inactivityExpiryJob: Job? = null
     private var inactivityExpiryDeadlineMs: Long? = null
     private var onlineRoomObserverJob: Job? = null
+    private var attachedOnlineRoomCode: String? = null
     private var recordedMatchIds = mutableSetOf<String>()
     private val analyticsStartedMatchIds = mutableSetOf<String>()
 
     fun sendEmote(emoji: String, label: String = "") {
         val state = _matchState.value ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         val senderId = if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             _localOnlinePlayerId.value
         } else {
@@ -341,15 +355,8 @@ class GameViewModel(
         guidedPractice: Boolean = false
     ) {
         startMatchJob?.cancel()
-        onlineRoomObserverJob?.cancel()
+        resetOnlineSession()
         cancelAllTurnTimers()
-        _isOnlineHost.value = false
-        _localOnlinePlayerId.value = null
-        _awayPlayerIds.value = emptySet()
-        _isRemovedForInactivity.value = false
-        _seatReclaimPendingTurns.value = null
-        inactivityExpiryJob?.cancel()
-        inactivityExpiryDeadlineMs = null
         _infoBanner.value = null
         _errorBanner.value = null
         _lastMatchXpBreakdown.value = null
@@ -377,18 +384,11 @@ class GameViewModel(
 
     fun attachToOnlineRoom(roomCode: String) {
         startMatchJob?.cancel()
-        onlineRoomObserverJob?.cancel()
+        resetOnlineSession()
         cancelAllTurnTimers()
-        inactivityExpiryJob?.cancel()
-        inactivityExpiryDeadlineMs = null
-        // Clear the previous room/account identity before this room begins streaming.
-        // Otherwise the table can briefly orient around a stale UID and show another seat's avatar.
-        _localOnlinePlayerId.value = null
+        attachedOnlineRoomCode = roomCode
         _errorBanner.value = null
         _infoBanner.value = null
-        _isRemovedForInactivity.value = false
-        _seatReclaimPendingTurns.value = null
-        _awayPlayerIds.value = emptySet()
         _lastMatchXpBreakdown.value = null
         _showGuestSavePrompt.value = false
         _matchState.value = null
@@ -404,9 +404,7 @@ class GameViewModel(
             val user = authRepository.currentUser.firstOrNull()
             val uid = user?.uid
             _localOnlinePlayerId.value = uid
-            if (!uid.isNullOrBlank()) {
-                onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway = false)
-            }
+            updateAttachedRoomPresence(isAway = !isAppInForeground)
 
             launch {
                 onlineMatchRepository.observeRoom(roomCode)
@@ -485,7 +483,9 @@ class GameViewModel(
                         scheduleOnlineHostAutomationIfNeeded(roomCode, remoteState, rescueDelayMs = 4500L)
                     }
                 } else {
-                    clearTimerStates()
+                    cancelAllTurnTimers()
+                    inactivityExpiryJob?.cancel()
+                    inactivityExpiryDeadlineMs = null
                 }
             }
         }
@@ -493,6 +493,7 @@ class GameViewModel(
 
     fun submitBid(bid: Int, isAutoBotTurn: Boolean = false) {
         val state = _matchState.value ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         val activePlayerId = state.activePlayerId
         if (!isAutoBotTurn) {
             GameplayFunnelAnalytics.log(localStorage.appContext, "bid_submitted", state, bid)
@@ -523,6 +524,7 @@ class GameViewModel(
 
     fun playCard(card: Card, isAutoBotTurn: Boolean = false) {
         val state = _matchState.value ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         val activePlayerId = state.activePlayerId
         playTimerJob?.cancel()
         _playSecondsRemaining.value = null
@@ -552,6 +554,7 @@ class GameViewModel(
 
     fun startNextRound() {
         val state = _matchState.value ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         if (state.phase != GamePhase.ROUND_SUMMARY) return
         nextRoundTimerJob?.cancel()
         _nextRoundSecondsRemaining.value = null
@@ -593,6 +596,7 @@ class GameViewModel(
 
     fun playAgain() {
         val state = _matchState.value ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         GameplayFunnelAnalytics.log(localStorage.appContext, "rematch_started", state)
         cancelAllTurnTimers()
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
@@ -618,27 +622,32 @@ class GameViewModel(
     }
 
     fun leaveCurrentOnlineGame() {
-        val currentMode = _matchState.value?.config?.mode
-        val roomCode = _matchState.value?.config?.onlineRoomCode
+        val roomCode = attachedOnlineRoomCode
         val uid = _localOnlinePlayerId.value
-        onlineRoomObserverJob?.cancel()
+        startMatchJob?.cancel()
+        resetOnlineSession()
         cancelAllTurnTimers()
-        inactivityExpiryJob?.cancel()
-        inactivityExpiryDeadlineMs = null
         _matchState.value = null
         _lastMatchXpBreakdown.value = null
-        _isRemovedForInactivity.value = false
-        _seatReclaimPendingTurns.value = null
         _infoBanner.value = null
-        _awayPlayerIds.value = emptySet()
-        if (currentMode != GameMode.ONLINE_MULTIPLAYER) {
-            discardSavedLocalMatch()
-        }
         if (!roomCode.isNullOrBlank() && !uid.isNullOrBlank()) {
             viewModelScope.launch {
                 onlineMatchRepository.leaveRoom(roomCode, uid)
             }
         }
+    }
+
+    private fun resetOnlineSession() {
+        onlineRoomObserverJob?.cancel()
+        onlineRoomObserverJob = null
+        attachedOnlineRoomCode = null
+        inactivityExpiryJob?.cancel()
+        inactivityExpiryDeadlineMs = null
+        _isOnlineHost.value = false
+        _localOnlinePlayerId.value = null
+        _awayPlayerIds.value = emptySet()
+        _isRemovedForInactivity.value = false
+        _seatReclaimPendingTurns.value = null
     }
 
     private fun cancelAllTurnTimers() {
@@ -665,6 +674,11 @@ class GameViewModel(
         bidTimerJob?.cancel()
         playTimerJob?.cancel()
         nextRoundTimerJob?.cancel()
+
+        if (!isAppInForeground && state.phase != GamePhase.MATCH_OVER) {
+            isSoloPausedInBackground = true
+            return
+        }
 
         when (state.phase) {
             GamePhase.MATCH_OVER -> {
@@ -784,6 +798,7 @@ class GameViewModel(
     }
 
     private fun scheduleOnlineHumanTimersIfNeeded(roomCode: String, state: MatchState) {
+        if (!isNetworkOnline.value) return
         bidTimerJob?.cancel()
         playTimerJob?.cancel()
         nextRoundTimerJob?.cancel()
@@ -996,6 +1011,7 @@ class GameViewModel(
         state: MatchState,
         rescueDelayMs: Long? = null
     ) {
+        if (!isNetworkOnline.value) return
         automationJob?.cancel()
         if (state.phase == GamePhase.TRICK_COMPLETE) {
             val expectedTrick = state.trickNumber
@@ -1046,6 +1062,7 @@ class GameViewModel(
     }
 
     private fun scheduleInactiveSeatExpiry(roomCode: String, state: MatchState) {
+        if (!isNetworkOnline.value) return
         val hasTemporaryTakeover = state.players.any { it.isAutoBot && !it.isKickedForInactivity }
         if (!hasTemporaryTakeover) {
             inactivityExpiryJob?.cancel()
@@ -1153,16 +1170,33 @@ class GameViewModel(
                 localStorage.shouldShowGuestSavePrompt(guestSavePromptMatchCount)
     }
 
+    init {
+        viewModelScope.launch {
+            isNetworkOnline.collect { online ->
+                if (attachedOnlineRoomCode != null) {
+                    if (online) {
+                        onNetworkRestored()
+                    } else {
+                        cancelAllTurnTimers()
+                        inactivityExpiryJob?.cancel()
+                        inactivityExpiryDeadlineMs = null
+                    }
+                }
+            }
+        }
+    }
+
     class Factory(
         private val authRepository: AuthRepository,
         private val statsRepository: StatsRepository,
         private val onlineMatchRepository: OnlineMatchRepository,
         private val soundEffects: SoundEffectsManager,
-        private val localStorage: LocalStorage
+        private val localStorage: LocalStorage,
+        private val isNetworkOnline: StateFlow<Boolean>
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GameViewModel(authRepository, statsRepository, onlineMatchRepository, soundEffects, localStorage) as T
+            return GameViewModel(authRepository, statsRepository, onlineMatchRepository, soundEffects, localStorage, isNetworkOnline) as T
         }
     }
 

@@ -13,6 +13,7 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.r2vstudios.trump.data.local.LocalStatsRepository
 import com.r2vstudios.trump.data.local.LocalStorage
+import com.r2vstudios.trump.domain.model.MATCH_HISTORY_LIMIT
 import com.r2vstudios.trump.domain.model.LeaderboardEntry
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
@@ -25,6 +26,7 @@ import com.r2vstudios.trump.domain.model.mergeAvatarXp
 import com.r2vstudios.trump.domain.model.withEarnedAvatarUnlocks
 import com.r2vstudios.trump.domain.model.mergeBadgeUnlockTimes
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.tasks.await
 
 class FirebaseStatsRepository(
     private val context: Context,
+    private val localStorage: LocalStorage,
     private val localRepo: LocalStatsRepository,
     private val remoteConfig: RemoteConfigManager,
     private val storeCatalog: FirebaseStoreCatalogRepository,
@@ -88,13 +91,13 @@ class FirebaseStatsRepository(
                             !remote.unlockedAvatars.containsAll(merged.unlockedAvatars))) {
                         runCatching { writeCloudStats(firestore, uid, merged) }
                             .onFailure {
-                                if (it is kotlinx.coroutines.CancellationException) throw it
+                                if (it is CancellationException) throw it
                                 AppErrorHandler.reportUnexpected(context, "sync_player_progress", it)
                             }
                     }
                 }
             }.onFailure { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (error is CancellationException) throw error
                 AppErrorHandler.reportUnexpected(context, "load_player_progress", error)
                 _notices.tryEmit("Showing saved progress. Cloud sync is unavailable right now.")
             }
@@ -104,7 +107,7 @@ class FirebaseStatsRepository(
 
     override fun observeMatchHistory(): Flow<List<MatchHistoryEntry>> = channelFlow {
         val accountUid = FirebaseAuth.getInstance().currentUser?.uid
-            ?: LocalStorage(context).getCurrentProfile()?.uid
+            ?: localStorage.getCurrentProfile()?.uid
         val collectorJob = launch {
             localRepo.observeMatchHistory().collectLatest { entries ->
                 send(entries.filter { it.ownerUid.isEmpty() || it.ownerUid == accountUid }
@@ -129,6 +132,7 @@ class FirebaseStatsRepository(
                 }
                 if (localEntries.any { it.id !in remoteIds }) pruneCloudMatchHistory(historyRef)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 AppErrorHandler.reportUnexpected(context, "load_match_history", error)
                 _notices.tryEmit("Showing saved match history. Cloud history is unavailable right now.")
             }
@@ -153,7 +157,7 @@ class FirebaseStatsRepository(
         if (uid != (account?.uid ?: "local_guest")) return false
         val currentItem = runCatching { storeCatalog.currentItemForPurchase(item) }
             .onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
+                if (it is CancellationException) throw it
                 AppErrorHandler.reportUnexpected(context, "verify_store_item", it)
             }
             .getOrNull() ?: return false
@@ -191,7 +195,7 @@ class FirebaseStatsRepository(
             }
             true
         }.onFailure {
-            if (it is kotlinx.coroutines.CancellationException) throw it
+            if (it is CancellationException) throw it
             AppErrorHandler.reportUnexpected(context, "purchase_cosmetic", it)
         }.getOrDefault(false)
     }
@@ -222,14 +226,16 @@ class FirebaseStatsRepository(
             val cloudUid = firebaseUser.uid
             writeCloudStats(FirebaseFirestore.getInstance(), cloudUid, latest)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             AppErrorHandler.reportUnexpected(context, "save_player_progress", error)
             _notices.tryEmit("Match saved on this device. Cloud stats will sync when available.")
         }
         runCatching {
-            LocalStorage(context).getMatchHistory()
+            localStorage.getMatchHistory()
                 .firstOrNull { it.ownerUid == firebaseUser.uid && it.id == finalState.matchId }
                 ?.let { uploadMatchHistory(firebaseUser.uid, it) }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             AppErrorHandler.reportUnexpected(context, "save_match_history", error)
             _notices.tryEmit("Match history saved on this device. Cloud sync is pending.")
         }
@@ -259,6 +265,7 @@ class FirebaseStatsRepository(
             syncAccountProgress(cloudUid)
             lastFetchEpochMs = 0L
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             AppErrorHandler.reportUnexpected(context, "sync_display_name", error)
             _notices.tryEmit("Name saved on this device. Cloud sync is pending.")
         }
@@ -276,6 +283,7 @@ class FirebaseStatsRepository(
                 (if (progress.exists()) progress else firestore.collection("leaderboard")
                     .document(accountUid).get().await()).toPlayerStats(accountUid)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 AppErrorHandler.reportUnexpected(context, "load_account_progress_for_link", error)
                 _notices.tryEmit("Account progress could not be loaded. Saved progress will sync when available.")
             }.getOrNull()
@@ -296,6 +304,7 @@ class FirebaseStatsRepository(
                     .forEach { historyRef.document(it.id).set(it.toCloudMap()).await() }
                 pruneCloudMatchHistory(historyRef)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 AppErrorHandler.reportUnexpected(context, "link_guest_history", error)
                 _notices.tryEmit("Guest history is on this device. Cloud sync is pending.")
             }
@@ -325,6 +334,7 @@ class FirebaseStatsRepository(
             }
             writeCloudStats(firestore, user.uid, merged)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             AppErrorHandler.reportUnexpected(context, "sync_account_progress", error)
             _notices.tryEmit("Progress is saved on this device. Cloud sync is pending.")
         }
@@ -363,7 +373,7 @@ class FirebaseStatsRepository(
             }.commit().await()
         }
         localRepo.deleteUserData(uid)
-        LocalStorage(context).clearAvatarSelection(uid)
+        localStorage.clearAvatarSelection(uid)
         lastFetchEpochMs = 0L
         cachedRemoteLeaderboard = null
     }
@@ -619,7 +629,7 @@ class FirebaseStatsRepository(
     )
 
     private fun leaderboardCountryCode(): String {
-        val preferences = LocalStorage(context).getAppPreferences()
+        val preferences = localStorage.getAppPreferences()
         return preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty()
     }
 
@@ -658,7 +668,6 @@ class FirebaseStatsRepository(
     }
 
     private companion object {
-        const val MATCH_HISTORY_LIMIT = 50
         const val LEGACY_PROGRESS_SCHEMA_VERSION = 0L
         const val PROGRESS_SCHEMA_VERSION = 1
         const val PROFILE_SCHEMA_VERSION = 1

@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import android.content.Context
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import com.r2vstudios.trump.notifications.NotificationCategory
 import com.r2vstudios.trump.notifications.NotificationInboxStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
@@ -24,6 +26,7 @@ class TrickSchoolViewModel(
     private val appContext: Context? = null
 ) : ViewModel() {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val completedLessons: StateFlow<Set<String>> = authRepository.currentUser
         .flatMapLatest { user -> statsRepository.observeLocalStats(user?.uid ?: "local_guest") }
         .map { it.completedLessons }
@@ -38,7 +41,7 @@ class TrickSchoolViewModel(
             if (unlockedNew) FirebaseAnalyticsEvents.log(appContext, "lesson_completed") {
                 putString("lesson_id", lessonId)
             }
-            if (unlockedNew && completedLessons.value + lessonId == setOf("follow_suit", "use_trump", "make_bid")) {
+            if (unlockedNew && TrickSchoolLesson.areAllCompleted(completedLessons.value + lessonId)) {
                 notificationInbox.recordInAppEvent(
                     title = "Trick School Graduate",
                     body = "All 3 lessons complete. Your Onyx card back is in your Collection.",

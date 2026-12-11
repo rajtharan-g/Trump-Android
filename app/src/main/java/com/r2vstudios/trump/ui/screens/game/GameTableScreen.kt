@@ -124,6 +124,19 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 @Composable
+private fun GameTableStatus(message: String, onExitToMenu: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = message, textAlign = TextAlign.Center)
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(onClick = onExitToMenu) { Text("Back to menu") }
+    }
+}
+
+@Composable
 fun GameTableScreen(
     viewModel: GameViewModel,
     preferences: AppPreferences = AppPreferences(),
@@ -131,6 +144,7 @@ fun GameTableScreen(
     isNetworkOnline: Boolean = true,
     onSaveProgress: () -> Unit = {},
     onToggleAllAudio: () -> Unit = {},
+    isOnlineTable: Boolean = false,
     onExitToMenu: () -> Unit
 ) {
     val state by viewModel.matchState.collectAsStateWithLifecycle()
@@ -182,18 +196,15 @@ fun GameTableScreen(
 
     val currentState = state
     if (currentState == null) {
-        if (errorBanner != null) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(text = errorBanner.orEmpty(), textAlign = TextAlign.Center)
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = onExitToMenu) { Text("Back to menu") }
-            }
-        } else {
-            BrandedLoadingScreen(message = "Dealing 52-card deck…")
+        when {
+            !isNetworkOnline && isOnlineTable -> GameTableStatus(
+                message = "You’re offline. Reconnect to load the table.",
+                onExitToMenu = onExitToMenu
+            )
+            errorBanner != null -> GameTableStatus(errorBanner.orEmpty(), onExitToMenu)
+            else -> BrandedLoadingScreen(
+                message = if (isOnlineTable) "Loading your table…" else "Dealing 52-card deck…"
+            )
         }
         return
     }
@@ -201,7 +212,11 @@ fun GameTableScreen(
     if (currentState.config.mode == GameMode.ONLINE_MULTIPLAYER &&
         (onlinePlayerId.isNullOrBlank() || currentState.players.none { it.id == onlinePlayerId })
     ) {
-        BrandedLoadingScreen(message = "Restoring your seat…")
+        GameTableStatus(
+            message = if (onlinePlayerId.isNullOrBlank()) "Couldn’t identify your player account."
+            else "Your seat is unavailable at this table.",
+            onExitToMenu = onExitToMenu
+        )
         return
     }
 

@@ -9,6 +9,7 @@ import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,6 +35,7 @@ class ProfileViewModel(
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val notices: Flow<String> = _notices.asSharedFlow()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<ProfileUiState> = authRepository.currentUser
         .flatMapLatest { user ->
             combine(

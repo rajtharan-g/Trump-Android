@@ -1198,7 +1198,7 @@ private fun formatMetricNumber(value: Int, sortMode: LeaderboardSortMode): Strin
         LeaderboardSortMode.POINTS -> "$value ${if (value == 1) "pt" else "pts"}"
         LeaderboardSortMode.WINS -> "$value ${if (value == 1) "win" else "wins"}"
         LeaderboardSortMode.ACCURACY -> "$value%"
-        LeaderboardSortMode.RATING -> NumberFormat.getIntegerInstance(Locale.US).format(value)
+        LeaderboardSortMode.RATING -> formatInteger(value)
     }
 }
 

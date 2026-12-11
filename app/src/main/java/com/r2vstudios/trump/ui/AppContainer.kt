@@ -55,7 +55,12 @@ class AppContainer(context: Context) {
     val storeCatalogRepository = FirebaseStoreCatalogRepository(appContext, localStorage, avatarCatalogRepository)
     val badgeCatalogRepository = FirebaseBadgeCatalogRepository(appContext, localStorage)
     val statsRepository: StatsRepository = FirebaseStatsRepository(
-        appContext, localStatsRepository, remoteConfigManager, storeCatalogRepository, avatarCatalogRepository
+        context = appContext,
+        localStorage = localStorage,
+        localRepo = localStatsRepository,
+        remoteConfig = remoteConfigManager,
+        storeCatalog = storeCatalogRepository,
+        avatarCatalog = avatarCatalogRepository
     )
 
     val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
@@ -174,8 +179,12 @@ class AppContainer(context: Context) {
         val cm = connectivityManager ?: return true
         val activeNetwork = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return caps.hasValidatedInternet()
     }
+
+    private fun NetworkCapabilities.hasValidatedInternet(): Boolean =
+        hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
     private fun registerNetworkMonitor() {
         val cm = connectivityManager ?: return
@@ -191,7 +200,7 @@ class AppContainer(context: Context) {
 
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                     _isNetworkOnline.value =
-                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        capabilities.hasValidatedInternet()
                 }
             })
         }
