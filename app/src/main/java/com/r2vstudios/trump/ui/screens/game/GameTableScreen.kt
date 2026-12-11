@@ -4,6 +4,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -103,7 +104,6 @@ import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.BidPickerOverlay
 import com.r2vstudios.trump.ui.components.BotBadgeIcon
 import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
-import com.r2vstudios.trump.ui.components.isAnimatedEmojiSupported
 import com.r2vstudios.trump.ui.components.MatchResultAnimationOverlay
 import com.r2vstudios.trump.ui.components.MatchResultTier
 import com.r2vstudios.trump.ui.components.OpponentCardStack
@@ -118,7 +118,6 @@ import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BronzeInlay
 import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
-import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
@@ -170,6 +169,15 @@ fun GameTableScreen(
     var sortByRankOnly by remember { mutableStateOf(false) }
     var showScoreSheet by remember { mutableStateOf(false) }
     var showEmotePicker by remember { mutableStateOf(false) }
+    var emoteSelectionCount by remember { mutableStateOf(0) }
+    val emoteIconScale = remember { Animatable(1f) }
+    LaunchedEffect(showEmotePicker, emoteSelectionCount) {
+        emoteIconScale.snapTo(1f)
+        if (showEmotePicker || emoteSelectionCount > 0) {
+            emoteIconScale.animateTo(1.2f, tween(100))
+            emoteIconScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        }
+    }
     var showExitConfirmDialog by remember { mutableStateOf(false) }
 
     val currentState = state
@@ -242,6 +250,8 @@ fun GameTableScreen(
     } else {
         currentState.currentTrick
     }
+    val hasActiveTurn = !isPrivacyShieldActive &&
+        (currentState.phase == GamePhase.BIDDING || currentState.phase == GamePhase.PLAYING)
     val activeTimerRemaining = when (currentState.phase) {
         GamePhase.BIDDING -> bidSecondsRemaining.takeUnless { isGuidedPractice }
         GamePhase.PLAYING -> playSecondsRemaining.takeUnless { isGuidedPractice }
@@ -355,12 +365,13 @@ fun GameTableScreen(
                         bid = currentState.bids[topPlayer.id],
                         tricksWon = currentState.tricksWon[topPlayer.id] ?: 0,
                         totalScore = currentState.scores[topPlayer.id] ?: 0,
-                        isActiveTurn = currentState.activePlayerId == topPlayer.id &&
-                            currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
+                        isActiveTurn = hasActiveTurn && currentState.activePlayerId == topPlayer.id,
+                        dimInactive = hasActiveTurn,
                         isTrickLeader = currentState.roundStarterId == topPlayer.id,
                         isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
+                        animateFullCountdown = topPlayer.isBot,
                         isAway = topPlayer.id in awayPlayerIds
                     )
                     EmoteBubble(
@@ -392,12 +403,13 @@ fun GameTableScreen(
                         bid = currentState.bids[leftPlayer.id],
                         tricksWon = currentState.tricksWon[leftPlayer.id] ?: 0,
                         totalScore = currentState.scores[leftPlayer.id] ?: 0,
-                        isActiveTurn = currentState.activePlayerId == leftPlayer.id &&
-                            currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
+                        isActiveTurn = hasActiveTurn && currentState.activePlayerId == leftPlayer.id,
+                        dimInactive = hasActiveTurn,
                         isTrickLeader = currentState.roundStarterId == leftPlayer.id,
                         isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
+                        animateFullCountdown = leftPlayer.isBot,
                         isAway = leftPlayer.id in awayPlayerIds
                     )
                 }
@@ -425,12 +437,13 @@ fun GameTableScreen(
                         bid = currentState.bids[rightPlayer.id],
                         tricksWon = currentState.tricksWon[rightPlayer.id] ?: 0,
                         totalScore = currentState.scores[rightPlayer.id] ?: 0,
-                        isActiveTurn = currentState.activePlayerId == rightPlayer.id &&
-                            currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
+                        isActiveTurn = hasActiveTurn && currentState.activePlayerId == rightPlayer.id,
+                        dimInactive = hasActiveTurn,
                         isTrickLeader = currentState.roundStarterId == rightPlayer.id,
                         isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
+                        animateFullCountdown = rightPlayer.isBot,
                         isAway = rightPlayer.id in awayPlayerIds
                     )
                 }
@@ -493,6 +506,7 @@ fun GameTableScreen(
                     QuickEmoteStrip(
                         onEmoteSelected = { emoji, label ->
                             viewModel.sendEmote(emoji, label)
+                            emoteSelectionCount++
                             showEmotePicker = false
                         }
                     )
@@ -514,12 +528,13 @@ fun GameTableScreen(
                             bid = currentState.bids[bottomPlayer.id],
                             tricksWon = currentState.tricksWon[bottomPlayer.id] ?: 0,
                             totalScore = currentState.scores[bottomPlayer.id] ?: 0,
-                            isActiveTurn = currentState.activePlayerId == bottomPlayer.id &&
-                                currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
+                            isActiveTurn = hasActiveTurn && currentState.activePlayerId == bottomPlayer.id,
+                            dimInactive = hasActiveTurn,
                             isTrickLeader = currentState.roundStarterId == bottomPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                             timerSecondsRemaining = activeTimerRemaining,
                             timerTotalSeconds = activeTimerTotal,
+                            animateFullCountdown = bottomPlayer.isBot,
                             avatarOverride = preferences.avatarIcon,
                             photoUrlOverride = if (preferences.useCustomAvatar) null else localPhotoUrl,
                             countryCodeOverride = preferences.countryCode.takeIf {
@@ -538,23 +553,19 @@ fun GameTableScreen(
                     ) {
                         val tc = TrumpTheme.colors
                         if (!isPrivacyShieldActive && !isGuidedPractice) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (showEmotePicker) tc.ctaTop else tc.surface,
-                                border = BorderStroke(1.dp, if (showEmotePicker) tc.gold else tc.border),
-                                shadowElevation = 3.dp,
+                            Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clickable { showEmotePicker = !showEmotePicker }
+                                    .clip(CircleShape)
+                                    .clickable { showEmotePicker = !showEmotePicker },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.EmojiEmotions,
-                                        contentDescription = "Quick Emote",
-                                        tint = if (showEmotePicker) tc.ctaText else tc.gold,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEmotions,
+                                    contentDescription = "Quick Emote",
+                                    tint = tc.gold,
+                                    modifier = Modifier.size(18.dp).scale(emoteIconScale.value)
+                                )
                             }
                         }
 
@@ -1606,44 +1617,31 @@ private fun EmoteBubble(
     emote: TableEmote?,
     modifier: Modifier = Modifier
 ) {
-    AnimatedVisibility(
-        visible = emote != null,
-        enter = scaleIn(initialScale = 0.75f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(tween(140)),
-        exit = fadeOut(tween(180)),
-        modifier = modifier
-    ) {
-        if (emote != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = EspressoBtnTop,
-                border = BorderStroke(1.2.dp, BrassGold),
-                shadowElevation = 6.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (isAnimatedEmojiSupported(emote.emoji)) {
-                        AnimojiAvatar(
-                            icon = emote.emoji,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    } else {
-                        Text(text = emote.emoji, fontSize = 14.sp)
-                    }
-                    if (emote.label.isNotBlank()) {
-                        Text(
-                            text = emote.label,
-                            color = EspressoBtnText,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
+    if (emote == null) return
+
+    val flight = remember(emote.id) { Animatable(0f) }
+    LaunchedEffect(flight) {
+        flight.animateTo(1f, tween(2000))
     }
+    AnimojiAvatar(
+        icon = emote.emoji,
+        replayKey = emote.id.hashCode(),
+        showBackdrop = false,
+        modifier = modifier
+            .size(26.dp)
+            .graphicsLayer {
+                val progress = flight.value
+                val pop = when {
+                    progress < 0.15f -> 0.65f + 1.25f * (progress / 0.15f)
+                    progress < 0.3f -> 1.9f - 0.4f * ((progress - 0.15f) / 0.15f)
+                    else -> 1.5f
+                }
+                scaleX = pop
+                scaleY = pop
+                translationY = -24.dp.toPx() * progress
+                alpha = ((1f - progress) / 0.35f).coerceAtMost(1f)
+            }
+    )
 }
 
 @Composable
@@ -1663,28 +1661,25 @@ private fun QuickEmoteStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TABLE_EMOTES.forEach { (emoji, label) ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = tc.surfaceElevated,
-                    border = BorderStroke(1.dp, tc.border.copy(alpha = 0.5f)),
-                    modifier = Modifier.clickable { onEmoteSelected(emoji, label) }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onEmoteSelected(emoji, label) }
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        AnimojiAvatar(
-                            icon = emoji,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = label,
-                            color = tc.textSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    AnimojiAvatar(
+                        icon = emoji,
+                        showBackdrop = false,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = label,
+                        color = tc.textSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

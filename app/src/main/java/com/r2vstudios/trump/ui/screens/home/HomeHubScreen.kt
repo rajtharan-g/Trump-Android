@@ -152,12 +152,17 @@ fun HomeHubScreen(
         if (destination == HomeHubDestination.STORE) onRefreshStoreCatalog(false)
         if (destination == HomeHubDestination.PROGRESS) onRefreshBadgeCatalog(false)
     }
+    var storeReturnDestination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
         if (showProfilePopup) {
             showProfilePopup = false
         } else {
-            destination = HomeHubDestination.PLAY
+            destination = if (destination == HomeHubDestination.STORE) {
+                storeReturnDestination
+            } else {
+                HomeHubDestination.PLAY
+            }
         }
     }
 
@@ -211,7 +216,10 @@ fun HomeHubScreen(
                     onGoogleSignIn = onGoogleSignIn,
                     onSignOut = onSignOut,
                     onPurchaseCosmetic = onPurchaseCosmetic,
-                    onOpenClubStore = { destination = HomeHubDestination.STORE }
+                    onOpenClubStore = {
+                        storeReturnDestination = HomeHubDestination.PLAY
+                        destination = HomeHubDestination.STORE
+                    }
                 )
 
                 HomeHubDestination.RANKS -> LeaderboardScreen(
@@ -238,6 +246,11 @@ fun HomeHubScreen(
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
                     stats = profileStats,
+                    displayedCoinBalance = displayedCoinBalance,
+                    onOpenClubStore = {
+                        storeReturnDestination = HomeHubDestination.PROGRESS
+                        destination = HomeHubDestination.STORE
+                    },
                     dailyQuestState = dailyQuestState,
                     badgeCatalog = badgeCatalog,
                     onRefreshBadgeCatalog = { onRefreshBadgeCatalog(true) },
@@ -281,7 +294,7 @@ fun HomeHubScreen(
                             CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = true)
                         }
                     } },
-                    onDismiss = { destination = HomeHubDestination.PLAY },
+                    onDismiss = { destination = storeReturnDestination },
                     onOpenProgress = { destination = HomeHubDestination.PROGRESS },
                     onOpenLearn = { destination = HomeHubDestination.LEARN },
                     onPurchase = onPurchaseCosmetic

@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Close
@@ -98,6 +99,7 @@ import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.model.XpCalculator
+import com.r2vstudios.trump.ui.components.animatedLevelXp
 import com.r2vstudios.trump.ui.components.CardBackView
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.AchievementBadgeArtwork
@@ -318,10 +320,11 @@ private fun ProfileHubAction(
 @Composable
 private fun ProfileProgressStrip(stats: PlayerStats) {
     val tc = TrumpTheme.colors
-    val xp = stats.experiencePoints.coerceAtLeast(0)
+    val animatedXp = animatedLevelXp(stats.experiencePoints)
+    val xp = animatedXp.toInt()
     val xpIntoLevel = xp % XpCalculator.XP_PER_LEVEL
     val level = xp / XpCalculator.XP_PER_LEVEL + 1
-    val levelProgress = xpIntoLevel.toFloat() / XpCalculator.XP_PER_LEVEL
+    val levelProgress = (animatedXp % XpCalculator.XP_PER_LEVEL) / XpCalculator.XP_PER_LEVEL
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = tc.surface,
@@ -417,6 +420,8 @@ private fun ProfileIdentityCard(
 @Composable
 fun ProgressScreen(
     stats: PlayerStats,
+    displayedCoinBalance: Int,
+    onOpenClubStore: () -> Unit,
     dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     badgeCatalog: BadgeCatalogState,
     onRefreshBadgeCatalog: () -> Unit,
@@ -462,7 +467,10 @@ fun ProgressScreen(
                 shape = RoundedCornerShape(11.dp),
                 color = tc.goldSoft,
                 border = BorderStroke(1.dp, tc.gold.copy(alpha = 0.55f)),
-                modifier = Modifier.align(Alignment.CenterEnd)
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(RoundedCornerShape(11.dp))
+                    .clickable(onClick = onOpenClubStore)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -470,7 +478,13 @@ fun ProgressScreen(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     GoldCoinBadge(size = 24.dp)
-                    Text("${stats.coins}", color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(displayedCoinBalance.toString(), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Open Club Store",
+                        tint = tc.textPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }

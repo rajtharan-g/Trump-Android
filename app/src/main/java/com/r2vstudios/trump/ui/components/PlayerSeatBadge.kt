@@ -1,10 +1,10 @@
 package com.r2vstudios.trump.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -66,9 +67,11 @@ fun PlayerSeatBadge(
     totalScore: Int,
     isActiveTurn: Boolean,
     isTrickLeader: Boolean,
+    dimInactive: Boolean = false,
     isBiddingPhase: Boolean = false,
     timerSecondsRemaining: Int? = null,
     timerTotalSeconds: Int? = null,
+    animateFullCountdown: Boolean = false,
     avatarOverride: String? = null,
     photoUrlOverride: String? = null,
     countryCodeOverride: String? = null,
@@ -92,33 +95,41 @@ fun PlayerSeatBadge(
     } else {
         0.66f
     }
-    val timerProgressAnim = remember { Animatable(1f) }
-    LaunchedEffect(isActiveTurn, timerSecondsRemaining, timerTotalSeconds) {
-        if (!isActiveTurn || timerSecondsRemaining == null || timerTotalSeconds == null || timerTotalSeconds <= 0) {
-            timerProgressAnim.snapTo(1f)
-            return@LaunchedEffect
-        }
-        val target = (timerSecondsRemaining.toFloat() / timerTotalSeconds.toFloat()).coerceIn(0f, 1f)
-        if (timerSecondsRemaining >= timerTotalSeconds) {
-            timerProgressAnim.snapTo(1f)
-        } else {
-            timerProgressAnim.animateTo(
-                targetValue = target,
-                animationSpec = tween(durationMillis = 950, easing = LinearEasing)
-            )
+    val timerProgressAnim = remember(isActiveTurn, isBiddingPhase) { Animatable(1f) }
+    LaunchedEffect(timerProgressAnim, timerSecondsRemaining, timerTotalSeconds, animateFullCountdown) {
+        when {
+            !isActiveTurn -> Unit
+            animateFullCountdown && timerTotalSeconds != null && timerTotalSeconds > 0 -> {
+                timerProgressAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(timerTotalSeconds * 1000, easing = LinearEasing)
+                )
+            }
+            timerSecondsRemaining != null && timerTotalSeconds != null && timerTotalSeconds > 0 -> {
+                val remaining = timerSecondsRemaining.coerceIn(0, timerTotalSeconds)
+                timerProgressAnim.snapTo(remaining.toFloat() / timerTotalSeconds)
+                timerProgressAnim.animateTo(
+                    targetValue = (remaining - 1).coerceAtLeast(0).toFloat() / timerTotalSeconds,
+                    animationSpec = tween(1000, easing = LinearEasing)
+                )
+            }
+            else -> Unit
         }
     }
 
-    val timerUrgency = if (isActiveTurn && timerSecondsRemaining != null) {
-        ((4f - timerSecondsRemaining.toFloat()) / 4f).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val pipeColor by animateColorAsState(
-        targetValue = lerp(tc.gold, tc.dangerCoral, timerUrgency),
-        animationSpec = tween(durationMillis = 900, easing = LinearEasing),
-        label = "timerPipeColor"
+    val seatAlpha by animateFloatAsState(
+        targetValue = if (dimInactive && !isActiveTurn) 0.78f else 1f,
+        animationSpec = tween(220),
+        label = "seatAlpha"
     )
+    val turnScale = remember { Animatable(1f) }
+    LaunchedEffect(isActiveTurn, isCurrentUser, isBiddingPhase) {
+        turnScale.snapTo(1f)
+        if (isActiveTurn && isCurrentUser) {
+            turnScale.animateTo(1.06f, tween(160))
+            turnScale.animateTo(1f, tween(240))
+        }
+    }
     val pipeTrackColor = tc.gold.copy(alpha = 0.22f)
 
     val bidColor = when {
@@ -166,6 +177,11 @@ fun PlayerSeatBadge(
         modifier = modifier
             .width(108.dp)
             .requiredHeight(84.dp)
+            .graphicsLayer {
+                alpha = seatAlpha
+                scaleX = turnScale.value
+                scaleY = turnScale.value
+            }
             .semantics {
                 if (isActiveTurn) {
                     stateDescription = if (isBiddingPhase) "Bidding" else "Active turn"
@@ -191,7 +207,10 @@ fun PlayerSeatBadge(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(22.dp)
-                        .background(if (isActiveTurn) EspressoBtnTop else EspressoBtnTop.copy(alpha = 0.88f))
+                        .background(
+                            if (isActiveTurn) lerp(BrassGold, Color(0xFFF3D17A), turnGlowAlpha)
+                            else EspressoBtnTop.copy(alpha = 0.88f)
+                        )
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -203,7 +222,7 @@ fun PlayerSeatBadge(
                     )
                     Text(
                         text = headerTitle,
-                        color = EspressoBtnText,
+                        color = if (isActiveTurn) EspressoBtnTop else EspressoBtnText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -319,7 +338,7 @@ fun PlayerSeatBadge(
         // Clockwise Animated Timer Perimeter around the ENTIRE Player Pod
         if (isActiveTurn) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val strokePx = 3.6.dp.toPx()
+                val strokePx = 4.6.dp.toPx()
                 val inset = strokePx / 2f
                 val left = inset
                 val top = inset
@@ -348,6 +367,12 @@ fun PlayerSeatBadge(
                 )
 
                 val progress = timerProgressAnim.value.coerceIn(0f, 1f)
+                val amber = Color(0xFFE88B32)
+                val pipeColor = when {
+                    progress >= 0.5f -> tc.gold
+                    progress >= 0.2f -> lerp(amber, tc.gold, ((progress - 0.2f) / 0.3f).coerceIn(0f, 1f))
+                    else -> lerp(tc.dangerCoral, amber, progress / 0.2f)
+                }
                 val measure = PathMeasure().apply { setPath(fullPath, false) }
                 val totalLength = measure.length
                 if (progress > 0f) {

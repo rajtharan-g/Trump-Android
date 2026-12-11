@@ -126,6 +126,7 @@ import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.UserProfile
+import com.r2vstudios.trump.ui.components.animatedLevelXp
 import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoyalBotAvatar
@@ -368,9 +369,10 @@ fun HomeScreen(
         }
     ) {
         val tc = TrumpTheme.colors
-        val headerXp = (playerStats?.experiencePoints ?: 0).coerceAtLeast(0)
+        val animatedXp = if (playerStats != null) animatedLevelXp(playerStats.experiencePoints) else 0f
+        val headerXp = animatedXp.toInt()
         val headerLevelXp = headerXp % XpCalculator.XP_PER_LEVEL
-        val headerLevelProgress = headerLevelXp.toFloat() / XpCalculator.XP_PER_LEVEL
+        val headerLevelProgress = (animatedXp % XpCalculator.XP_PER_LEVEL) / XpCalculator.XP_PER_LEVEL
         val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
         Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(

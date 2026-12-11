@@ -478,11 +478,11 @@ class GameViewModel(
                     maybeRecordCompletedMatch(remoteState)
                     scheduleOnlineHumanTimersIfNeeded(roomCode, remoteState)
                     if (_isOnlineHost.value) {
-                        scheduleOnlineHostAutomationIfNeeded(roomCode, remoteState, delayMs = 650L)
+                        scheduleOnlineHostAutomationIfNeeded(roomCode, remoteState)
                     } else {
                         // Rescue fallback: if Host went offline/background during a Bot turn or trick resolution,
                         // pick up cleanly after a short safety window so the table never freezes.
-                        scheduleOnlineHostAutomationIfNeeded(roomCode, remoteState, delayMs = 4500L)
+                        scheduleOnlineHostAutomationIfNeeded(roomCode, remoteState, rescueDelayMs = 4500L)
                     }
                 } else {
                     clearTimerStates()
@@ -757,7 +757,7 @@ class GameViewModel(
 
         clearTimerStates()
         automationJob = viewModelScope.launch {
-            delay(650L)
+            delay(botThinkingDelayMs(state.phase))
             val current = _matchState.value ?: return@launch
             if (current.phase != state.phase ||
                 current.activePlayerId != activePlayer.id ||
@@ -986,17 +986,22 @@ class GameViewModel(
         }
     }
 
+    private fun botThinkingDelayMs(phase: GamePhase): Long {
+        val range = if (phase == GamePhase.BIDDING) 800L..1700L else 600L..2000L
+        return range.random()
+    }
+
     private fun scheduleOnlineHostAutomationIfNeeded(
         roomCode: String,
         state: MatchState,
-        delayMs: Long = 650L
+        rescueDelayMs: Long? = null
     ) {
         automationJob?.cancel()
         if (state.phase == GamePhase.TRICK_COMPLETE) {
             val expectedTrick = state.trickNumber
             val expectedRound = state.currentRound
             automationJob = viewModelScope.launch {
-                delay(maxOf(delayMs, 1150L))
+                delay(rescueDelayMs ?: 1150L)
                 val current = _matchState.value ?: return@launch
                 if (current.phase == GamePhase.TRICK_COMPLETE &&
                     current.currentRound == expectedRound &&
@@ -1012,7 +1017,7 @@ class GameViewModel(
         if (!activePlayer.isBot) return
 
         automationJob = viewModelScope.launch {
-            delay(delayMs)
+            delay(rescueDelayMs ?: botThinkingDelayMs(state.phase))
             repeat(3) { attempt ->
                 val current = _matchState.value ?: return@launch
                 if (current.phase != state.phase ||
