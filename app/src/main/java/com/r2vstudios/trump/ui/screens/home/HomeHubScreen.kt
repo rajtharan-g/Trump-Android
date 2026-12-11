@@ -58,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.BadgeCatalogState
 import com.r2vstudios.trump.domain.model.BotDifficulty
@@ -228,6 +229,7 @@ fun HomeHubScreen(
                     viewModel = leaderboardViewModel,
                     isFirebaseConfigured = isFirebaseConfigured,
                     currentCountryCode = preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty(),
+                    currentDisplayName = preferences.activePlayerHandle(userProfile),
                     currentAvatarIcon = preferences.avatarIcon,
                     currentPhotoUrl = userProfile?.photoUrl,
                     currentUseCustomAvatar = preferences.useCustomAvatar,

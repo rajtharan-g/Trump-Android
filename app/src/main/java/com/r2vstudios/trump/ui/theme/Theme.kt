@@ -84,7 +84,7 @@ data class ClubColors(
     val onSuccess: Color get() = if (isDark) DarkCtaText else Color.White
     val connectedAccountIcon: Color get() = if (isDark) success else Color(0xFF01875F)
     val selectionBadge: Color get() = if (isDark) success else Color(0xFF147D59)
-    val navigationIcon: Color get() = if (isDark) goldAccent else Color(0xFFC89D54)
+    val navigationIcon: Color get() = if (isDark) Color.White else Color(0xFFC89D54)
     val mutedGoldBorder: Color get() = if (isDark) border else Color(0xFFDFC48C)
     val neutralTrack: Color get() = if (isDark) border else Color(0xFFE5DCC5)
     val primaryBtnTop: Color get() = primaryBtnGradient.first

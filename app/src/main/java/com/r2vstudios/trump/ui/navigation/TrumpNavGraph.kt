@@ -427,7 +427,7 @@ fun TrumpNavGraph(
                 soundEffectsManager = container.soundEffectsManager,
                 onPurchaseCosmetic = { item ->
                     val uid = currentUser?.uid ?: "local_guest"
-                    val displayName = currentUser?.displayName ?: "Player"
+                    val displayName = preferences.activePlayerHandle(currentUser)
                     val purchased = container.statsRepository.purchaseCosmetic(uid, displayName, item)
                     if (purchased) FirebaseAnalyticsEvents.log(context, "cosmetic_purchased") { putString("item_id", item.id.take(100)) }
                     purchased
@@ -560,6 +560,7 @@ fun TrumpNavGraph(
                 viewModel = leaderboardViewModel,
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
                 currentCountryCode = preferences.countryCode.takeIf { preferences.showCountryInOnline }.orEmpty(),
+                currentDisplayName = preferences.activePlayerHandle(currentUser),
                 currentAvatarIcon = preferences.avatarIcon,
                 currentPhotoUrl = currentUser?.photoUrl,
                 currentUseCustomAvatar = preferences.useCustomAvatar,

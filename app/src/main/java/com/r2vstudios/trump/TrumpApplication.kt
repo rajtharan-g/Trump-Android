@@ -19,9 +19,7 @@ class TrumpApplication : Application() {
                 FirebaseCrashlytics.getInstance().isCrashlyticsCollectionEnabled = true
             }
         }
-        if (BuildConfig.FLAVOR == "prod") {
-            runCatching { PlayGamesSdk.initialize(this) }
-        }
+        runCatching { PlayGamesSdk.initialize(this) }
         container = AppContainer(this)
     }
 }

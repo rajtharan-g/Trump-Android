@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.domain.repository.AuthRepository
+import com.r2vstudios.trump.data.local.LocalStorage
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import android.content.Context
 import com.r2vstudios.trump.domain.model.TrickSchoolLesson
@@ -36,7 +38,9 @@ class TrickSchoolViewModel(
         viewModelScope.launch {
             val user = authRepository.currentUser.firstOrNull()
             val uid = user?.uid ?: "local_guest"
-            val displayName = user?.displayName ?: "Player"
+            val displayName = appContext?.let { LocalStorage(it).getAppPreferences().activePlayerHandle(user) }
+                ?: user?.displayName
+                ?: "Player"
             val unlockedNew = statsRepository.completeTrickSchoolLesson(uid, displayName, lessonId)
             if (unlockedNew) FirebaseAnalyticsEvents.log(appContext, "lesson_completed") {
                 putString("lesson_id", lessonId)

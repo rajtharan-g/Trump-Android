@@ -8,6 +8,7 @@ import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 
 interface StatsRepository {
     val notices: Flow<String> get() = emptyFlow()
@@ -28,4 +29,8 @@ interface StatsRepository {
     suspend fun deleteUserData(uid: String)
     /** Returns null when no global rankings are available. An empty list is a successful empty query. */
     suspend fun getLeaderboard(currentUid: String?, forceRefresh: Boolean = false): List<LeaderboardEntry>?
+    /** Emits leaderboard snapshots as they change; implementations may fall back to a one-shot read. */
+    fun observeLeaderboard(currentUid: String?): Flow<List<LeaderboardEntry>?> = flow {
+        emit(getLeaderboard(currentUid, forceRefresh = false))
+    }
 }

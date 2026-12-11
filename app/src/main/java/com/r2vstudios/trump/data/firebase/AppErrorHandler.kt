@@ -11,6 +11,11 @@ import java.io.IOException
 object AppErrorHandler {
     fun message(context: Context, operation: String, error: Throwable): String {
         if (error is CancellationException) throw error
+        if (operation == "play_games_sign_in" && error is FirebaseAuthException &&
+            error.errorCode == "ERROR_INVALID_CREDENTIAL"
+        ) {
+            return "Firebase rejected the Play Games code. Your setup may be correct; this can also be a Firebase Auth issue. Please try again later or use Google sign-in for now."
+        }
         val detail = error.message.orEmpty()
         if ((operation == "quick_match" || operation == "start_room") &&
             detail.contains("room", ignoreCase = true) && detail.contains("not found", ignoreCase = true)
@@ -59,6 +64,8 @@ object AppErrorHandler {
             }
         }
         return when {
+            text.contains("Play Games could not verify an active player", true) ->
+                "Play Games isn't ready for this account. Open the Play Games app, choose the same Google account, and confirm this game is available to it."
             text.contains("sign-in cancelled", true) || text.contains("sign-in was cancelled", true) ->
                 "Sign-in cancelled. You can try again when ready."
             text.contains("No Google account available", true) ->

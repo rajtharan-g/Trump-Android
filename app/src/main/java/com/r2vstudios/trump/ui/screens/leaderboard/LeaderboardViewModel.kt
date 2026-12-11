@@ -9,6 +9,8 @@ import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
@@ -28,10 +30,12 @@ class LeaderboardViewModel(
 
     init {
         viewModelScope.launch {
-            try {
-                loadRankings(forceRefresh = false)
-            } finally {
-                _isLoading.value = false
+            authRepository.currentUser.collectLatest { user ->
+                _isLoading.value = true
+                statsRepository.observeLeaderboard(user?.uid).collect { rankings ->
+                    _entries.value = rankings
+                    _isLoading.value = false
+                }
             }
         }
     }

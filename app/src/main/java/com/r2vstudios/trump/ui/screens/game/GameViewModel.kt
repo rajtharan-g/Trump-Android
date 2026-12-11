@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.LocalStorage
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.domain.engine.BotAi
 import com.r2vstudios.trump.domain.engine.RuleEngine
 import com.r2vstudios.trump.domain.model.BotDifficulty
@@ -1154,7 +1155,8 @@ class GameViewModel(
 
         val user = authRepository.currentUser.firstOrNull()
         val uid = user?.uid ?: "local_guest"
-        val displayName = user?.displayName ?: state.players.firstOrNull()?.name ?: "Player"
+        val displayName = localStorage.getAppPreferences().activePlayerHandle(user)
+            .ifBlank { state.players.firstOrNull()?.name ?: "Player" }
         val localPlayerId = if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             _localOnlinePlayerId.value ?: state.config.localPlayerId
         } else {

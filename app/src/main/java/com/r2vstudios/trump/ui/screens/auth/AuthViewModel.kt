@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.LocalStorage
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.ProviderReauthentication
@@ -62,16 +63,16 @@ class AuthViewModel(
     fun signInWithGoogle(result: GoogleSignInResult) {
         viewModelScope.launch {
             val previousUser = _currentUser.value
+            val playerName = resolveSharedPlayerName(previousUser, result.displayName)
             _isBusy.value = true
             _statusMessage.value = null
             authRepository.signInWithGoogleIdToken(
                 idToken = result.idToken,
-                preferredName = result.displayName,
+                preferredName = playerName,
                 preferredPhotoUrl = result.photoUrl
             )
                 .onSuccess {
                     _currentUser.value = it
-                    updateSuggestedPlayerHandle(it, result.displayName, preferPlayGames = false)
                     val earnedClubStar = syncSignedInProgress(previousUser, it, grantGoogleReward = true)
                     if (_statusMessage.value == null) {
                         _statusMessage.value = if (earnedClubStar) {
@@ -91,16 +92,16 @@ class AuthViewModel(
     fun signInWithPlayGames(result: PlayGamesSignInResult) {
         viewModelScope.launch {
             val previousUser = _currentUser.value
+            val playerName = resolveSharedPlayerName(previousUser, result.displayName)
             _isBusy.value = true
             _statusMessage.value = null
             authRepository.signInWithPlayGamesAuthCode(
                 serverAuthCode = result.serverAuthCode,
-                preferredName = result.displayName,
+                preferredName = playerName,
                 preferredPhotoUrl = result.photoUrl
             )
                 .onSuccess {
                     _currentUser.value = it
-                    updateSuggestedPlayerHandle(it, result.displayName, preferPlayGames = true)
                     syncSignedInProgress(previousUser, it)
                     if (_statusMessage.value == null) {
                         _statusMessage.value = if (previousUser?.let { previous -> previous.uid == it.uid && !previous.isGuest } == true) {
@@ -163,30 +164,21 @@ class AuthViewModel(
         }.getOrDefault(false)
     }
 
-    private suspend fun updateSuggestedPlayerHandle(
-        user: UserProfile,
-        signInDisplayName: String?,
-        preferPlayGames: Boolean
-    ) {
-        val context = appContext ?: return
+    private suspend fun resolveSharedPlayerName(user: UserProfile?, providerName: String?): String {
+        val context = appContext ?: return user?.displayName?.takeIf { it.isNotBlank() }
+            ?: providerName?.takeIf { it.isNotBlank() }
+            ?: "Player"
         val storage = LocalStorage(context)
         val preferences = storage.getAppPreferences()
-        if (preferences.playerHandleCustom) return
-
-        val playGamesName = user.authProviderLabels["playgames.google.com"]
-            ?.takeIf { it.isNotBlank() }
-            ?: signInDisplayName?.takeIf { preferPlayGames && it.isNotBlank() }
-        val googleName = signInDisplayName?.takeIf { !preferPlayGames && it.isNotBlank() }
-            ?: user.displayName.takeIf {
-                "google.com" in user.authProviderIds && it.isNotBlank() && !it.equals("Player", ignoreCase = true)
-            }
-        val suggestedName = (playGamesName ?: googleName)
-            ?.replace(Regex("[^a-zA-Z0-9_]"), "")
-            ?.take(16)
-            ?.takeIf { it.length >= 3 }
+        val savedHandle = preferences.activePlayerHandle(user)
+        val name = savedHandle.takeUnless { it.equals("Player", ignoreCase = true) }
+            ?: user?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
+            ?: providerName?.trim()?.takeIf { it.isNotBlank() }
             ?: "Player"
-
-        storage.saveAppPreferences(preferences.copy(playerHandle = suggestedName, playerHandleCustom = false))
+        storage.saveAppPreferences(
+            preferences.copy(playerHandle = name, playerHandleCustom = true)
+        )
+        return name
     }
 
     fun showStatusMessage(message: String) {

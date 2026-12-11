@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -376,6 +377,44 @@ class FirebaseStatsRepository(
         localStorage.clearAvatarSelection(uid)
         lastFetchEpochMs = 0L
         cachedRemoteLeaderboard = null
+    }
+
+    override fun observeLeaderboard(currentUid: String?): Flow<List<LeaderboardEntry>?> {
+        if (!FirebaseAvailability.isConfigured(context) || FirebaseAuth.getInstance().currentUser == null) {
+            return flow { emit(null) }
+        }
+
+        val queryLimit = remoteConfig.leaderboardQueryLimit
+        val query = FirebaseFirestore.getInstance()
+            .collection("leaderboard")
+            .orderBy("totalPoints", Query.Direction.DESCENDING)
+            .limit(queryLimit.toLong())
+
+        return callbackFlow<List<LeaderboardEntry>?> {
+            cachedRemoteLeaderboard
+                ?.takeIf { cachedLeaderboardQueryLimit == queryLimit }
+                ?.let { trySend(it.map { entry -> entry.copy(isCurrentUser = entry.uid == currentUid) }) }
+
+            val registration = query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    AppErrorHandler.reportUnexpected(context, "observe_leaderboard", error)
+                    val saved = cachedRemoteLeaderboard
+                        ?.map { entry -> entry.copy(isCurrentUser = entry.uid == currentUid) }
+                    trySend(saved)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+
+                val entries = snapshot.toLeaderboardEntries()
+                if (!snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                    cachedRemoteLeaderboard = entries
+                    lastFetchEpochMs = SystemClock.elapsedRealtime()
+                    cachedLeaderboardQueryLimit = queryLimit
+                }
+                trySend(entries.map { it.copy(isCurrentUser = it.uid == currentUid) })
+            }
+            awaitClose { registration.remove() }
+        }
     }
 
     override suspend fun getLeaderboard(

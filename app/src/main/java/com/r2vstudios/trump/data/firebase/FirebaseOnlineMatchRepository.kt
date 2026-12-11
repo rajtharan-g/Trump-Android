@@ -540,11 +540,15 @@ class FirebaseOnlineMatchRepository(
         if (!isOnlineBackendAvailable || playerId.isBlank()) return
         runCatching {
             val awayRef = roomNode(roomCode).child("away").child(playerId)
+            // Reset any stale disconnect write, arm the next one, then publish the
+            // current state. Re-arming on every update keeps reconnects reliable.
             if (isAway) {
+                awayRef.onDisconnect().setValue(true).await()
                 awayRef.setValue(true).await()
             } else {
-                awayRef.onDisconnect().setValue(true)
+                runCatching { awayRef.onDisconnect().cancel().await() }
                 awayRef.setValue(false).await()
+                awayRef.onDisconnect().setValue(true).await()
             }
         }.onFailure { AppErrorHandler.reportUnexpected(context, "set_away_status", it) }
     }

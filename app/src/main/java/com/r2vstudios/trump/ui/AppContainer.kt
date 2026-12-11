@@ -18,6 +18,7 @@ import com.r2vstudios.trump.data.local.AvatarSelection
 import com.r2vstudios.trump.data.local.LocalAuthRepository
 import com.r2vstudios.trump.data.local.LocalStatsRepository
 import com.r2vstudios.trump.data.local.LocalStorage
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.data.local.TrumpDatabase
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
@@ -133,10 +134,23 @@ class AppContainer(context: Context) {
             }.collectLatest { (user, online) ->
                 if (!online) return@collectLatest
                 avatarCatalogRepository.refresh()
+                if (user != null) {
+                    val displayName = _appPreferences.value.activePlayerHandle(user)
+                    if (displayName != user.displayName) {
+                        authRepository.updateDisplayName(displayName)
+                            .onFailure { AppErrorHandler.reportUnexpected(appContext, "sync_player_name", it) }
+                    }
+                    runCatching { statsRepository.syncDisplayName(user.uid, displayName) }
+                        .onFailure { AppErrorHandler.reportUnexpected(appContext, "sync_player_stats_name", it) }
+                }
                 if (user != null && !user.isGuest) {
                     statsRepository.syncAccountProgress(user.uid)
                     if ("google.com" in user.authProviderIds) {
-                        statsRepository.grantAccountLinkReward(user.uid, user.displayName, "✨")
+                        statsRepository.grantAccountLinkReward(
+                            user.uid,
+                            _appPreferences.value.activePlayerHandle(user),
+                            "✨"
+                        )
                     }
                 }
             }
@@ -232,6 +246,16 @@ class AppContainer(context: Context) {
         val savedPreferences = devicePreferences
         applicationScope.launch {
             localStorage.saveAppPreferences(savedPreferences)
+            if (updated.playerHandle != previous.playerHandle) {
+                val user = authRepository.currentUser.firstOrNull()
+                if (user != null) {
+                    val displayName = updated.activePlayerHandle(user)
+                    authRepository.updateDisplayName(displayName)
+                        .onFailure { AppErrorHandler.reportUnexpected(appContext, "sync_player_name", it) }
+                    runCatching { statsRepository.syncDisplayName(user.uid, displayName) }
+                        .onFailure { AppErrorHandler.reportUnexpected(appContext, "sync_player_stats_name", it) }
+                }
+            }
             if (updated.storeAppearanceUpdatedAtMs != previous.storeAppearanceUpdatedAtMs) {
                 val user = authRepository.currentUser.firstOrNull()
                 if (user != null) runCatching { storeCatalogRepository.saveEquippedAppearance(user.uid, updated) }

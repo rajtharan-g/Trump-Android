@@ -3,7 +3,6 @@ package com.r2vstudios.trump.ui.screens.auth
 import android.content.Context
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.games.PlayGames
-import com.google.android.gms.games.PlayGamesSdk
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper.findActivity
 import kotlinx.coroutines.tasks.await
 
@@ -31,7 +30,6 @@ object PlayGamesSignInHelper {
             ?: return Result.failure(IllegalStateException("Play Games sign-in requires an active screen."))
 
         return runCatching {
-            PlayGamesSdk.initialize(activity)
             val signInClient = PlayGames.getGamesSignInClient(activity)
 
             val alreadySignedIn = signInClient.isAuthenticated.await().isAuthenticated
@@ -42,7 +40,7 @@ object PlayGamesSignInHelper {
             }
 
             if (!authenticated) {
-                error("Play Games sign-in was cancelled or not configured in Google Play Console.")
+                error("Play Games could not verify an active player for this account.")
             }
 
             val serverAuthCode = signInClient.requestServerSideAccess(webClientId, false).await()

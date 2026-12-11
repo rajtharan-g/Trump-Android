@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.R
@@ -273,7 +274,7 @@ fun OnlineLobbyScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             QuickMatchSeatProgress(
-                                playerName = user?.displayName.orEmpty(),
+                                playerName = appPreferences.activePlayerHandle(user),
                                 avatarIcon = appPreferences.avatarIcon,
                                 modifier = Modifier.fillMaxWidth()
                             )

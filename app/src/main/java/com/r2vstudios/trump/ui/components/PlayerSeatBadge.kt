@@ -26,9 +26,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +62,7 @@ import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.Player
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.BrassGold
+import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -178,6 +184,16 @@ fun PlayerSeatBadge(
     } else {
         null
     }
+    val seatStatusIcon = when {
+        isAway && !player.isBot && !player.isAutoBot -> Icons.Filled.WifiOff
+        player.isBot || player.isAutoBot || player.isKickedForInactivity -> Icons.Filled.SmartToy
+        else -> Icons.Filled.Circle
+    }
+    val seatStatusColor = when {
+        isAway && !player.isBot && !player.isAutoBot -> Color(0xFFF1B84B)
+        player.isBot || player.isAutoBot || player.isKickedForInactivity -> BrassGoldBright
+        else -> Color(0xFF70C99A)
+    }
     val headerTitle = when {
         seatStatus != null -> firstName
         player.isAutoBot && !isCurrentUser -> firstName
@@ -250,15 +266,20 @@ fun PlayerSeatBadge(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (seatStatus != null) {
-                        Text(
-                            text = seatStatus,
-                            color = if (isActiveTurn) EspressoBtnTop else EspressoBtnText,
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(seatStatusColor.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = seatStatusIcon,
+                                contentDescription = seatStatus,
+                                tint = seatStatusColor,
+                                modifier = Modifier.size(if (seatStatusIcon == Icons.Filled.Circle) 6.dp else 10.dp)
+                            )
+                        }
                     }
                 }
 

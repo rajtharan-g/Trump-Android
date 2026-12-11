@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.DailyQuestLoadState
@@ -327,6 +328,7 @@ fun HomeScreen(
         drawerContent = {
             HomeMenuDrawerContent(
                 userProfile = userProfile,
+                displayName = preferences.activePlayerHandle(userProfile),
                 avatarIcon = preferences.avatarIcon,
                 useCustomAvatar = preferences.useCustomAvatar,
                 countryCode = preferences.countryCode,
@@ -462,7 +464,7 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.Start
                     ) {
                         Text(
-                            text = userProfile?.displayName?.ifBlank { "Player" } ?: "Player",
+                            text = preferences.activePlayerHandle(userProfile),
                             color = tc.controlText,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -1780,6 +1782,7 @@ private fun ModeSceneGraphic(
 @Composable
 private fun HomeMenuDrawerContent(
     userProfile: UserProfile?,
+    displayName: String,
     avatarIcon: String,
     useCustomAvatar: Boolean,
     countryCode: String,
@@ -1830,7 +1833,7 @@ private fun HomeMenuDrawerContent(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val country = ProfileCatalog.countryForCode(countryCode)
                     Text(
-                        text = if (country != null) "${country.flag} ${userProfile?.displayName ?: "Player"}" else (userProfile?.displayName ?: "Player"),
+                        text = if (country != null) "${country.flag} $displayName" else displayName,
                         color = EspressoBtnText,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold

@@ -131,6 +131,7 @@ fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
     isFirebaseConfigured: Boolean,
     currentCountryCode: String = "",
+    currentDisplayName: String = "Player",
     currentAvatarIcon: String = "T",
     currentPhotoUrl: String? = null,
     currentUseCustomAvatar: Boolean = false,
@@ -162,7 +163,14 @@ fun LeaderboardScreen(
                 .thenByDescending { it.totalPoints }
         }
         entries.orEmpty().map { entry ->
-            if (entry.isCurrentUser && entry.countryCode.isBlank()) entry.copy(countryCode = currentCountryCode) else entry
+            if (entry.isCurrentUser) {
+                entry.copy(
+                    displayName = currentDisplayName,
+                    countryCode = entry.countryCode.ifBlank { currentCountryCode }
+                )
+            } else {
+                entry
+            }
         }.sortedWith(comparator).mapIndexed { index, entry ->
             RankedLeaderboardItem(rank = index + 1, entry = entry)
         }
@@ -721,6 +729,7 @@ private fun PodiumAvatarColumn(
         if (showCrown) {
             AnimojiAvatar(
                 icon = "👑",
+                showBackdrop = false,
                 modifier = Modifier
                     .size(50.dp)
                     .graphicsLayer { translationY = crownFloatY + winnerIdentityShift.toPx() }

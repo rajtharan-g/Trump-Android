@@ -236,7 +236,7 @@ fun ProfileScreen(
                 icon = Icons.Filled.ManageAccounts,
                 title = stringResource(R.string.profile_account_sync),
                 subtitle = if (userProfile?.isGuest == false) {
-                    listOfNotNull(userProfile.displayName.takeIf { it.isNotBlank() }, userProfile.email)
+                    listOfNotNull(displayName.takeIf { it.isNotBlank() }, userProfile.email)
                         .distinct()
                         .joinToString(" · ")
                         .ifBlank { "Progress synced to your account" }
@@ -333,6 +333,7 @@ private fun ProfileProgressStrip(stats: PlayerStats) {
             }
             LinearProgressIndicator(
                 progress = { levelProgress },
+                gapSize = 0.dp,
                 drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth().height(5.dp),
                 color = tc.goldAccent,
