@@ -376,7 +376,7 @@ fun LeaderboardScreen(
                         Surface(
                             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                             color = tc.ivoryPanel,
-                            border = BorderStroke(1.dp, if (tc.isDark) tc.border else Color(0xFFE5DCC5)),
+                            border = BorderStroke(1.dp, tc.neutralTrack),
                             shadowElevation = 8.dp,
                             modifier = Modifier.fillMaxSize()
                         ) {

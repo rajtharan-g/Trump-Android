@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,6 +89,7 @@ import com.r2vstudios.trump.ui.theme.OakDark
 import com.r2vstudios.trump.ui.theme.OakLight
 import com.r2vstudios.trump.ui.theme.OakMid
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.tactileButtonColors
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.trumpShadow
@@ -292,16 +292,16 @@ internal fun DrawScope.drawRoyalBotHead(
     )
 }
 
+/**
+ * Sculpted royal clay game button with satin inner cushion, subtle top specular catchlight,
+ * hairline metallic gradient rim, and silky micro-press elevation.
+ */
 enum class TactileButtonTone {
     PRIMARY,
     SECONDARY,
     DANGER
 }
 
-/**
- * Sculpted royal clay game button with satin inner cushion, subtle top specular catchlight,
- * hairline metallic gradient rim, and silky micro-press elevation.
- */
 @Composable
 fun TactileGameButton(
     text: String,
@@ -320,78 +320,7 @@ fun TactileGameButton(
     val shape = RoundedCornerShape(cornerRadius)
 
     val tc = TrumpTheme.colors
-    val surfaceBrush = when (tone) {
-        TactileButtonTone.PRIMARY -> {
-            val topLift = if (tc.isDark) {
-                lerp(tc.primaryBtnTop, Color(0xFFFFE19C), 0.24f)
-            } else {
-                lerp(tc.primaryBtnTop, Color(0xFF725034), 0.24f)
-            }
-            Brush.verticalGradient(
-                0f to topLift,
-                0.42f to tc.primaryBtnTop,
-                1f to tc.primaryBtnBottom
-            )
-        }
-        TactileButtonTone.SECONDARY -> {
-            if (tc.isDark) {
-                val topSatin = lerp(tc.elevatedSurface, Color(0xFF473425), 0.30f)
-                Brush.verticalGradient(
-                    0f to topSatin,
-                    0.5f to tc.elevatedSurface,
-                    1f to tc.surface
-                )
-            } else {
-                val bottomWarmth = lerp(tc.elevatedSurface, tc.bgWarmEnd, 0.40f)
-                Brush.verticalGradient(
-                    0f to Color(0xFFFFFFFF),
-                    0.48f to tc.surface,
-                    1f to bottomWarmth
-                )
-            }
-        }
-        TactileButtonTone.DANGER -> Brush.verticalGradient(
-            0f to Color(0xFFD84E49),
-            0.45f to DangerCoral,
-            1f to Color(0xFF94221E)
-        )
-    }
-
-    val topSheenColor = when (tone) {
-        TactileButtonTone.PRIMARY -> if (tc.isDark) Color(0xFFFFF4D2).copy(alpha = 0.42f) else Color(0xFFFFE6B8).copy(alpha = 0.26f)
-        TactileButtonTone.SECONDARY -> if (tc.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.90f)
-        TactileButtonTone.DANGER -> Color.White.copy(alpha = 0.28f)
-    }
-    val bottomCushionColor = when (tone) {
-        TactileButtonTone.PRIMARY -> Color.Black.copy(alpha = if (tc.isDark) 0.16f else 0.24f)
-        TactileButtonTone.SECONDARY -> if (tc.isDark) Color.Black.copy(alpha = 0.26f) else tc.goldAccent.copy(alpha = 0.12f)
-        TactileButtonTone.DANGER -> Color.Black.copy(alpha = 0.24f)
-    }
-    val borderBrush = when (tone) {
-        TactileButtonTone.PRIMARY -> Brush.verticalGradient(
-            listOf(
-                tc.brightGold.copy(alpha = if (tc.isDark) 0.72f else 0.56f),
-                tc.goldAccent.copy(alpha = 0.20f)
-            )
-        )
-        TactileButtonTone.SECONDARY -> Brush.verticalGradient(
-            listOf(
-                if (tc.isDark) tc.border.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.85f),
-                tc.border.copy(alpha = if (tc.isDark) 0.34f else 0.42f)
-            )
-        )
-        TactileButtonTone.DANGER -> Brush.verticalGradient(
-            listOf(
-                Color(0xFFFFB4B0).copy(alpha = 0.55f),
-                Color(0xFF6B1A17).copy(alpha = 0.34f)
-            )
-        )
-    }
-    val textColor = when (tone) {
-        TactileButtonTone.PRIMARY -> tc.primaryBtnText
-        TactileButtonTone.SECONDARY -> tc.textPrimary
-        TactileButtonTone.DANGER -> Color.White
-    }
+    val colors = tc.tactileButtonColors(tone)
 
     Box(
         modifier = modifier
@@ -399,7 +328,7 @@ fun TactileGameButton(
             .alpha(if (enabled) 1f else 0.45f)
             .trumpShadow(elevation = shadowElevation, shape = shape)
             .clip(shape)
-            .background(surfaceBrush)
+            .background(colors.surfaceBrush)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -419,8 +348,8 @@ fun TactileGameButton(
                     drawLine(
                         brush = Brush.horizontalGradient(
                             0f to Color.Transparent,
-                            0.2f to topSheenColor,
-                            0.8f to topSheenColor,
+                            0.2f to colors.topSheenColor,
+                            0.8f to colors.topSheenColor,
                             1f to Color.Transparent,
                             startX = sheenInsetX,
                             endX = size.width - sheenInsetX
@@ -433,8 +362,8 @@ fun TactileGameButton(
                     drawLine(
                         brush = Brush.horizontalGradient(
                             0f to Color.Transparent,
-                            0.25f to bottomCushionColor,
-                            0.75f to bottomCushionColor,
+                            0.25f to colors.bottomCushionColor,
+                            0.75f to colors.bottomCushionColor,
                             1f to Color.Transparent,
                             startX = sheenInsetX,
                             endX = size.width - sheenInsetX
@@ -447,7 +376,7 @@ fun TactileGameButton(
 
                 // Hairline metallic/porcelain gradient border
                 drawRoundRect(
-                    brush = borderBrush,
+                    brush = colors.borderBrush,
                     topLeft = Offset(strokePx / 2f, strokePx / 2f),
                     size = Size(size.width - strokePx, size.height - strokePx),
                     cornerRadius = CornerRadius(
@@ -464,7 +393,7 @@ fun TactileGameButton(
             leadingContent?.invoke()
             Text(
                 text = text,
-                color = textColor,
+                color = colors.textColor,
                 fontSize = fontSize,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.3.sp,
@@ -489,8 +418,8 @@ fun RoyalGameDialog(
     scrollHeaderShadow: Boolean = false,
     eyebrow: String? = null,
     headerColor: Color? = null,
-    eyebrowColor: Color = BrassGoldBright,
-    titleColor: Color = EspressoBtnText,
+    eyebrowColor: Color? = null,
+    titleColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(
@@ -513,12 +442,6 @@ fun RoyalGameDialog(
             ) + fadeIn(tween(180))
         ) {
             val tc = TrumpTheme.colors
-            val headerBrush = when {
-                tc.isDark -> Brush.verticalGradient(listOf(tc.modalHeaderBg, tc.modalHeaderBg))
-                headerColor != null -> Brush.verticalGradient(listOf(headerColor, headerColor))
-                else -> Brush.verticalGradient(listOf(tc.primaryBtnTop, tc.primaryBtnBottom))
-            }
-            val headerTitle = if (tc.isDark) tc.textPrimary else titleColor
             val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
             val dialogScrollState = rememberScrollState()
             Surface(
@@ -535,7 +458,7 @@ fun RoyalGameDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(headerBrush)
+                            .background(tc.dialogHeaderBrush(headerColor))
                             .shadow(
                                 elevation = if (scrollHeaderShadow && dialogScrollState.value > 0) 5.dp else 0.dp,
                                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -550,7 +473,7 @@ fun RoyalGameDialog(
                             if (!eyebrow.isNullOrBlank()) {
                                 Text(
                                     text = eyebrow,
-                                    color = if (tc.isDark) tc.brightGold else eyebrowColor,
+                                    color = tc.dialogEyebrow(eyebrowColor),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.1.sp
@@ -558,7 +481,7 @@ fun RoyalGameDialog(
                             }
                             Text(
                                 text = title,
-                                color = headerTitle,
+                                color = tc.dialogTitle(titleColor),
                                 fontFamily = TrumpUiFontFamily,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -576,8 +499,8 @@ fun RoyalGameDialog(
                         if (dismissible) {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.65f)),
+                                color = tc.dialogCloseSurface,
+                                border = BorderStroke(1.dp, tc.dialogCloseBorder),
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .size(30.dp)
@@ -588,7 +511,7 @@ fun RoyalGameDialog(
                                     Icon(
                                         imageVector = Icons.Filled.Close,
                                         contentDescription = stringResource(R.string.common_close),
-                                        tint = if (tc.isDark) tc.textPrimary else EspressoBtnText,
+                                        tint = tc.dialogTitle(),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

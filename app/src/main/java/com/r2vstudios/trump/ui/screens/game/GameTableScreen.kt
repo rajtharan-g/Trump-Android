@@ -875,8 +875,8 @@ fun GameTableScreen(
                     onClick = onExitToMenu,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (tc.isDark) tc.primaryBtnTop else Color(0xFF231709),
-                        contentColor = if (tc.isDark) tc.primaryBtnText else Color(0xFFFAF6EE)
+                        containerColor = tc.actionSurface,
+                        contentColor = tc.onActionSurface
                     ),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {

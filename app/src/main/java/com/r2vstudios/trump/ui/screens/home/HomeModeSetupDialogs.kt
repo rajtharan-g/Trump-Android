@@ -53,14 +53,7 @@ import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
-import com.r2vstudios.trump.ui.theme.ClubColors
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-
-private val ClubColors.setupSelectionBackground: Color
-    get() = if (isDark) softGoldTint else primaryBtnTop
-
-private val ClubColors.setupSelectionText: Color
-    get() = if (isDark) brightGold else primaryBtnText
 
 @Composable
 internal fun RoundsPickerRow(
@@ -76,7 +69,7 @@ internal fun RoundsPickerRow(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (selected) tc.parchmentAccent else tc.elevatedSurface,
-                    border = BorderStroke(1.5.dp, if (selected) Color(0xFFD4AF37) else tc.border),
+                    border = BorderStroke(1.5.dp, if (selected) tc.medallionGold else tc.border),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(72.dp)
@@ -111,10 +104,10 @@ internal fun RoundsPickerRow(
                                 Surface(
                                     modifier = Modifier.size(22.dp),
                                     shape = RoundedCornerShape(50),
-                                    color = Color(0xFF231709)
+                                    color = tc.actionSurface
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.home_mode_setup_dialogs_selected), tint = Color(0xFFFAF6EE), modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.home_mode_setup_dialogs_selected), tint = tc.onActionSurface, modifier = Modifier.size(15.dp))
                                     }
                                 }
                             } else {
@@ -209,17 +202,17 @@ internal fun PlayOnlineSetupDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(stringResource(R.string.home_mode_setup_dialogs_online_table), color = if (tc.isDark) tc.brightGold else Color(0xFFD4AF37), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                        Text(stringResource(R.string.home_mode_setup_dialogs_play_online), color = if (tc.isDark) tc.textPrimary else Color(0xFFFAF6EE), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.home_mode_setup_dialogs_online_table), color = tc.modalEyebrow, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Text(stringResource(R.string.home_mode_setup_dialogs_play_online), color = tc.modalTitle, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Surface(
                         modifier = Modifier.size(32.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss),
                         shape = RoundedCornerShape(50),
-                        color = Color(0xFF3A2B1E),
-                        border = BorderStroke(1.dp, Color(0xFF806437))
+                        color = tc.modalControl,
+                        border = BorderStroke(1.dp, tc.modalControlBorder)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close), tint = Color(0xFFFAF6EE), modifier = Modifier.size(17.dp))
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close), tint = tc.modalTitle, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -344,8 +337,8 @@ internal fun FriendsSetupDialog(
                     }
                 },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = if (tc.isDark) tc.elevatedSurface else Color.Transparent,
-                    unfocusedContainerColor = if (tc.isDark) tc.elevatedSurface else Color.Transparent,
+                    focusedContainerColor = tc.outlinedFieldSurface,
+                    unfocusedContainerColor = tc.outlinedFieldSurface,
                     focusedBorderColor = tc.goldAccent,
                     unfocusedBorderColor = tc.border,
                     focusedLabelColor = tc.goldAccent,

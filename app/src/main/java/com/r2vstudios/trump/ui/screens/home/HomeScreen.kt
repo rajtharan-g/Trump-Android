@@ -463,7 +463,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = userProfile?.displayName?.ifBlank { "Player" } ?: "Player",
-                            color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
+                            color = tc.controlText,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -534,7 +534,7 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = displayedCoinBalance.toString(),
-                                    color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
+                                    color = tc.controlText,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -575,7 +575,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Filled.Settings,
                             contentDescription = stringResource(R.string.settings_settings),
-                            tint = if (tc.isDark) tc.goldAccent else Color(0xFFC89D54),
+                            tint = tc.navigationIcon,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1077,7 +1077,7 @@ private fun CompactModeCard(
     )
     val borderColor by animateColorAsState(
         targetValue = if (pressed) tc.brightGold else when (visual) {
-            ModeTileVisual.FRIENDS -> if (tc.isDark) tc.goldAccent else Color(0xFFD4AF37)
+            ModeTileVisual.FRIENDS -> tc.medallionGold
             ModeTileVisual.COMPUTER -> if (tc.isDark) tc.border else Color(0xFFC5B393)
             else -> if (primary) tc.goldAccent else tc.border
         },

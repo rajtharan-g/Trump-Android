@@ -16,11 +16,14 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.r2vstudios.trump.ui.components.TactileButtonTone
 
 @Immutable
 data class ClubColors(
@@ -46,6 +49,44 @@ data class ClubColors(
     val shadowTint: Color,
     val isDark: Boolean
 ) {
+    val modalTitle: Color get() = if (isDark) textPrimary else CardIvory
+    val modalEyebrow: Color get() = if (isDark) brightGold else medallionGold
+    val modalControl: Color get() = if (isDark) elevatedSurface else Color(0xFF3A2B1E)
+    val modalControlBorder: Color get() = if (isDark) border else Color(0xFF806437)
+
+    fun dialogHeaderBrush(customColor: Color?): Brush {
+        val solid = if (isDark) modalHeaderBg else customColor
+        return Brush.verticalGradient(
+            if (solid == null) listOf(primaryBtnTop, primaryBtnBottom) else listOf(solid, solid)
+        )
+    }
+
+    fun dialogTitle(customColor: Color? = null): Color =
+        if (isDark) textPrimary else customColor ?: EspressoBtnText
+
+    fun dialogEyebrow(customColor: Color?): Color =
+        (if (isDark) null else customColor) ?: brightGold
+
+    val dialogCloseSurface: Color get() = Color.White.copy(alpha = 0.14f)
+    val dialogCloseBorder: Color get() = goldAccent.copy(alpha = 0.65f)
+    val actionSurface: Color get() = if (isDark) primaryBtnTop else modalHeaderBg
+    val onActionSurface: Color get() = if (isDark) primaryBtnText else CardIvory
+    val controlText: Color get() = if (isDark) textPrimary else modalHeaderBg
+    val fieldBorder: Color get() = if (isDark) border else subtleBorder
+    val outlinedFieldSurface: Color get() = if (isDark) elevatedSurface else Color.Transparent
+    val decorativeRedSuit: Color get() = if (isDark) Color(0xFFFF6B63) else SuitRed
+    val decorativeBlackSuit: Color get() = if (isDark) textPrimary else SuitBlack
+    val setupSelectionBackground: Color get() = if (isDark) softGoldTint else primaryBtnTop
+    val setupSelectionText: Color get() = if (isDark) brightGold else primaryBtnText
+    val destructiveAccent: Color get() = if (isDark) danger else Color(0xFFC93B2B)
+    val onDestructiveAccent: Color get() = if (isDark) Color(0xFF1A0908) else CardIvory
+    val onDanger: Color get() = if (isDark) onDestructiveAccent else Color.White
+    val onSuccess: Color get() = if (isDark) DarkCtaText else Color.White
+    val connectedAccountIcon: Color get() = if (isDark) success else Color(0xFF01875F)
+    val selectionBadge: Color get() = if (isDark) success else Color(0xFF147D59)
+    val navigationIcon: Color get() = if (isDark) goldAccent else Color(0xFFC89D54)
+    val mutedGoldBorder: Color get() = if (isDark) border else Color(0xFFDFC48C)
+    val neutralTrack: Color get() = if (isDark) border else Color(0xFFE5DCC5)
     val primaryBtnTop: Color get() = primaryBtnGradient.first
     val primaryBtnBottom: Color get() = primaryBtnGradient.second
 
@@ -92,9 +133,9 @@ data class ClubColors(
             bgWarmEnd = DarkBgWarm,
             surface = DarkSurface,
             elevatedSurface = DarkSurfaceElevated,
-            modalHeaderBg = Color(0xFF140E09),
+            modalHeaderBg = Color(0xFF291B13),
             border = DarkBorder,
-            subtleBorder = Color(0xFF3B2C20),
+            subtleBorder = Color(0xFF705540),
             textPrimary = DarkTextPrimary,
             textSecondary = DarkTextSecondary,
             goldAccent = DarkBrassGold,
@@ -105,7 +146,7 @@ data class ClubColors(
             primaryBtnGradient = DarkCtaTop to DarkCtaBottom,
             cardFaceGradient = CreamSurface to CreamSurface,
             primaryBtnText = DarkCtaText,
-            seatBadgeBg = Color(0xFF261C14),
+            seatBadgeBg = Color(0xFF39281E),
             shadowTint = Color.Black,
             isDark = true
         )
@@ -143,6 +184,10 @@ private val DarkTrumpColorScheme = darkColorScheme(
     onSecondary = DarkCtaText,
     secondaryContainer = ClubColors.dark.elevatedSurface,
     onSecondaryContainer = ClubColors.dark.textPrimary,
+    tertiary = ClubColors.dark.textSecondary,
+    onTertiary = ClubColors.dark.primaryBtnText,
+    tertiaryContainer = ClubColors.dark.elevatedSurface,
+    onTertiaryContainer = ClubColors.dark.textPrimary,
     background = ClubColors.dark.bgBase,
     onBackground = ClubColors.dark.textPrimary,
     surface = ClubColors.dark.surface,
@@ -158,12 +203,14 @@ private val DarkTrumpColorScheme = darkColorScheme(
     surfaceContainerLow = DarkBgTop,
     surfaceContainer = DarkSurface,
     surfaceContainerHigh = DarkSurfaceElevated,
-    surfaceContainerHighest = Color(0xFF38291E),
+    surfaceContainerHighest = Color(0xFF553E2F),
     inverseSurface = BeigeLight,
     inverseOnSurface = EspressoPrimary,
     inversePrimary = EspressoBtnTop,
     error = ClubColors.dark.danger,
-    onError = Color(0xFF1A0908)
+    onError = ClubColors.dark.onDanger,
+    errorContainer = Color(0xFF542923),
+    onErrorContainer = Color(0xFFFFDAD3)
 )
 
 object TrumpTheme {
@@ -212,4 +259,90 @@ fun TrumpTheme(
             )
         }
     }
+}
+
+
+internal data class TactileButtonColors(
+    val surfaceBrush: Brush,
+    val topSheenColor: Color,
+    val bottomCushionColor: Color,
+    val borderBrush: Brush,
+    val textColor: Color
+)
+
+internal fun ClubColors.tactileButtonColors(tone: TactileButtonTone): TactileButtonColors {
+    val surfaceBrush = when (tone) {
+        TactileButtonTone.PRIMARY -> {
+            val topLift = if (isDark) {
+                lerp(primaryBtnTop, Color(0xFFFFE19C), 0.24f)
+            } else {
+                lerp(primaryBtnTop, Color(0xFF725034), 0.24f)
+            }
+            Brush.verticalGradient(
+                0f to topLift,
+                0.42f to primaryBtnTop,
+                1f to primaryBtnBottom
+            )
+        }
+        TactileButtonTone.SECONDARY -> {
+            if (isDark) {
+                val topSatin = lerp(elevatedSurface, Color(0xFF573F30), 0.30f)
+                Brush.verticalGradient(
+                    0f to topSatin,
+                    0.5f to elevatedSurface,
+                    1f to surface
+                )
+            } else {
+                val bottomWarmth = lerp(elevatedSurface, bgWarmEnd, 0.40f)
+                Brush.verticalGradient(
+                    0f to Color(0xFFFFFFFF),
+                    0.48f to surface,
+                    1f to bottomWarmth
+                )
+            }
+        }
+        TactileButtonTone.DANGER -> Brush.verticalGradient(
+            0f to Color(0xFFD84E49),
+            0.45f to DangerCoral,
+            1f to Color(0xFF94221E)
+        )
+    }
+
+    val topSheenColor = when (tone) {
+        TactileButtonTone.PRIMARY -> if (isDark) Color(0xFFFFF4D2).copy(alpha = 0.42f) else Color(0xFFFFE6B8).copy(alpha = 0.26f)
+        TactileButtonTone.SECONDARY -> if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.90f)
+        TactileButtonTone.DANGER -> Color.White.copy(alpha = 0.28f)
+    }
+    val bottomCushionColor = when (tone) {
+        TactileButtonTone.PRIMARY -> Color.Black.copy(alpha = if (isDark) 0.16f else 0.24f)
+        TactileButtonTone.SECONDARY -> if (isDark) Color.Black.copy(alpha = 0.26f) else goldAccent.copy(alpha = 0.12f)
+        TactileButtonTone.DANGER -> Color.Black.copy(alpha = 0.24f)
+    }
+    val borderBrush = when (tone) {
+        TactileButtonTone.PRIMARY -> Brush.verticalGradient(
+            listOf(
+                brightGold.copy(alpha = if (isDark) 0.72f else 0.56f),
+                goldAccent.copy(alpha = 0.20f)
+            )
+        )
+        TactileButtonTone.SECONDARY -> Brush.verticalGradient(
+            listOf(
+                if (isDark) border.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.85f),
+                border.copy(alpha = if (isDark) 0.34f else 0.42f)
+            )
+        )
+        TactileButtonTone.DANGER -> Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFB4B0).copy(alpha = 0.55f),
+                Color(0xFF6B1A17).copy(alpha = 0.34f)
+            )
+        )
+    }
+    val textColor = when (tone) {
+        TactileButtonTone.PRIMARY -> primaryBtnText
+        TactileButtonTone.SECONDARY -> textPrimary
+        TactileButtonTone.DANGER -> Color.White
+    }
+
+    return TactileButtonColors(surfaceBrush, topSheenColor, bottomCushionColor, borderBrush, textColor)
 }

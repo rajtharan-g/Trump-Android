@@ -196,7 +196,7 @@ fun TrickSchoolScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.common_back),
-                        tint = if (tc.isDark) tc.goldAccent else Color(0xFFC89D54),
+                        tint = tc.navigationIcon,
                         modifier = Modifier.padding(7.dp)
                     )
                 }

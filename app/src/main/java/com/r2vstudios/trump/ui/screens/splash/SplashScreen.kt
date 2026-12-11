@@ -67,8 +67,6 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
-import com.r2vstudios.trump.ui.theme.SuitBlack
-import com.r2vstudios.trump.ui.theme.SuitRed
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlinx.coroutines.delay
@@ -158,13 +156,13 @@ fun SplashScreen(
 
     val tc = TrumpTheme.colors
     val compactSplash = LocalConfiguration.current.screenHeightDp < 660
-    val suitRedTint = if (tc.isDark) Color(0xFFFF6B63) else SuitRed
-    val suitDarkTint = if (tc.isDark) tc.textPrimary else SuitBlack
+    val suitRedTint = tc.decorativeRedSuit
+    val suitDarkTint = tc.decorativeBlackSuit
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF6F0E3))
+            .background(tc.bgBase)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -357,7 +355,7 @@ fun SplashScreen(
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(
-                                    Brush.horizontalGradient(listOf(BrassGold, BrassGoldBright))
+                                    Brush.horizontalGradient(listOf(tc.goldAccent, tc.brightGold))
                                 )
                         )
                     }

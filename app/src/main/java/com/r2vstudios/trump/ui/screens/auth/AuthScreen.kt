@@ -149,7 +149,7 @@ fun AuthScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
-                            tint = Color(0xFF231709),
+                            tint = tc.controlText,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -233,7 +233,7 @@ fun AuthScreen(
             Box {
                 Text(
                     text = "♠",
-                    color = Color(0xFFD4AF37).copy(alpha = 0.05f),
+                    color = tc.medallionGold.copy(alpha = 0.05f),
                     fontSize = 112.sp,
                     lineHeight = 112.sp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 0.dp)
@@ -272,7 +272,7 @@ fun AuthScreen(
                         onClick = { showEditProfile = true },
                         shape = RoundedCornerShape(14.dp),
                         color = tc.warmPanel,
-                        border = BorderStroke(1.dp, if (tc.isDark) tc.border else Color(0xFFDFC48C)),
+                        border = BorderStroke(1.dp, tc.mutedGoldBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -283,13 +283,13 @@ fun AuthScreen(
                             Surface(
                                 shape = CircleShape,
                                 color = avatarBackgroundColor(preferences.avatarIcon),
-                                border = BorderStroke(2.dp, Color(0xFFD4AF37)),
+                                border = BorderStroke(2.dp, tc.medallionGold),
                                 modifier = Modifier.size(52.dp).clip(CircleShape)
                             ) {
                                 UserAvatarContent(
                                     photoUrl = activeUser?.photoUrl?.takeUnless { preferences.useCustomAvatar },
                                     fallbackText = preferences.avatarIcon,
-                                    fallbackColor = Color(0xFF231709),
+                                    fallbackColor = tc.controlText,
                                     fallbackFontSize = 26.sp,
                                     modifier = Modifier.clip(CircleShape)
                                 )
@@ -304,7 +304,7 @@ fun AuthScreen(
                                 )
                                 Text(
                                     text = activeHandle,
-                                    color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
+                                    color = tc.controlText,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -387,14 +387,14 @@ fun AuthScreen(
                         Button(
                             onClick = { showSignOutConfirm = true },
                             enabled = !isBusy,
-                            border = BorderStroke(1.5.dp, if (tc.isDark) tc.border else Color(0xFF231709)),
+                            border = BorderStroke(1.5.dp, if (tc.isDark) tc.border else tc.controlText),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = tc.ivoryControl,
-                                contentColor = if (tc.isDark) tc.textPrimary else Color(0xFF231709)),
+                                contentColor = tc.controlText),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text(stringResource(R.string.auth_log_out), color = if (tc.isDark) tc.textPrimary else Color(0xFF231709), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.auth_log_out), color = tc.controlText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -438,15 +438,15 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HorizontalDivider(color = Color(0xFFE5DCC5), thickness = 1.dp)
+                HorizontalDivider(color = tc.neutralTrack, thickness = 1.dp)
                 OutlinedButton(
                     onClick = { deleteConfirmation = ""; showDeleteConfirm = true },
                     enabled = !isBusy,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0x4DC93B2B)),
+                    border = BorderStroke(1.dp, tc.destructiveAccent.copy(alpha = 77f / 255f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0x0DC93B2B),
-                        contentColor = Color(0xFFC93B2B)
+                        containerColor = tc.destructiveAccent.copy(alpha = 13f / 255f),
+                        contentColor = tc.destructiveAccent
                     ),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
@@ -454,7 +454,7 @@ fun AuthScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (!isSignedInAccount) stringResource(R.string.auth_reset_guest_data) else stringResource(R.string.auth_delete_account_data),
-                        color = Color(0xFFC93B2B),
+                        color = tc.destructiveAccent,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -474,7 +474,7 @@ fun AuthScreen(
                         providerToUnlink = null
                         viewModel.unlinkProvider(providerId)
                     }
-                ) { Text(stringResource(R.string.auth_unlink_2), color = Color(0xFFC93B2B)) }
+                ) { Text(stringResource(R.string.auth_unlink_2), color = tc.destructiveAccent) }
             },
             dismissButton = {
                 TextButton(onClick = { providerToUnlink = null }) { Text(stringResource(R.string.auth_keep_connected)) }
@@ -525,11 +525,11 @@ fun AuthScreen(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF231709),
-                        contentColor = Color(0xFFFAF6EE)
+                        containerColor = tc.actionSurface,
+                        contentColor = tc.onActionSurface
                     ),
                     modifier = Modifier.weight(1f)
-                ) { Text(stringResource(R.string.auth_log_out), color = Color(0xFFFAF6EE), fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.auth_log_out), color = tc.onActionSurface, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -608,10 +608,10 @@ fun AuthScreen(
                     enabled = !isBusy && (isGuestAccount || deleteConfirmation.equals("DELETE", ignoreCase = true)),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFC93B2B),
-                        contentColor = Color(0xFFFAF6EE),
-                        disabledContainerColor = Color(0xFFC93B2B).copy(alpha = 0.4f),
-                        disabledContentColor = Color(0xFFFAF6EE).copy(alpha = 0.4f)
+                        containerColor = tc.destructiveAccent,
+                        contentColor = tc.onDestructiveAccent,
+                        disabledContainerColor = tc.destructiveAccent.copy(alpha = 0.4f),
+                        disabledContentColor = tc.onDestructiveAccent.copy(alpha = 0.4f)
                     ),
                     modifier = Modifier.weight(1f)
                 ) { Text(if (isGuestAccount) stringResource(R.string.auth_reset_data) else stringResource(R.string.auth_delete), fontWeight = FontWeight.Bold) }
@@ -640,15 +640,15 @@ private fun AccountProviderRow(
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = Color(0xFFFAF6EE),
-            border = BorderStroke(1.dp, Color(0xFFE5DCC5)),
+            color = tc.ivoryPanel,
+            border = BorderStroke(1.dp, tc.neutralTrack),
             modifier = Modifier.size(42.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
             if (isGoogle) {
                 GoogleGLogo(Modifier.size(26.dp))
             } else {
-                Icon(Icons.Filled.SportsEsports, contentDescription = null, tint = Color(0xFF01875F), modifier = Modifier.size(26.dp))
+                Icon(Icons.Filled.SportsEsports, contentDescription = null, tint = tc.connectedAccountIcon, modifier = Modifier.size(26.dp))
             }
             }
         }
@@ -675,7 +675,7 @@ private fun AccountProviderRow(
             Surface(
                 shape = CircleShape,
                 color = tc.ivoryControl,
-                border = BorderStroke(1.dp, Color(0xFFD4AF37)),
+                border = BorderStroke(1.dp, tc.medallionGold),
                 modifier = Modifier.clip(CircleShape).clickable(enabled = enabled, onClick = onConnect)
             ) {
                 Text(connectLabel, color = tc.bronzeLabel, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))

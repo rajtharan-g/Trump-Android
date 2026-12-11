@@ -227,7 +227,7 @@ fun NotificationsScreen(
                 Icon(
                     imageVector = if (showNotificationSettings) Icons.Filled.Close else Icons.Filled.Notifications,
                     contentDescription = if (showNotificationSettings) stringResource(R.string.notifications_hide_notification_settings) else stringResource(R.string.notifications_notification_settings),
-                    tint = if (tc.isDark) tc.goldAccent else Color(0xFFC89D54),
+                    tint = tc.navigationIcon,
                     modifier = Modifier.padding(8.dp)
                 )
             }
@@ -704,7 +704,7 @@ private fun NotificationItemCard(
             color = if (item.isRead) {
                 if (tc.isDark) tc.border else Color(0xFFDFD4BE)
             } else {
-                if (tc.isDark) tc.goldAccent else Color(0xFFD4AF37)
+                tc.medallionGold
             }
         ),
         shadowElevation = if (!item.isRead) 2.dp else 0.dp,

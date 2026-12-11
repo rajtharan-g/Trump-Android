@@ -59,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -88,7 +87,6 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.EspressoSecondary
-import com.r2vstudios.trump.ui.theme.ExactGreen
 import com.r2vstudios.trump.ui.theme.OakDark
 import com.r2vstudios.trump.ui.theme.OakLight
 import com.r2vstudios.trump.ui.theme.OakMid
@@ -595,8 +593,8 @@ fun OnlineLobbyScreen(
                         Button(
                             onClick = { shareInvite(context, inviteText, preferWhatsApp = true) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ExactGreen,
-                                contentColor = Color.White
+                                containerColor = tc.success,
+                                contentColor = tc.onSuccess
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1.4f)
@@ -617,7 +615,7 @@ fun OnlineLobbyScreen(
                         if (copiedNotice) {
                             Button(
                                 onClick = {},
-                                colors = ButtonDefaults.buttonColors(containerColor = ExactGreen, contentColor = Color.White),
+                                colors = ButtonDefaults.buttonColors(containerColor = tc.success, contentColor = tc.onSuccess),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -746,8 +744,8 @@ fun OnlineLobbyScreen(
                         if (exitAfterLeave) onBack()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFC93B2B),
-                        contentColor = Color.White
+                        containerColor = tc.destructiveAccent,
+                        contentColor = tc.onDanger
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).height(48.dp)

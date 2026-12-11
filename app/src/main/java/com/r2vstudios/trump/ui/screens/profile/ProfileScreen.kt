@@ -1239,7 +1239,7 @@ private fun BadgeInspectionDialog(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.2.sp
                             )
-                            Text(badge.label, color = if (tc.isDark) tc.textPrimary else Color(0xFFFAF6EE), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(badge.label, color = tc.modalTitle, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Surface(
                             onClick = onClose,
@@ -1310,7 +1310,7 @@ private fun BadgeInspectionDialog(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = tc.parchmentPanel,
-                                border = BorderStroke(1.dp, if (tc.isDark) tc.border else Color(0xFFDFC48C))
+                                border = BorderStroke(1.dp, tc.mutedGoldBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1327,7 +1327,7 @@ private fun BadgeInspectionDialog(
                                     } else "+${badge.rewardAmount} XP"
                                     Text(
                                         rewardLabel,
-                                        color = if (tc.isDark) tc.textPrimary else Color(0xFF231709),
+                                        color = tc.controlText,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1352,7 +1352,7 @@ private fun BadgeInspectionDialog(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = tc.parchmentPanel,
-                            border = BorderStroke(1.dp, if (tc.isDark) tc.border else Color(0xFFDFC48C)),
+                            border = BorderStroke(1.dp, tc.mutedGoldBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1405,7 +1405,7 @@ private fun BadgeInspectionDialog(
                         LinearProgressIndicator(
                             progress = { (badge.progress.toFloat() / badge.goal).coerceIn(0f, 1f) },
                             color = Color(0xFFD4AF37),
-                            trackColor = if (tc.isDark) tc.border else Color(0xFFE5DCC5),
+                            trackColor = tc.neutralTrack,
                             strokeCap = StrokeCap.Round,
                             drawStopIndicator = {},
                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))

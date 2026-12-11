@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,8 +36,6 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.ui.theme.TrumpTheme
-
-internal val ProfileAntiqueGold = Color(0xFFD4AF37)
 
 @Composable
 internal fun AvatarPickerGrid(
@@ -110,8 +107,8 @@ internal fun AvatarPickerGrid(
                                             else -> 1.dp
                                         },
                                         color = when {
-                                            selected -> ProfileAntiqueGold
-                                            previewed -> ProfileAntiqueGold.copy(alpha = 0.65f)
+                                            selected -> tc.medallionGold
+                                            previewed -> tc.medallionGold.copy(alpha = 0.65f)
                                             else -> tc.border
                                         },
                                         shape = CircleShape
@@ -148,14 +145,14 @@ internal fun AvatarPickerGrid(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .size(18.dp)
-                                        .background(Color(0xFF147D59), CircleShape)
-                                        .border(1.dp, Color.White, CircleShape),
+                                        .background(tc.selectionBadge, CircleShape)
+                                        .border(1.dp, tc.onSuccess, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         Icons.Filled.Check,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = tc.onSuccess,
                                         modifier = Modifier.size(12.dp)
                                     )
                                 }

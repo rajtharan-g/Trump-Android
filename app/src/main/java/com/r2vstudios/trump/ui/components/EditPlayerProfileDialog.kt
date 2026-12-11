@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,8 +59,6 @@ import com.r2vstudios.trump.domain.model.CountryOption
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
-private val ProfileFieldBorder = Color(0xFFD5C8B2)
-private val ProfileEspresso = Color(0xFF231709)
 private const val PlayerNameCharacter =
     """(?:[A-Za-z0-9_]|[\x{2639}\x{263A}\x{1F600}-\x{1F644}\x{1F910}-\x{1F92F}\x{1F970}-\x{1F976}]\uFE0F?)"""
 private val PlayerNamePattern = Regex("$PlayerNameCharacter+(?: $PlayerNameCharacter+)*")
@@ -112,8 +109,8 @@ fun EditPlayerProfileDialog(
         onDismiss = onDismiss,
         scrollHeaderShadow = true,
         eyebrow = "CLUB IDENTITY",
-        headerColor = ProfileEspresso,
-        eyebrowColor = ProfileAntiqueGold
+        headerColor = tc.modalHeaderBg,
+        eyebrowColor = tc.modalEyebrow
     ) {
         AvatarPickerGrid(
             catalog = avatarCatalog,
@@ -163,11 +160,11 @@ fun EditPlayerProfileDialog(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = (tc.fieldSurface),
-                    contentColor = if (tc.isDark) tc.textPrimary else ProfileEspresso,
+                    contentColor = tc.controlText,
                     border = if (countryFocused || countryMenuExpanded) {
-                        BorderStroke(1.5.dp, ProfileAntiqueGold)
+                        BorderStroke(1.5.dp, tc.medallionGold)
                     } else {
-                        BorderStroke(1.dp, if (tc.isDark) tc.border else ProfileFieldBorder)
+                        BorderStroke(1.dp, tc.fieldBorder)
                     },
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .onFocusChanged { countryFocused = it.isFocused }
@@ -180,7 +177,7 @@ fun EditPlayerProfileDialog(
                         Text(selectedCountry.flag, fontSize = 19.sp)
                         Text(
                             selectedCountry.name,
-                            color = if (tc.isDark) tc.textPrimary else ProfileEspresso,
+                            color = tc.controlText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f).padding(start = 9.dp)
@@ -188,7 +185,7 @@ fun EditPlayerProfileDialog(
                         Icon(
                             Icons.Filled.KeyboardArrowDown,
                             contentDescription = stringResource(R.string.edit_player_profile_choose_country),
-                            tint = if (tc.isDark) tc.textPrimary else ProfileEspresso
+                            tint = tc.controlText
                         )
                     }
                 }
@@ -230,7 +227,7 @@ fun EditPlayerProfileDialog(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAF6EE), contentColor = Color(0xFF231709)),
+                colors = ButtonDefaults.buttonColors(containerColor = tc.ivoryControl, contentColor = tc.controlText),
                 modifier = Modifier.weight(1f).height(48.dp)
             ) { Text(stringResource(R.string.common_cancel), fontWeight = FontWeight.SemiBold) }
             Button(
@@ -248,7 +245,7 @@ fun EditPlayerProfileDialog(
                     onDismiss()
                 },
                 enabled = !nameChanged || validName,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF231709), contentColor = Color(0xFFFAF6EE)),
+                colors = ButtonDefaults.buttonColors(containerColor = tc.actionSurface, contentColor = tc.onActionSurface),
                 modifier = Modifier.weight(1f).height(48.dp)
             ) { Text(stringResource(R.string.common_save), fontWeight = FontWeight.Bold) }
         }
@@ -259,7 +256,7 @@ fun EditPlayerProfileDialog(
 @Composable
 private fun ProfileNameField(name: String, onNameChange: (String) -> Unit, isError: Boolean) {
     val tc = TrumpTheme.colors
-    val fieldText = if (tc.isDark) tc.textPrimary else ProfileEspresso
+    val fieldText = tc.controlText
     val fieldSurface = tc.fieldSurface
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(12.dp)
@@ -270,8 +267,8 @@ private fun ProfileNameField(name: String, onNameChange: (String) -> Unit, isErr
         focusedContainerColor = fieldSurface,
         unfocusedContainerColor = fieldSurface,
         errorContainerColor = fieldSurface,
-        focusedBorderColor = ProfileAntiqueGold,
-        unfocusedBorderColor = if (tc.isDark) tc.border else ProfileFieldBorder
+        focusedBorderColor = tc.medallionGold,
+        unfocusedBorderColor = tc.fieldBorder
     )
     BasicTextField(
         value = name,
@@ -344,12 +341,12 @@ private fun AvatarUnlockCard(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = ProfileEspresso,
-                    border = BorderStroke(1.dp, ProfileAntiqueGold),
+                    color = tc.modalHeaderBg,
+                    border = BorderStroke(1.dp, tc.medallionGold),
                     modifier = Modifier.align(Alignment.BottomEnd).size(17.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = ProfileAntiqueGold, modifier = Modifier.size(9.dp))
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = tc.medallionGold, modifier = Modifier.size(9.dp))
                     }
                 }
             }
@@ -386,7 +383,7 @@ private fun AvatarUnlockCard(
                         LinearProgressIndicator(
                             progress = { current.toFloat() / target },
                             modifier = Modifier.weight(1f).height(3.dp),
-                            color = ProfileAntiqueGold,
+                            color = tc.medallionGold,
                             trackColor = tc.border,
                             gapSize = 0.dp
                         )
