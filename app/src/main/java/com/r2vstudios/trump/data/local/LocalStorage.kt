@@ -45,7 +45,7 @@ data class AppPreferences(
     val tableTheme: String = "SATIN_OAK",
     val cardBackStyle: String = "EMERALD",
     val storeAppearanceUpdatedAtMs: Long = 0L,
-    val appearanceMode: String = "SYSTEM",
+    val appearanceMode: String = "LIGHT",
     val appearanceChosenByUser: Boolean = false,
     val musicEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
@@ -228,8 +228,8 @@ class LocalStorage(context: Context) {
     }
 
     private fun AppPreferences.withAppearanceDefault(): AppPreferences = when {
-        !appearanceChosenByUser -> copy(appearanceMode = "SYSTEM")
-        appearanceMode !in setOf("SYSTEM", "LIGHT", "DARK") -> copy(appearanceMode = "SYSTEM")
+        !appearanceChosenByUser -> copy(appearanceMode = "LIGHT")
+        appearanceMode !in setOf("LIGHT", "DARK") -> copy(appearanceMode = "LIGHT")
         else -> this
     }
 

@@ -54,8 +54,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -145,8 +143,6 @@ fun LeaderboardScreen(
     var sortMode by remember { mutableStateOf(LeaderboardSortMode.POINTS) }
     var currentPage by remember { mutableIntStateOf(0) }
     var sheetVisible by remember { mutableStateOf(false) }
-    var selectedTimeframe by remember { mutableStateOf("All-time") }
-    var showTimeframeMenu by remember { mutableStateOf(false) }
 
     val sortedEntries = remember(entries, sortMode, currentCountryCode) {
         val comparator = when (sortMode) {
@@ -162,7 +158,9 @@ fun LeaderboardScreen(
             LeaderboardSortMode.RATING -> compareByDescending<LeaderboardEntry> { it.skillRating }
                 .thenByDescending { it.totalPoints }
         }
-        entries.orEmpty().map { entry ->
+        entries.orEmpty()
+            .filterNot { it.isCurrentUser && it.totalPoints <= 0 }
+            .map { entry ->
             if (entry.isCurrentUser) {
                 entry.copy(
                     displayName = currentDisplayName,
@@ -171,7 +169,7 @@ fun LeaderboardScreen(
             } else {
                 entry
             }
-        }.sortedWith(comparator).mapIndexed { index, entry ->
+            }.sortedWith(comparator).mapIndexed { index, entry ->
             RankedLeaderboardItem(rank = index + 1, entry = entry)
         }
     }
@@ -242,32 +240,13 @@ fun LeaderboardScreen(
                     letterSpacing = 1.2.sp,
                     textAlign = TextAlign.Center
                 )
-                Box {
-                    Text(
-                        text = "${if (isFirebaseConfigured) "Global" else "Local"} · $selectedTimeframe ▾",
-                        color = tc.mutedLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
-                            showTimeframeMenu = true
-                        }.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                    DropdownMenu(
-                        expanded = showTimeframeMenu,
-                        onDismissRequest = { showTimeframeMenu = false }
-                    ) {
-                        listOf("All-time", "This Week", "Season").forEach { timeframe ->
-                            DropdownMenuItem(
-                                text = { Text(timeframe) },
-                                onClick = {
-                                    selectedTimeframe = timeframe
-                                    showTimeframeMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "${if (isFirebaseConfigured) "Global" else "Local"} · All-time",
+                    color = tc.mutedLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
             }
 
         }

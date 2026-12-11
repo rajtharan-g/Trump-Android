@@ -68,10 +68,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -461,30 +464,11 @@ fun ProgressScreen(
                     textAlign = TextAlign.Start
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(11.dp),
-                color = tc.softGoldTint,
-                border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .clip(RoundedCornerShape(11.dp))
-                    .clickable(onClick = onOpenClubStore)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    GoldCoinBadge(size = 24.dp)
-                    Text(displayedCoinBalance.toString(), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.profile_open_club_store),
-                        tint = tc.textPrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
+            ProgressCoinPill(
+                balance = displayedCoinBalance,
+                onClick = onOpenClubStore,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
         }
 
         Column(
@@ -495,9 +479,134 @@ fun ProgressScreen(
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            AllTimePointsCard(stats.totalPoints)
             RewardsProgressCard(stats, dailyQuestState, onPlayFirstMatch)
             PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
             ProfileBadgeShelf(stats = stats, catalog = badgeCatalog, onRefresh = onRefreshBadgeCatalog, onPlayMatch = onPlayBadgeMatch)
+        }
+    }
+}
+
+@Composable
+private fun ProgressCoinPill(
+    balance: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tc = TrumpTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val pressScale = remember { Animatable(1f) }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                role = Role.Button
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    pressScale.animateTo(0.95f, tween(durationMillis = 70))
+                    pressScale.animateTo(1f, tween(durationMillis = 100))
+                    onClick()
+                }
+            }
+            .padding(start = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = if (tc.isDark) tc.elevatedSurface else Color(0xFFEAE0CA),
+            border = BorderStroke(1.dp, Color(0xFFD4AF37)),
+            modifier = Modifier.align(Alignment.CenterStart).height(28.dp).clip(RoundedCornerShape(999.dp))
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 34.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = balance.toString(),
+                    color = tc.controlText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Surface(shape = CircleShape, color = Color(0xFFD4AF37), modifier = Modifier.size(20.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.profile_open_club_store),
+                            tint = Color(0xFF231709),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+        GoldCoinBadge(
+            size = 34.dp,
+            modifier = Modifier.align(Alignment.CenterStart).offset(x = (-5).dp)
+        )
+    }
+}
+
+@Composable
+private fun AllTimePointsCard(totalPoints: Int) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tc.creamPanel,
+        border = BorderStroke(1.dp, tc.mutedGoldBorder),
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = tc.parchmentAccent,
+                border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(23.dp))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "ALL-TIME POINTS",
+                    color = tc.antiqueGoldLabel,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.1.sp
+                )
+                Text(
+                    text = totalPoints.toString(),
+                    color = tc.textPrimary,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    text = if (totalPoints > 0) {
+                        "Your final match scores add to this total."
+                    } else {
+                        "Play your first match to start your points total."
+                    },
+                    color = tc.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }
