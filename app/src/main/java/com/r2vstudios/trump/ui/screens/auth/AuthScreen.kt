@@ -64,8 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
-import com.r2vstudios.trump.ui.components.EditHandleAvatarSheet
+import com.r2vstudios.trump.ui.components.EditPlayerProfileDialog
 import com.r2vstudios.trump.ui.components.RoyalSpadeCrest
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
@@ -73,6 +75,8 @@ import com.r2vstudios.trump.ui.components.UserAvatarContent
 import com.r2vstudios.trump.ui.components.avatarBackgroundColor
 import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
 import com.r2vstudios.trump.ui.theme.TrumpTheme
+import com.r2vstudios.trump.domain.model.ProfileCatalog
+import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.GuestNameGenerator
 import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import kotlinx.coroutines.launch
@@ -81,14 +85,18 @@ import kotlinx.coroutines.launch
 fun AuthScreen(
     viewModel: AuthViewModel,
     isWelcomeMode: Boolean = false,
-    currentAvatarIcon: String = "♠",
-    currentHandle: String = "Player",
-    onSaveInGameProfile: (String, String) -> Unit = { _, _ -> },
+    preferences: AppPreferences = AppPreferences(),
+    avatarCatalog: AvatarCatalog = ProfileCatalog.defaultAvatars,
+    unlockedAvatars: Set<String> = emptySet(),
+    experiencePoints: Int = 0,
+    onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit = {},
     onAccountDeleted: () -> Unit = {},
     onSignedInContinue: () -> Unit = {},
+    onOpenPlay: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val user by viewModel.currentUser.collectAsStateWithLifecycle()
+    val activeHandle = preferences.activePlayerHandle(user)
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -105,7 +113,7 @@ fun AuthScreen(
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var providerToUnlink by remember { mutableStateOf<String?>(null) }
-    var showEditHandleAvatar by remember { mutableStateOf(false) }
+    var showEditProfile by remember { mutableStateOf(false) }
     var deleteConfirmation by remember { mutableStateOf("") }
 
     val isSignedInAccount = user != null && user?.isGuest == false && !isWelcomeMode
@@ -302,13 +310,13 @@ fun AuthScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = avatarBackgroundColor(currentAvatarIcon),
+                                color = avatarBackgroundColor(preferences.avatarIcon),
                                 border = BorderStroke(2.dp, Color(0xFFD4AF37)),
                                 modifier = Modifier.size(52.dp).clip(CircleShape)
                             ) {
                                 UserAvatarContent(
-                                    photoUrl = null,
-                                    fallbackText = currentAvatarIcon,
+                                    photoUrl = user?.photoUrl?.takeUnless { preferences.useCustomAvatar },
+                                    fallbackText = preferences.avatarIcon,
                                     fallbackColor = Color(0xFF231709),
                                     fallbackFontSize = 26.sp,
                                     modifier = Modifier.clip(CircleShape)
@@ -331,20 +339,20 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).clickable { showEditHandleAvatar = true },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).clickable { showEditProfile = true },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("TABLE HANDLE", color = Color(0xFF9A6B1E), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                Text(currentHandle, color = Color(0xFF231709), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
+                                Text(activeHandle, color = Color(0xFF231709), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("GAME AVATAR", color = Color(0xFF9A6B1E), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                Surface(shape = CircleShape, color = avatarBackgroundColor(currentAvatarIcon), border = BorderStroke(1.dp, Color(0xFFD4AF37)), modifier = Modifier.size(32.dp)) {
+                                Surface(shape = CircleShape, color = avatarBackgroundColor(preferences.avatarIcon), border = BorderStroke(1.dp, Color(0xFFD4AF37)), modifier = Modifier.size(32.dp)) {
                                     UserAvatarContent(
-                                        photoUrl = null,
-                                        fallbackText = currentAvatarIcon,
+                                        photoUrl = user?.photoUrl?.takeUnless { preferences.useCustomAvatar },
+                                        fallbackText = preferences.avatarIcon,
                                         fallbackColor = Color(0xFF231709),
                                         fallbackFontSize = 17.sp,
                                         modifier = Modifier.clip(CircleShape)
@@ -352,7 +360,7 @@ fun AuthScreen(
                                 }
                             }
                             Box(
-                                modifier = Modifier.size(40.dp).clickable { showEditHandleAvatar = true },
+                                modifier = Modifier.size(40.dp).clickable { showEditProfile = true },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Edit, contentDescription = "Edit in-game profile", tint = tc.gold, modifier = Modifier.size(18.dp))
@@ -521,15 +529,17 @@ fun AuthScreen(
         )
     }
 
-    if (showEditHandleAvatar) {
-        EditHandleAvatarSheet(
-            currentHandle = currentHandle,
-            currentAvatar = currentAvatarIcon,
-            onDismiss = { showEditHandleAvatar = false },
-            onSave = { handle, avatar ->
-                onSaveInGameProfile(handle, avatar)
-                showEditHandleAvatar = false
-            }
+    if (showEditProfile) {
+        EditPlayerProfileDialog(
+            preferences = preferences,
+            avatarCatalog = avatarCatalog,
+            currentName = activeHandle,
+            unlockedAvatars = unlockedAvatars,
+            experiencePoints = experiencePoints,
+            photoUrl = user?.photoUrl,
+            onDismiss = { showEditProfile = false },
+            onOpenPlay = onOpenPlay,
+            onSave = onUpdatePreferences
         )
     }
 

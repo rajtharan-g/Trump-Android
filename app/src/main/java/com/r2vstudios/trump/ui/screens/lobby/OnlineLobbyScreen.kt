@@ -108,6 +108,7 @@ fun OnlineLobbyScreen(
 ) {
     val room by viewModel.currentRoom.collectAsStateWithLifecycle()
     val user by viewModel.currentUser.collectAsStateWithLifecycle()
+    val appPreferences by viewModel.appPreferences.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isMatchingPlayers by viewModel.isMatchingPlayers.collectAsStateWithLifecycle()
     val error by viewModel.errorMessage.collectAsStateWithLifecycle()
@@ -273,7 +274,7 @@ fun OnlineLobbyScreen(
                             )
                             QuickMatchSeatProgress(
                                 playerName = user?.displayName.orEmpty(),
-                                avatarIcon = user?.avatarIcon.orEmpty(),
+                                avatarIcon = appPreferences.avatarIcon,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
@@ -414,7 +415,12 @@ fun OnlineLobbyScreen(
             val isHost = activeRoom.hostId == user?.uid
             val mySeat = activeRoom.seats.firstOrNull { it.playerId == user?.uid }
             val inviteText = buildInviteMessage(activeRoom.roomCode)
-            val seatByIndex = activeRoom.seats.associateBy { it.seatIndex }
+            val seatByIndex = activeRoom.seats
+                .map { seat ->
+                    if (seat.playerId == user?.uid) seat.copy(avatarIcon = appPreferences.avatarIcon)
+                    else seat
+                }
+                .associateBy { it.seatIndex }
 
             // Visual 4-Seat Satin-Oak Table Lobby (N / W / E / S)
             Surface(
@@ -893,17 +899,17 @@ private fun TableLobbySeatNode(
                         }
                     }
                 }
-                Icon(
-                    imageVector = if (seat.isReady) Icons.Filled.CheckCircle else Icons.Filled.HourglassTop,
-                    contentDescription = null,
-                    tint = if (seat.isReady) tc.exactGreen else tc.gold,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .background(tc.surface, CircleShape)
-                        .graphicsLayer {
-                            rotationZ = if (seat.isReady) 0f else hourglassFlip
-                        }
-                )
+                if (!seat.isReady) {
+                    Icon(
+                        imageVector = Icons.Filled.HourglassTop,
+                        contentDescription = null,
+                        tint = tc.gold,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .background(tc.surface, CircleShape)
+                            .graphicsLayer { rotationZ = hourglassFlip }
+                    )
+                }
             }
 
             val cleanBotName = seat.displayName
@@ -920,7 +926,7 @@ private fun TableLobbySeatNode(
                 }
                 Text(
                     text = (if (seat.isBot) cleanBotName else seat.displayName)
-                        .replace("🤖", "") + if (seat.isHost) " ★" else "",
+                        .replace("🤖", ""),
                     color = tc.textPrimary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,

@@ -21,11 +21,16 @@ enum class TableThemeOption(val displayName: String) {
     ROYAL_EMERALD("Royal Felt"),
     ESPRESSO_LOUNGE("Dark Walnut"),
     MIDNIGHT_VELVET("Midnight Velvet"),
-    BURGUNDY_PARLOUR("Burgundy Parlour");
+    BURGUNDY_PARLOUR("Burgundy Parlour"),
+    DEEP_TEAL("Deep Teal"),
+    AMBER_WALNUT("Amber Walnut"),
+    PLUM_VELVET("Plum Velvet"),
+    SLATE_LOUNGE("Slate Lounge"),
+    FOREST_RESERVE("Forest Reserve");
 
     companion object {
         fun fromKey(key: String?): TableThemeOption =
-            entries.firstOrNull { it.name == key } ?: ROYAL_EMERALD
+            entries.firstOrNull { it.name == key } ?: SATIN_OAK
     }
 }
 
@@ -49,23 +54,52 @@ data class CountryOption(
     val flag: String
 )
 
+@Serializable
 data class AvatarUnlockMilestone(
     val icon: String,
     val name: String,
+    val rarity: String,
+    val starter: Boolean = false,
+    val minimumLevel: Int? = null,
+    val minimumWinStreak: Int? = null,
+    val googleReward: Boolean = false
+) {
+    val requiredXp: Int?
+        get() = minimumLevel?.let { (it - 1) * XpCalculator.XP_PER_LEVEL }
+
     val requirement: String
-)
+        get() = when {
+            starter -> "Available from the start"
+            minimumLevel != null -> "Reach Level $minimumLevel"
+            minimumWinStreak != null -> "Win $minimumWinStreak matches in a row"
+            googleReward -> "Save your progress with Google"
+            else -> "Available in the club store"
+        }
+}
+
+@Serializable
+data class AvatarCatalog(val avatars: List<AvatarUnlockMilestone>) {
+    fun availableAvatarsFor(owned: Set<String>): List<String> =
+        (avatars.filter { it.starter || it.icon in owned }.map { it.icon } + owned).distinct()
+
+    fun nextUnlockFor(owned: Set<String>): AvatarUnlockMilestone? =
+        avatars.firstOrNull { !it.starter && it.icon !in owned }
+}
 
 object ProfileCatalog {
-    val STARTER_AVATARS = listOf("🦁", "♠", "😎")
-
-    val AVATAR_UNLOCK_MILESTONES = listOf(
-        AvatarUnlockMilestone("🦊", "Fox", "Play 1 match or finish Trick School Lesson 1 (Follow Suit)"),
-        AvatarUnlockMilestone("🐸", "Frog", "Finish Trick School Lesson 2 (Use Trump)"),
-        AvatarUnlockMilestone("🦅", "Eagle", "Finish Trick School Lesson 3 (Make Bid)"),
-        AvatarUnlockMilestone("🐍", "Cobra", "Complete all 3 Trick School lessons"),
-        AvatarUnlockMilestone("🔥", "Flame", "Reach a 3-win streak"),
-        AvatarUnlockMilestone("👑", "Crown", "Win 5 matches"),
-        AvatarUnlockMilestone("✨", "Club Star", "Save your progress with Google")
+    val defaultAvatars = AvatarCatalog(
+        listOf(
+            AvatarUnlockMilestone("🦁", "Lion", "Starter", starter = true),
+            AvatarUnlockMilestone("♠", "Spade", "Starter", starter = true),
+            AvatarUnlockMilestone("😎", "Cool Face", "Starter", starter = true),
+            AvatarUnlockMilestone("🐸", "Frog", "Common", minimumLevel = 2),
+            AvatarUnlockMilestone("🦊", "Fox", "Uncommon", minimumLevel = 3),
+            AvatarUnlockMilestone("🦅", "Eagle", "Rare", minimumLevel = 5),
+            AvatarUnlockMilestone("🐍", "Cobra", "Epic", minimumLevel = 7),
+            AvatarUnlockMilestone("🔥", "Flame", "Elite", minimumWinStreak = 5),
+            AvatarUnlockMilestone("👑", "Crown", "Legendary", minimumLevel = 10),
+            AvatarUnlockMilestone("✨", "Club Star", "Account reward", googleReward = true)
+        )
     )
 
     val ANIMOJI_AVATARS = listOf(
@@ -84,23 +118,17 @@ object ProfileCatalog {
         "ONYX" to "Onyx",
         "CRIMSON" to "Crimson Royal",
         "SAPPHIRE" to "Midnight Sapphire",
-        "IMPERIAL" to "Imperial Grandmaster"
+        "IMPERIAL" to "Imperial Grandmaster",
+        "COPPER_SPADE" to "Copper Spade",
+        "IVORY_CLUB" to "Ivory Club",
+        "JADE_LATTICE" to "Jade Lattice",
+        "AMETHYST_CROWN" to "Amethyst Crown",
+        "INDIGO_NOCTURNE" to "Indigo Nocturne",
+        "PLATINUM_ACE" to "Platinum Ace"
     )
 
     fun cardBackLabelFor(style: String): String =
         CARD_BACK_STYLES.firstOrNull { it.first == style }?.second ?: "Classic"
-
-    fun availableAvatarsFor(unlockedAvatars: Set<String>, currentAvatar: String = ""): List<String> {
-        val earnableAvatars = AVATAR_UNLOCK_MILESTONES.map { it.icon }.toSet()
-        return (STARTER_AVATARS + unlockedAvatars.filter { it in earnableAvatars } +
-            listOfNotNull(currentAvatar.takeIf { it in STARTER_AVATARS || it in earnableAvatars }))
-            .distinct()
-    }
-
-    fun nextUnlockFor(unlockedAvatars: Set<String>): AvatarUnlockMilestone? {
-        val unlocked = STARTER_AVATARS.toSet() + unlockedAvatars
-        return AVATAR_UNLOCK_MILESTONES.firstOrNull { it.icon !in unlocked }
-    }
 
     val COUNTRIES = listOf(
         CountryOption("", "No country", "🌍"),
@@ -163,10 +191,11 @@ data class PlayerStats(
     val dailyCoinQuestEpochDay: Long = -1L,
     val completedLessons: Set<String> = emptySet(),
     val unlockedAvatars: Set<String> = setOf("🦁"),
-    val unlockedCardBacks: Set<String> = setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
-    val unlockedTableThemes: Set<String> = setOf("SATIN_OAK", "ROYAL_EMERALD"),
+    val unlockedCardBacks: Set<String> = setOf("CLASSIC", "EMERALD"),
+    val unlockedTableThemes: Set<String> = setOf(TableThemeOption.SATIN_OAK.name),
     val exactBidQuestCompleted: Boolean = false,
-    val badgeUnlockEpochMs: Map<String, Long> = emptyMap()
+    val badgeUnlockEpochMs: Map<String, Long> = emptyMap(),
+    val avatarXpAwards: Map<String, Int> = emptyMap()
 ) {
     val coins: Int
         get() = coinTransactions.values.sum().coerceAtLeast(0)
@@ -176,6 +205,31 @@ data class PlayerStats(
 
     val bidAccuracyPercent: Int
         get() = if (roundsPlayed == 0) 0 else ((exactBidsHit * 100.0) / roundsPlayed).toInt()
+}
+
+fun PlayerStats.mergeAvatarXp(other: PlayerStats, linkGuest: Boolean = false): PlayerStats {
+    val localBase = (experiencePoints.toLong() - avatarXpAwards.values.sumOf { it.toLong() }).coerceAtLeast(0)
+    val remoteBase = (other.experiencePoints.toLong() - other.avatarXpAwards.values.sumOf { it.toLong() }).coerceAtLeast(0)
+    val incoming = if (linkGuest && remoteBase > 0) {
+        other.avatarXpAwards + ("guest_${other.uid}_legacy" to remoteBase.toInt())
+    } else other.avatarXpAwards
+    val awards = (avatarXpAwards.keys + incoming.keys).associateWith { key ->
+        maxOf(avatarXpAwards[key] ?: 0, incoming[key] ?: 0)
+    }
+    val base = if (linkGuest) localBase else maxOf(localBase, remoteBase)
+    return copy(
+        experiencePoints = (base + awards.values.sumOf { it.toLong() }).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        avatarXpAwards = awards
+    )
+}
+
+fun PlayerStats.withEarnedAvatarUnlocks(catalog: AvatarCatalog = ProfileCatalog.defaultAvatars): PlayerStats {
+    val earned = catalog.avatars.filter { avatar ->
+        avatar.requiredXp?.let { experiencePoints >= it } == true ||
+            avatar.minimumWinStreak?.let { bestWinStreak >= it } == true
+    }.map { it.icon }
+    val unlocked = unlockedAvatars + earned
+    return if (unlocked == unlockedAvatars) this else copy(unlockedAvatars = unlocked)
 }
 
 fun mergeBadgeUnlockTimes(vararg sources: Map<String, Long>): Map<String, Long> {
@@ -220,7 +274,6 @@ object CoinCalculator {
     const val MATCH_WIN_BONUS = 3
     const val EXACT_BID = 1
     const val MAX_EXACT_BID_BONUS = 4
-    const val DAILY_EXACT_BID_QUEST = 10
     const val LESSON_COMPLETION = 10
 
     fun exactBidReward(exactHits: Int): Int =
@@ -296,17 +349,25 @@ object CoinShopCatalog {
         CoinCosmeticKind.AVATAR -> item.price == 0 || item.key in stats.unlockedAvatars
     }
 
-    val LOCAL_ITEMS = listOf(
-        CoinShopItem("card_back:CRIMSON", "CRIMSON", "Crimson Royal", "A bold heritage card back.", 50, CoinCosmeticKind.CARD_BACK, sortOrder = 1),
-        CoinShopItem("card_back:SAPPHIRE", "SAPPHIRE", "Midnight Sapphire", "A deep blue club classic.", 100, CoinCosmeticKind.CARD_BACK, rarity = "ROYAL_EDITION", sortOrder = 2),
-        CoinShopItem("card_back:IMPERIAL", "IMPERIAL", "Imperial Grandmaster", "A regal two-tone deck.", 150, CoinCosmeticKind.CARD_BACK, rarity = "GRANDMASTER", sortOrder = 3),
-        CoinShopItem("avatar:🦊", "🦊", "Fox", "A quick-witted club companion.", 50, CoinCosmeticKind.AVATAR, sortOrder = 4),
-        CoinShopItem("avatar:🐸", "🐸", "Frog", "A bright pond-side player.", 100, CoinCosmeticKind.AVATAR, sortOrder = 5),
-        CoinShopItem("avatar:🦅", "🦅", "Eagle", "A sharp-eyed table guest.", 150, CoinCosmeticKind.AVATAR, rarity = "ROYAL_EDITION", sortOrder = 6)
-    )
+    fun purchase(item: CoinShopItem, stats: PlayerStats, displayName: String, nowMs: Long): PlayerStats? {
+        val transactionId = "purchase_${item.id}"
+        if (item.price < 0 || isOwned(item, stats) || transactionId in stats.coinTransactions ||
+            stats.coins < item.price) return null
+        val charged = stats.copy(
+            displayName = displayName.ifBlank { stats.displayName },
+            coinTransactions = stats.coinTransactions + (transactionId to -item.price),
+            lastUpdatedEpochMs = maxOf(nowMs, stats.lastUpdatedEpochMs)
+        )
+        return when (item.kind) {
+            CoinCosmeticKind.CARD_BACK -> charged.copy(unlockedCardBacks = charged.unlockedCardBacks + item.key)
+            CoinCosmeticKind.TABLE_THEME -> charged.copy(unlockedTableThemes = charged.unlockedTableThemes + item.key)
+            CoinCosmeticKind.AVATAR -> charged.copy(unlockedAvatars = charged.unlockedAvatars + item.key)
+        }
+    }
 }
 
 object XpCalculator {
+    const val XP_PER_LEVEL = 100
     private const val COMPLETION_XP = 5
     private const val WIN_XP = 10
     private const val MAX_EXACT_BID_XP = 8

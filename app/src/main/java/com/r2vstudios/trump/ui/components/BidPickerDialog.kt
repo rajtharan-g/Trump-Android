@@ -515,7 +515,8 @@ private fun TactileBidSliderTrack(
     val trackBgColor = tc.bgWarm
     val trackGoldColor = tc.gold
     val trackGoldBrightColor = tc.goldBright
-    val notchAiColor = tc.textPrimary
+    // The suggested-bid marker should read as a light gold/ivory pin, not a black notch.
+    val notchAiColor = tc.surface
     val notchActiveColor = tc.surface.copy(alpha = 0.65f)
     val notchIdleColor = tc.border.copy(alpha = 0.5f)
     val thumbBorderColor = if (suggestedBid != null) riskColor else tc.goldBright
@@ -600,10 +601,10 @@ private fun TactileBidSliderTrack(
                 val isAiNotch = suggestedBid != null && step == suggestedBid
                 if (isAiNotch) {
                     drawCircle(
-                        color = trackGoldBrightColor.copy(alpha = 0.45f),
+                        color = trackGoldBrightColor.copy(alpha = 0.7f),
                         radius = 6.dp.toPx(),
                         center = Offset(x, centerY),
-                        style = Stroke(width = 1.6.dp.toPx())
+                        style = Stroke(width = 2.dp.toPx())
                     )
                 }
                 drawCircle(

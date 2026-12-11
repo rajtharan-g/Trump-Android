@@ -31,7 +31,7 @@ import kotlin.random.Random
 class OnlineLobbyViewModel(
     private val authRepository: AuthRepository,
     private val onlineMatchRepository: OnlineMatchRepository,
-    private val appPreferences: StateFlow<AppPreferences>,
+    val appPreferences: StateFlow<AppPreferences>,
     private val remoteConfig: RemoteConfigManager,
     private val appContext: Context? = null
 ) : ViewModel() {
@@ -68,7 +68,12 @@ class OnlineLobbyViewModel(
     init {
         viewModelScope.launch {
             authRepository.currentUser.collectLatest { user ->
-                _currentUser.value = user
+                _currentUser.value = user?.copy(
+                    avatarIcon = appPreferences.value.avatarIcon,
+                    countryCode = appPreferences.value.countryCode
+                        .takeIf { appPreferences.value.showCountryInOnline }
+                        .orEmpty()
+                )
             }
         }
     }
@@ -262,10 +267,12 @@ class OnlineLobbyViewModel(
                 _errorMessage.value = errorText("sign_in_for_online", it)
                 return null
             }
-        return base.copy(
+        val profile = base.copy(
             avatarIcon = prefs.avatarIcon,
             countryCode = prefs.countryCode.takeIf { prefs.showCountryInOnline }.orEmpty()
         )
+        _currentUser.value = profile
+        return profile
     }
 
     private fun observeRoom(roomCode: String) {

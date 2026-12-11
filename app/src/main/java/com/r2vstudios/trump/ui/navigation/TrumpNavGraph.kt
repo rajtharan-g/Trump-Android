@@ -68,6 +68,8 @@ import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolViewModel
 import com.r2vstudios.trump.ui.screens.splash.SplashScreen
 
+private const val OPEN_PLAY_REQUEST = "openPlayRequested"
+
 private object Routes {
     const val SPLASH = "splash"
     const val WELCOME_AUTH = "welcome_auth"
@@ -102,6 +104,7 @@ fun TrumpNavGraph(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val avatarCatalog by container.avatarCatalog.collectAsStateWithLifecycle()
     val currentUser by container.authRepository.currentUser.collectAsStateWithLifecycle(initialValue = null)
     val preferences by container.appPreferences.collectAsStateWithLifecycle()
     val authViewModel: AuthViewModel = viewModel(
@@ -118,6 +121,7 @@ fun TrumpNavGraph(
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
     val storeCatalog by container.storeCatalogRepository.state.collectAsStateWithLifecycle()
     val badgeCatalog by container.badgeCatalogRepository.state.collectAsStateWithLifecycle()
+    val dailyQuestState by container.remoteConfigManager.dailyQuestState.collectAsStateWithLifecycle()
     val configVersionTick by container.remoteConfigManager.configVersionTick.collectAsStateWithLifecycle()
     val firstRoundSpotlightEnabled = remember(configVersionTick) {
         container.remoteConfigManager.firstRoundSpotlightEnabled
@@ -173,6 +177,14 @@ fun TrumpNavGraph(
             localStorage = container.localStorage
         )
     )
+
+    val openPlay: () -> Unit = {
+        if (navController.popBackStack(Routes.HOME, inclusive = false)) {
+            navController.currentBackStackEntry?.savedStateHandle?.set(OPEN_PLAY_REQUEST, true)
+        } else {
+            navController.navigate(Routes.HOME) { launchSingleTop = true }
+        }
+    }
 
     LaunchedEffect(isNetworkOnline) {
         if (isNetworkOnline) {
@@ -312,7 +324,9 @@ fun TrumpNavGraph(
             )
         }
 
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { homeEntry ->
+            val openPlayRequested by homeEntry.savedStateHandle
+                .getStateFlow(OPEN_PLAY_REQUEST, false).collectAsStateWithLifecycle()
             val homeViewModel: HomeViewModel = viewModel(
                 factory = HomeViewModel.Factory(container.authRepository, container.statsRepository, container.onlineMatchRepository)
             )
@@ -336,9 +350,11 @@ fun TrumpNavGraph(
             HomeHubScreen(
                 userProfile = currentUser,
                 preferences = preferences,
+                avatarCatalog = avatarCatalog,
                 gamesPlayed = homeUiState.playerStats.gamesPlayed,
                 homePlayerStats = homeUiState.playerStats,
                 profileStats = profileUiState.stats,
+                dailyQuestState = dailyQuestState,
                 storeCatalog = storeCatalog,
                 badgeCatalog = badgeCatalog,
                 onRefreshBadgeCatalog = container::refreshBadgeCatalog,
@@ -376,6 +392,8 @@ fun TrumpNavGraph(
                     navController.navigate(Routes.SOLO_GAME)
                 },
                 onOpenRules = { navController.navigate(Routes.RULES) },
+                openPlayRequested = openPlayRequested,
+                onOpenPlayRequestConsumed = { homeEntry.savedStateHandle[OPEN_PLAY_REQUEST] = false },
                 onPlayPracticeMatch = {
                     gameViewModel.startSoloMatch(
                         3,
@@ -415,11 +433,7 @@ fun TrumpNavGraph(
                 onPurchaseCosmetic = { item ->
                     val uid = currentUser?.uid ?: "local_guest"
                     val displayName = currentUser?.displayName ?: "Player"
-                    val purchased = if (currentUser?.isGuest != false) {
-                        container.purchaseLocalCosmetic(uid, displayName, item)
-                    } else {
-                        container.statsRepository.purchaseCosmetic(uid, displayName, item)
-                    }
+                    val purchased = container.statsRepository.purchaseCosmetic(uid, displayName, item)
                     if (purchased) FirebaseAnalyticsEvents.log(context, "cosmetic_purchased") { putString("item_id", item.id.take(100)) }
                     purchased
                 }
@@ -570,6 +584,7 @@ fun TrumpNavGraph(
                 userProfile = currentUser,
                 stats = profileUiState.stats,
                 preferences = preferences,
+                avatarCatalog = avatarCatalog,
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onGoogleSignIn = authViewModel::signInWithGoogle,
                 isFirebaseConfigured = authViewModel.isFirebaseConfigured,
@@ -580,6 +595,7 @@ fun TrumpNavGraph(
                         navController.navigate(Routes.AUTH)
                     }
                 },
+                onOpenPlay = openPlay,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -607,22 +623,27 @@ fun TrumpNavGraph(
         }
 
         composable(Routes.AUTH) {
+            val uid = currentUser?.uid ?: "local_guest"
+            val statsFlow = remember(container.statsRepository, uid) {
+                container.statsRepository.observeLocalStats(uid)
+            }
+            val stats by statsFlow.collectAsStateWithLifecycle(initialValue = null)
+
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = false,
-                currentAvatarIcon = preferences.avatarIcon,
-                currentHandle = preferences.playerHandle,
-                onSaveInGameProfile = { handle, avatar ->
-                    container.updatePreferences {
-                        it.copy(playerHandle = handle, playerHandleCustom = true, avatarIcon = avatar, useCustomAvatar = true)
-                    }
-                },
+                preferences = preferences,
+                avatarCatalog = avatarCatalog,
+                unlockedAvatars = stats?.takeIf { it.uid == uid }?.unlockedAvatars.orEmpty(),
+                experiencePoints = stats?.takeIf { it.uid == uid }?.experiencePoints ?: 0,
+                onUpdatePreferences = container::updatePreferences,
                 onAccountDeleted = {
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.HOME) { inclusive = false }
                         launchSingleTop = true
                     }
                 },
+                onOpenPlay = openPlay,
                 onBack = { navController.popBackStack() }
             )
         }

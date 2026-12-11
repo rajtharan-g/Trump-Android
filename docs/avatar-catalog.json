@@ -1,0 +1,14 @@
+{
+  "avatars": [
+    { "icon": "🦁", "name": "Lion", "rarity": "Starter", "starter": true },
+    { "icon": "♠", "name": "Spade", "rarity": "Starter", "starter": true },
+    { "icon": "😎", "name": "Cool Face", "rarity": "Starter", "starter": true },
+    { "icon": "🐸", "name": "Frog", "rarity": "Common", "minimumLevel": 2 },
+    { "icon": "🦊", "name": "Fox", "rarity": "Uncommon", "minimumLevel": 3 },
+    { "icon": "🦅", "name": "Eagle", "rarity": "Rare", "minimumLevel": 5 },
+    { "icon": "🐍", "name": "Cobra", "rarity": "Epic", "minimumLevel": 7 },
+    { "icon": "🔥", "name": "Flame", "rarity": "Elite", "minimumWinStreak": 5 },
+    { "icon": "👑", "name": "Crown", "rarity": "Legendary", "minimumLevel": 10 },
+    { "icon": "✨", "name": "Club Star", "rarity": "Account reward", "googleReward": true }
+  ]
+}

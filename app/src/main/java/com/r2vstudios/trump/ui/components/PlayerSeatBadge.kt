@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -65,12 +67,12 @@ fun PlayerSeatBadge(
     isActiveTurn: Boolean,
     isTrickLeader: Boolean,
     isBiddingPhase: Boolean = false,
-    cardsLeft: Int? = null,
     timerSecondsRemaining: Int? = null,
     timerTotalSeconds: Int? = null,
     avatarOverride: String? = null,
     photoUrlOverride: String? = null,
     countryCodeOverride: String? = null,
+    isCurrentUser: Boolean = false,
     isAway: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -135,13 +137,14 @@ fun PlayerSeatBadge(
     val avatarColor = avatarColors[player.seatIndex.coerceIn(0, avatarColors.lastIndex)]
     val avatarShape = RoundedCornerShape(9.dp)
 
-    val resolvedCountry = if (!player.isBot && !player.isAutoBot && !isAway) {
+    val isBotControlled = (player.isBot || player.isAutoBot) && !isCurrentUser
+    val resolvedCountry = if (!isBotControlled && !isAway) {
         ProfileCatalog.countryForCode(countryCodeOverride ?: player.countryCode)
     } else {
         null
     }
     val headerSymbol = when {
-        player.isBot || player.isAutoBot || isAway -> "🌍"
+        isBotControlled || isAway -> "🌍"
         resolvedCountry != null -> resolvedCountry.flag
         else -> "🌍"
     }
@@ -152,8 +155,8 @@ fun PlayerSeatBadge(
         else -> nameParts[0]
     }
     val headerTitle = when {
-        player.isAutoBot -> firstName
-        player.isBot -> "BOT · $firstName"
+        player.isAutoBot && !isCurrentUser -> firstName
+        player.isBot && !isCurrentUser -> "BOT · $firstName"
         isAway && !player.isBot -> "$firstName (Away)"
         else -> firstName
     }
@@ -163,6 +166,11 @@ fun PlayerSeatBadge(
         modifier = modifier
             .width(108.dp)
             .requiredHeight(84.dp)
+            .semantics {
+                if (isActiveTurn) {
+                    stateDescription = if (isBiddingPhase) "Bidding" else "Active turn"
+                }
+            }
     ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -225,7 +233,7 @@ fun PlayerSeatBadge(
                             .border(1.dp, tc.border, avatarShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (player.isBot || player.isAutoBot) {
+                        if (isBotControlled) {
                             RoyalBotAvatar(
                                 size = 28.dp,
                                 isThinking = isActiveTurn
@@ -352,7 +360,7 @@ fun PlayerSeatBadge(
                     )
                     drawPath(
                         path = activePath,
-                        color = pipeColor,
+                        color = pipeColor.copy(alpha = turnGlowAlpha),
                         style = Stroke(width = strokePx, cap = StrokeCap.Butt)
                     )
                 }

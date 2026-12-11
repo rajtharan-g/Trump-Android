@@ -14,7 +14,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -82,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -116,7 +116,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.domain.model.BotDifficulty
+import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
@@ -149,6 +151,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import java.time.LocalDate
+import java.time.Duration
+import java.time.LocalDateTime
 
 private enum class ModeTileVisual {
     ONLINE,
@@ -163,6 +167,9 @@ fun HomeScreen(
     preferences: AppPreferences,
     gamesPlayed: Int = 0,
     playerStats: PlayerStats? = null,
+    coinBalance: Int = playerStats?.coins ?: 0,
+    displayedCoinBalance: Int = coinBalance,
+    dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     onlinePlayersCount: Int = 0,
     isNetworkOnline: Boolean = true,
     pendingLocalMatch: MatchState? = null,
@@ -193,14 +200,15 @@ fun HomeScreen(
     onGoogleSignIn: (com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult) -> Unit = {},
     onSignOut: () -> Unit = {},
     onPurchaseCosmetic: suspend (com.r2vstudios.trump.domain.model.CoinShopItem) -> Boolean = { false },
-    onOpenCoinWallet: () -> Unit = {}
+    onOpenClubStore: () -> Unit = {}
 ) {
-    val coinBalance = playerStats?.coins ?: 0
-    val animatedCoinBalance by animateIntAsState(
-        targetValue = coinBalance,
-        animationSpec = tween(durationMillis = 700),
-        label = "homeCoinBalance"
-    )
+    var todayEpochDay by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            todayEpochDay = LocalDate.now().toEpochDay()
+        }
+    }
     var lastCoinBalance by remember { mutableIntStateOf(coinBalance) }
     var hasInitialCoinBalance by remember { mutableStateOf(playerStats != null) }
     var coinRewardPulse by remember { mutableIntStateOf(0) }
@@ -361,7 +369,8 @@ fun HomeScreen(
     ) {
         val tc = TrumpTheme.colors
         val headerXp = (playerStats?.experiencePoints ?: 0).coerceAtLeast(0)
-        val headerLevelProgress = (headerXp % 100) / 100f
+        val headerLevelXp = headerXp % XpCalculator.XP_PER_LEVEL
+        val headerLevelProgress = headerLevelXp.toFloat() / XpCalculator.XP_PER_LEVEL
         val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
         Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(
@@ -434,7 +443,7 @@ fun HomeScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "${headerXp / 100 + 1}",
+                                    text = "${headerXp / XpCalculator.XP_PER_LEVEL + 1}",
                                     color = Color(0xFF231709),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Black,
@@ -467,7 +476,7 @@ fun HomeScreen(
                                     .background(Color(0xFFD4AF37))
                             )
                             Text(
-                                text = "${headerXp % 100}/100 XP",
+                                text = "$headerLevelXp/${XpCalculator.XP_PER_LEVEL} XP",
                                 color = Color(0xFF231709),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -500,7 +509,7 @@ fun HomeScreen(
                                     drawerScope.launch {
                                         walletPillScale.animateTo(0.95f, tween(durationMillis = 70))
                                         walletPillScale.animateTo(1f, tween(durationMillis = 100))
-                                        onOpenCoinWallet()
+                                        onOpenClubStore()
                                     }
                                 }
                             )
@@ -520,7 +529,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = animatedCoinBalance.toString(),
+                                    text = displayedCoinBalance.toString(),
                                     color = Color(0xFF231709),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -737,8 +746,18 @@ fun HomeScreen(
                             vibrateEnabled = preferences.vibrateEnabled
                         )
                     }
-                    if (playerStats?.dailyCoinQuestEpochDay != LocalDate.now().toEpochDay()) {
-                        HomeDailyQuestBar(onClick = onOpenStats)
+                    val questDoneToday = playerStats?.dailyCoinQuestEpochDay == todayEpochDay
+                    if (dailyQuestState is DailyQuestLoadState.Available) {
+                        val minutesUntilReset = Duration.between(
+                            LocalDateTime.now(),
+                            LocalDate.now().plusDays(1).atStartOfDay()
+                        ).toMinutes().coerceAtLeast(0L)
+                        HomeDailyQuestBar(
+                            dailyQuestState = dailyQuestState,
+                            completedToday = questDoneToday,
+                            resetText = "Resets in ${minutesUntilReset / 60}h ${minutesUntilReset % 60}m",
+                            onClick = onOpenStats
+                        )
                     }
                 }
         }
@@ -893,7 +912,7 @@ fun HomeScreen(
             },
             onOpenStore = {
                 showSettingsDialog = false
-                onOpenCoinWallet()
+                onOpenClubStore()
             },
             onDismiss = { showSettingsDialog = false }
         )
@@ -1265,8 +1284,15 @@ private fun OnlineStatusPill(onlinePlayersCount: Int) {
 }
 
 @Composable
-private fun HomeDailyQuestBar(onClick: () -> Unit) {
+private fun HomeDailyQuestBar(
+    dailyQuestState: DailyQuestLoadState,
+    completedToday: Boolean,
+    resetText: String,
+    onClick: () -> Unit
+) {
     val tc = TrumpTheme.colors
+    val quest = (dailyQuestState as? DailyQuestLoadState.Available)?.quest
+    if (quest == null) return
     Surface(
         shape = RoundedCornerShape(13.dp),
         color = tc.surface.copy(alpha = 0.88f),
@@ -1274,18 +1300,30 @@ private fun HomeDailyQuestBar(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(13.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = !completedToday, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text("♠", color = tc.gold, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(
+                if (completedToday) "✓" else "♠",
+                color = if (completedToday) tc.exactGreen else tc.gold,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("DAILY QUEST", color = tc.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
                 Text(
-                    "Make an exact bid · Earn 10 coins",
+                    if (completedToday) "DAILY QUEST · COMPLETED" else "DAILY QUEST",
+                    color = tc.textPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.7.sp
+                )
+                Text(
+                    if (completedToday) "Completed today · $resetText"
+                    else "${quest.description} · Earn ${quest.rewardCoins} coins",
                     color = tc.textSecondary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -1293,7 +1331,11 @@ private fun HomeDailyQuestBar(onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text("VIEW ›", color = tc.gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            if (completedToday) {
+                Text("DONE", color = tc.exactGreen, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            } else {
+                Text("VIEW ›", color = tc.gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            }
         }
     }
 }

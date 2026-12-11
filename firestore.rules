@@ -8,10 +8,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Guest-visible avatar definitions. Only administrators publish catalog data.
+    match /avatarCatalog/{catalogId} {
+      allow get: if catalogId == "current";
+      allow list, write: if false;
+    }
+
     // Store catalog documents: schemaVersion (int), key/kind/name/description/rarity
     // (strings), price/sortOrder (ints), enabled (bool). Admin tools manage writes.
     match /storeItems/{itemId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if false;
     }
 

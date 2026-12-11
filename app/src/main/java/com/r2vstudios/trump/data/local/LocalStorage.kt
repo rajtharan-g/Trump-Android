@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.CoinShopItem
+import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.BadgeDefinition
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
@@ -34,7 +35,7 @@ data class AppPreferences(
     val useCustomAvatar: Boolean = false,
     val countryCode: String = "",
     val showCountryInOnline: Boolean = false,
-    val tableTheme: String = "ROYAL_EMERALD",
+    val tableTheme: String = "SATIN_OAK",
     val cardBackStyle: String = "EMERALD",
     val storeAppearanceUpdatedAtMs: Long = 0L,
     val appearanceMode: String = "LIGHT",
@@ -44,6 +45,12 @@ data class AppPreferences(
     val vibrateEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true
 )
+
+@Serializable
+data class AvatarSelection(val icon: String = "🦁", val useCustomAvatar: Boolean = false) {
+    fun applyTo(preferences: AppPreferences): AppPreferences =
+        preferences.copy(avatarIcon = icon, useCustomAvatar = useCustomAvatar)
+}
 
 class LocalStorage(context: Context) {
 
@@ -56,6 +63,28 @@ class LocalStorage(context: Context) {
     val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+    }
+
+    fun getAvatarSelection(uid: String): AvatarSelection? =
+        prefs.getString("avatar_selection_$uid", null)?.let {
+            runCatching { json.decodeFromString<AvatarSelection>(it) }.getOrNull()
+        }
+
+    fun saveAvatarSelection(uid: String, selection: AvatarSelection) {
+        prefs.edit().putString("avatar_selection_$uid", json.encodeToString(selection)).apply()
+    }
+
+    fun claimLegacyAvatarSelection(uid: String): AvatarSelection? {
+        if (prefs.getBoolean("avatar_selection_migrated", false)) return null
+        prefs.edit().putBoolean("avatar_selection_migrated", true).apply()
+        val legacy = getAppPreferences()
+        return AvatarSelection(legacy.avatarIcon, legacy.useCustomAvatar)
+            .takeUnless { it == AvatarSelection() }
+            ?.also { saveAvatarSelection(uid, it) }
+    }
+
+    fun clearAvatarSelection(uid: String) {
+        prefs.edit().remove("avatar_selection_$uid").apply()
     }
 
     fun getCurrentProfile(): UserProfile? {
@@ -112,6 +141,15 @@ class LocalStorage(context: Context) {
         prefs.edit()
             .putString(KEY_HISTORY, json.encodeToString(entries.take(50)))
             .apply()
+    }
+
+    fun getAvatarCatalog(): AvatarCatalog? =
+        prefs.getString("avatar_catalog", null)?.let { raw ->
+            runCatching { json.decodeFromString<AvatarCatalog>(raw) }.getOrNull()
+        }
+
+    fun saveAvatarCatalog(catalog: AvatarCatalog) {
+        prefs.edit().putString("avatar_catalog", json.encodeToString(catalog)).apply()
     }
 
     fun getFetchedStoreItems(): List<CoinShopItem>? {
@@ -286,6 +324,11 @@ class LocalStorage(context: Context) {
         const val GUEST_SAVE_PROMPT_MATCH_INTERVAL = 3
     }
 }
+
+internal fun AppPreferences.activePlayerHandle(user: UserProfile?): String =
+    playerHandle.takeIf { it.isNotBlank() && (playerHandleCustom || it != "Player") }
+        ?: user?.takeIf { it.isGuest }?.displayName?.takeIf { it.isNotBlank() }
+        ?: playerHandle.ifBlank { "Player" }
 
 private fun AppPreferences.withGenericHandleDefault(): AppPreferences =
     if (!playerHandleCustom && playerHandle.equals("tharanit99", ignoreCase = true)) {

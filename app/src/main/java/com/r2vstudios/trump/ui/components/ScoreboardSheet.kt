@@ -43,9 +43,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,6 +83,7 @@ fun RoundSummaryOverlay(
     isGuidedPractice: Boolean = false,
     isOnlineMatch: Boolean = false,
     nextRoundSecondsRemaining: Int? = null,
+    nextRoundCountdownSeconds: Int,
     canAdvanceOnline: Boolean = true,
     onNextRound: () -> Unit,
     onPlayAgain: () -> Unit,
@@ -87,7 +92,10 @@ fun RoundSummaryOverlay(
 ) {
     val tc = TrumpTheme.colors
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
-    val winnerName = sortedResults.firstOrNull()?.playerName ?: ""
+    fun resultName(playerId: String, name: String): String =
+        if (isMatchOver && playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name
+
+    val winnerName = sortedResults.firstOrNull()?.let { resultName(it.playerId, it.playerName) }.orEmpty()
     val myRoundResult = sortedResults.firstOrNull { it.playerId == localPlayerId }
     val maxOverlayHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
 
@@ -410,7 +418,7 @@ fun RoundSummaryOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
-                                        text = "${index + 1}. ${row.playerName}" + if (isMe) " (You)" else "",
+                                        text = "${index + 1}. ${resultName(row.playerId, row.playerName)}" + if (isMe) " (You)" else "",
                                         color = tc.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.Bold,
@@ -492,31 +500,77 @@ fun RoundSummaryOverlay(
                         modifier = Modifier.weight(1.5f)
                     )
                 } else {
-                    val statusText = if (!canAdvanceOnline) {
-                        "Waiting for host to start Round ${currentRound + 1}…"
-                    } else {
-                        "Round ${currentRound + 1} auto-starts in ${nextRoundSecondsRemaining ?: 0}s"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = tc.goldSoft,
-                        border = BorderStroke(1.2.dp, tc.gold),
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .height(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = statusText,
-                                color = tc.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                    NextRoundCountdown(
+                        roundNumber = currentRound + 1,
+                        secondsRemaining = nextRoundSecondsRemaining,
+                        durationSeconds = nextRoundCountdownSeconds,
+                        isHost = canAdvanceOnline,
+                        modifier = Modifier.weight(1.5f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextRoundCountdown(
+    roundNumber: Int,
+    secondsRemaining: Int?,
+    durationSeconds: Int,
+    isHost: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val tc = TrumpTheme.colors
+    val progress = remember(roundNumber) { Animatable(0f) }
+    LaunchedEffect(roundNumber, secondsRemaining, durationSeconds, isHost) {
+        if (!isHost || secondsRemaining == null) return@LaunchedEffect
+        val remaining = secondsRemaining.coerceIn(0, durationSeconds)
+        val elapsed = durationSeconds - remaining
+        progress.snapTo(elapsed.toFloat() / durationSeconds)
+        if (remaining > 0) {
+            progress.animateTo((elapsed + 1f) / durationSeconds, tween(1_000, easing = LinearEasing))
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = tc.goldSoft,
+        border = BorderStroke(1.2.dp, tc.gold),
+        modifier = modifier.heightIn(min = 48.dp)
+    ) {
+        val showProgress = isHost && secondsRemaining != null
+        Box(
+            modifier = if (showProgress) {
+                Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress.value, 0f..1f) }
+            } else Modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            if (showProgress) {
+                Canvas(Modifier.matchParentSize()) {
+                    val fillWidth = size.width * progress.value
+                    if (fillWidth > 0f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                listOf(tc.gold.copy(alpha = 0.20f), tc.gold.copy(alpha = 0.42f)),
+                                endX = fillWidth
+                            ),
+                            size = Size(fillWidth, size.height)
+                        )
                     }
                 }
             }
+            Text(
+                text = when {
+                    !isHost -> "Waiting for host"
+                    secondsRemaining == null || secondsRemaining <= 0 -> "Starting round $roundNumber…"
+                    else -> "Round $roundNumber in ${secondsRemaining}s"
+                },
+                color = tc.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
+            )
         }
     }
 }

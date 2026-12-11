@@ -140,12 +140,19 @@ class AuthViewModel(
     ): Boolean {
         val stats = statsRepository ?: return false
         return runCatching {
-            if (previousUser?.isGuest == true && previousUser.uid != signedInUser.uid) {
-                stats.mergeGuestProgress(previousUser.uid, signedInUser.uid, signedInUser.displayName)
+            if (previousUser?.isGuest != false && !signedInUser.isGuest) {
+                val localGuestUid = "local_guest"
+                val guestUid = previousUser?.uid ?: localGuestUid
+                val localGuestProgress = appContext?.let { LocalStorage(it).getPlayerStats(localGuestUid) }
+                if (localGuestProgress != null && localGuestUid != guestUid) {
+                    stats.mergeGuestProgress(localGuestUid, signedInUser.uid, signedInUser.displayName)
+                }
+                if (guestUid != signedInUser.uid && (previousUser != null || localGuestProgress != null)) {
+                    stats.mergeGuestProgress(guestUid, signedInUser.uid, signedInUser.displayName)
+                }
             }
             stats.syncDisplayName(signedInUser.uid, signedInUser.displayName)
             val earnedClubStar = grantGoogleReward &&
-                previousUser?.isGuest == true &&
                 !signedInUser.isGuest &&
                 stats.grantAccountLinkReward(signedInUser.uid, signedInUser.displayName, "✨")
             stats.syncAccountProgress(signedInUser.uid)

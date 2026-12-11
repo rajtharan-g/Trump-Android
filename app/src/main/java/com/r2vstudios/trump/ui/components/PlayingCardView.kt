@@ -4,6 +4,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -427,6 +428,12 @@ fun CardBackView(
         "CRIMSON" -> Triple(Color(0xFF9D2637), Color(0xFF501422), Color(0xFFF3BA44))
         "SAPPHIRE" -> Triple(Color(0xFF244B83), Color(0xFF142747), Color(0xFFF3BA44))
         "IMPERIAL" -> Triple(Color(0xFF264A82), Color(0xFF7B1F35), Color(0xFFF3BA44))
+        "COPPER_SPADE" -> Triple(Color(0xFF8E4B30), Color(0xFF4E251D), Color(0xFFE7AB76))
+        "IVORY_CLUB" -> Triple(Color(0xFFFFEBC5), Color(0xFFD8BC8A), Color(0xFF633C26))
+        "JADE_LATTICE" -> Triple(Color(0xFF207A72), Color(0xFF114640), Color(0xFFBAE6D1))
+        "AMETHYST_CROWN" -> Triple(Color(0xFF75478A), Color(0xFF43234F), Color(0xFFF0CDEB))
+        "INDIGO_NOCTURNE" -> Triple(Color(0xFF434785), Color(0xFF20274D), Color(0xFFB9C9F5))
+        "PLATINUM_ACE" -> Triple(Color(0xFF566777), Color(0xFF253541), Color(0xFFDDE9F0))
         else -> Triple(CardBackTop, CardBackBottom, Color(0xFFF3BA44))
     }
     Box(
@@ -505,23 +512,15 @@ fun OpponentCardStack(
     modifier: Modifier = Modifier,
     style: String = "CLASSIC"
 ) {
-    val visibleBacks = cardCount.coerceAtMost(5)
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy((-20).dp),
+        modifier = modifier
+            .height(34.dp)
+            .animateContentSize(animationSpec = tween(180), alignment = Alignment.Center),
+        horizontalArrangement = Arrangement.spacedBy((-15).dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(visibleBacks) {
+        repeat(cardCount) {
             CardBackView(width = 24.dp, height = 34.dp, style = style)
-        }
-        if (cardCount > 0) {
-            Text(
-                text = " $cardCount",
-                color = Color(0xFFFAF6EE),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 24.dp)
-            )
         }
     }
 }

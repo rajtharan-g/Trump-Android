@@ -3,7 +3,6 @@ package com.r2vstudios.trump.ui.screens.game
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,7 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,7 +60,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -142,6 +139,7 @@ fun GameTableScreen(
     val isOnlineHost by viewModel.isOnlineHost.collectAsStateWithLifecycle()
     val awayPlayerIds by viewModel.awayPlayerIds.collectAsStateWithLifecycle()
     val isRemovedForInactivity by viewModel.isRemovedForInactivity.collectAsStateWithLifecycle()
+    val seatReclaimPendingTurns by viewModel.seatReclaimPendingTurns.collectAsStateWithLifecycle()
     val infoBanner by viewModel.infoBanner.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
     val isAudioMuted = !preferences.soundEnabled && !preferences.musicEnabled
@@ -189,6 +187,13 @@ fun GameTableScreen(
         } else {
             BrandedLoadingScreen(message = "Dealing 52-card deck…")
         }
+        return
+    }
+
+    if (currentState.config.mode == GameMode.ONLINE_MULTIPLAYER &&
+        (onlinePlayerId.isNullOrBlank() || currentState.players.none { it.id == onlinePlayerId })
+    ) {
+        BrandedLoadingScreen(message = "Restoring your seat…")
         return
     }
 
@@ -354,7 +359,6 @@ fun GameTableScreen(
                             currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                         isTrickLeader = currentState.roundStarterId == topPlayer.id,
                         isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                        cardsLeft = currentState.hands[topPlayer.id]?.size ?: 0,
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
                         isAway = topPlayer.id in awayPlayerIds
@@ -392,7 +396,6 @@ fun GameTableScreen(
                             currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                         isTrickLeader = currentState.roundStarterId == leftPlayer.id,
                         isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                        cardsLeft = currentState.hands[leftPlayer.id]?.size ?: 0,
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
                         isAway = leftPlayer.id in awayPlayerIds
@@ -426,7 +429,6 @@ fun GameTableScreen(
                             currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                         isTrickLeader = currentState.roundStarterId == rightPlayer.id,
                         isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                        cardsLeft = currentState.hands[rightPlayer.id]?.size ?: 0,
                         timerSecondsRemaining = activeTimerRemaining,
                         timerTotalSeconds = activeTimerTotal,
                         isAway = rightPlayer.id in awayPlayerIds
@@ -516,7 +518,6 @@ fun GameTableScreen(
                                 currentState.phase in listOf(GamePhase.BIDDING, GamePhase.PLAYING),
                             isTrickLeader = currentState.roundStarterId == bottomPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                            cardsLeft = bottomHand.size,
                             timerSecondsRemaining = activeTimerRemaining,
                             timerTotalSeconds = activeTimerTotal,
                             avatarOverride = preferences.avatarIcon,
@@ -524,6 +525,8 @@ fun GameTableScreen(
                             countryCodeOverride = preferences.countryCode.takeIf {
                                 preferences.showCountryInOnline
                             }.orEmpty(),
+                            isCurrentUser = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER ||
+                                bottomPlayer.id == onlinePlayerId,
                             isAway = bottomPlayer.id in awayPlayerIds
                         )
                         EmoteBubble(emote = activeEmotes[bottomPlayer.id])
@@ -597,14 +600,12 @@ fun GameTableScreen(
                             suggestedCard = suggestedPlayCard
                         )
                     }
-                    if (!isHumanBiddingNow) {
-                        TurnPromptBanner(
-                            state = currentState,
-                            bottomPlayer = bottomPlayer,
-                            isBottomPlayersTurn = isBottomPlayersTurn,
-                            bidSecondsRemaining = bidSecondsRemaining.takeUnless { isGuidedPractice },
-                            playSecondsRemaining = playSecondsRemaining.takeUnless { isGuidedPractice }
-                        )
+                    val trickWinnerName = currentState.lastTrickWinnerId
+                        ?.takeIf { currentState.phase == GamePhase.TRICK_COMPLETE }
+                        ?.let { currentState.playerById(it)?.name }
+                        ?.let(::displayNameWithoutBotMarker)
+                    if (trickWinnerName != null) {
+                        TrickWinnerBanner(trickWinnerName)
                     }
                     FannedPlayerHand(
                         cards = bottomHand,
@@ -630,7 +631,8 @@ fun GameTableScreen(
 
         // Pass & Play Privacy Curtain (if ever used)
         currentState.passDeviceRequiredForPlayerId?.let { targetPlayerId ->
-            val targetName = currentState.playerById(targetPlayerId)?.name ?: "Next Player"
+            val targetName = currentState.playerById(targetPlayerId)?.name
+                    ?.let(::displayNameWithoutBotMarker) ?: "Next Player"
             PassDeviceOverlay(
                 playerName = targetName,
                 onReveal = { viewModel.revealPassDeviceHand() }
@@ -704,6 +706,7 @@ fun GameTableScreen(
                         isGuidedPractice = isGuidedPractice,
                         isOnlineMatch = currentState.config.mode == GameMode.ONLINE_MULTIPLAYER,
                         nextRoundSecondsRemaining = nextRoundSecondsRemaining,
+                        nextRoundCountdownSeconds = viewModel.nextRoundCountdownSeconds,
                         canAdvanceOnline = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER || isOnlineHost,
                         onNextRound = { viewModel.startNextRound() },
                         onPlayAgain = { viewModel.playAgain() },
@@ -797,7 +800,7 @@ fun GameTableScreen(
                 dismissible = false
             ) {
                 Text(
-                    text = "You missed 3 consecutive turns while away or disconnected, so a Bot took over your seat to finish the match.",
+                    text = "Your seat was covered by a Bot until the match ended or the 5-minute return window expired, so it can no longer be reclaimed.",
                     color = tc.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -826,6 +829,38 @@ fun GameTableScreen(
                 ) {
                     Text("Return Home", fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+
+        if (seatReclaimPendingTurns != null && !isRemovedForInactivity) {
+            val coveredTurns = seatReclaimPendingTurns ?: 1
+            val tc = TrumpTheme.colors
+            RoyalGameDialog(
+                title = "Take Back Your Seat?",
+                eyebrow = "WELCOME BACK",
+                onDismiss = viewModel::dismissSeatReclaimPrompt,
+                dismissible = false
+            ) {
+                Text(
+                    text = "The bot covered $coveredTurns turn${if (coveredTurns == 1) "" else "s"} while you were away. Take back your seat within 5 minutes of the first bot turn to resume playing.",
+                    color = tc.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                TactileGameButton(
+                    text = "Take Back Seat",
+                    tone = TactileButtonTone.PRIMARY,
+                    height = 46.dp,
+                    onClick = viewModel::takeBackOnlineSeat,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TactileGameButton(
+                    text = "Keep Watching",
+                    tone = TactileButtonTone.SECONDARY,
+                    height = 42.dp,
+                    onClick = viewModel::dismissSeatReclaimPrompt,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -1163,7 +1198,9 @@ private fun CenterTrickArena(
 
         if (displayedTrick.isEmpty()) {
             val tc = TrumpTheme.colors
-            val starterName = state.playerById(state.activePlayerId)?.name ?: ""
+            val starterName = state.playerById(state.activePlayerId)?.name
+                ?.let(::displayNameWithoutBotMarker)
+                .orEmpty()
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = tc.surface.copy(alpha = 0.88f),
@@ -1192,117 +1229,22 @@ private fun CenterTrickArena(
 }
 
 @Composable
-private fun TurnPromptBanner(
-    state: MatchState,
-    bottomPlayer: Player,
-    isBottomPlayersTurn: Boolean,
-    bidSecondsRemaining: Int?,
-    playSecondsRemaining: Int?
-) {
+private fun TrickWinnerBanner(winnerName: String) {
     val tc = TrumpTheme.colors
-    val activeSec = when {
-        state.phase == GamePhase.PLAYING -> playSecondsRemaining
-        state.phase == GamePhase.BIDDING && !isBottomPlayersTurn -> bidSecondsRemaining
-        else -> null
-    }
-    val isUrgent = isBottomPlayersTurn &&
-        ((playSecondsRemaining != null && playSecondsRemaining <= 3) ||
-            (bidSecondsRemaining != null && bidSecondsRemaining <= 5))
-
-    val baseMessage = when (state.phase) {
-        GamePhase.TRICK_COMPLETE -> {
-            val winnerName = state.lastTrickWinnerId
-                ?.let { state.playerById(it)?.name }
-                ?.let(::displayNameWithoutBotMarker) ?: "Winner"
-            "★ $winnerName wins the trick! ★"
-        }
-        GamePhase.BIDDING -> {
-            if (isBottomPlayersTurn) {
-                "Choose your bid"
-            } else {
-                val activeName = state.playerById(state.activePlayerId)?.name ?: "Player"
-                "$activeName is calling…"
-            }
-        }
-        GamePhase.PLAYING -> {
-            if (isBottomPlayersTurn) {
-                val led = state.ledSuit
-                if (led == null) {
-                    "Your turn · Lead any card"
-                } else {
-                    val hasLedSuit = state.hands[bottomPlayer.id].orEmpty().any { it.suit == led }
-                    if (hasLedSuit) {
-                        "Your turn · Play a ${led.symbol}"
-                    } else if (led != Suit.SPADES) {
-                        "Your turn · No ${led.symbol} — play ♠ or discard"
-                    } else {
-                        "Your turn · No ♠ — discard any card"
-                    }
-                }
-            } else {
-                val activeName = state.playerById(state.activePlayerId)?.name ?: "Player"
-                "$activeName's turn…"
-            }
-        }
-        else -> ""
-    }
-
-    AnimatedContent(
-        targetState = baseMessage,
-        transitionSpec = {
-            (fadeIn(tween(180)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180))) togetherWith fadeOut(tween(130))
-        },
-        label = "turnPrompt"
-    ) { text ->
-        if (text.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = if (isBottomPlayersTurn || state.phase == GamePhase.TRICK_COMPLETE) {
-                    tc.surface
-                } else {
-                    tc.surfaceElevated.copy(alpha = 0.92f)
-                },
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = when {
-                        isUrgent -> tc.dangerCoral.copy(alpha = 0.75f)
-                        isBottomPlayersTurn || state.phase == GamePhase.TRICK_COMPLETE -> tc.gold
-                        else -> tc.border
-                    }
-                ),
-                shadowElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = text,
-                        color = tc.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    if (activeSec != null) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isUrgent) tc.dangerCoral else tc.surfaceElevated,
-                            border = if (isUrgent) null else BorderStroke(1.dp, tc.border.copy(alpha = 0.6f))
-                        ) {
-                            Text(
-                                text = "${activeSec}s",
-                                color = if (isUrgent) Color.White else tc.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = tc.surface,
+        border = BorderStroke(1.dp, tc.gold),
+        shadowElevation = 2.dp
+    ) {
+        Text(
+            text = "★ $winnerName wins the trick! ★",
+            color = tc.textPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -1331,7 +1273,8 @@ private fun GuidedPracticeCoachPill(
             }
         }
         GamePhase.TRICK_COMPLETE -> {
-            val winnerName = state.lastTrickWinnerId?.let { state.playerById(it)?.name } ?: "Winner"
+            val winnerName = state.lastTrickWinnerId?.let { state.playerById(it)?.name }
+                    ?.let(::displayNameWithoutBotMarker) ?: "Winner"
             val myBid = state.bids[bottomPlayer.id]
             val myWon = state.tricksWon[bottomPlayer.id] ?: 0
             "Trick won by $winnerName (leads next). Your progress: $myWon/${myBid ?: 0} bid."

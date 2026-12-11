@@ -4,10 +4,14 @@ import android.content.Context
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
 import com.r2vstudios.trump.BuildConfig
+import com.r2vstudios.trump.domain.model.DailyQuestConfig
+import com.r2vstudios.trump.domain.model.DailyQuestGoal
+import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
+import org.json.JSONObject
 
 sealed interface AppUpdateStatus {
     data object None : AppUpdateStatus
@@ -47,6 +51,7 @@ object RemoteConfigKeys {
     const val FORCE_UPDATE_MESSAGE = "force_update_message"
     const val OPTIONAL_UPDATE_MESSAGE = "optional_update_message"
     const val UPDATE_STORE_URL = "update_store_url"
+    const val DAILY_QUEST_CONFIG = "daily_quest_config"
 }
 
 /**
@@ -54,6 +59,14 @@ object RemoteConfigKeys {
  * and general feature flags for future use.
  */
 class RemoteConfigManager(private val context: Context) {
+
+    private val defaultDailyQuest = DailyQuestConfig(
+        id = "daily_exact_bid",
+        title = "Land an exact bid",
+        description = "Make an exact bid in a completed match",
+        rewardCoins = 10,
+        goal = DailyQuestGoal.EXACT_BID
+    )
 
     private val defaults: Map<String, Any> = mapOf(
         RemoteConfigKeys.MATCH_HISTORY_DISPLAY_LIMIT to 50L,
@@ -72,7 +85,8 @@ class RemoteConfigManager(private val context: Context) {
         RemoteConfigKeys.UPDATE_TITLE to "Update Available",
         RemoteConfigKeys.FORCE_UPDATE_MESSAGE to "A required update is available to continue playing Trump online.",
         RemoteConfigKeys.OPTIONAL_UPDATE_MESSAGE to "A newer version of Trump is available with new improvements.",
-        RemoteConfigKeys.UPDATE_STORE_URL to DEFAULT_STORE_URL
+        RemoteConfigKeys.UPDATE_STORE_URL to DEFAULT_STORE_URL,
+        RemoteConfigKeys.DAILY_QUEST_CONFIG to """{"enabled":true,"id":"daily_exact_bid","goal":"EXACT_BID","title":"Land an exact bid","description":"Make an exact bid in a completed match","rewardCoins":10}"""
     )
 
     private val _updateStatus = MutableStateFlow<AppUpdateStatus>(AppUpdateStatus.None)
@@ -80,6 +94,9 @@ class RemoteConfigManager(private val context: Context) {
 
     private val _configVersionTick = MutableStateFlow(0L)
     val configVersionTick: StateFlow<Long> = _configVersionTick.asStateFlow()
+
+    private val _dailyQuestState = MutableStateFlow<DailyQuestLoadState>(DailyQuestLoadState.Loading)
+    val dailyQuestState: StateFlow<DailyQuestLoadState> = _dailyQuestState.asStateFlow()
 
     private var dismissedOptionalVersionCode: Long? = null
 
@@ -89,7 +106,13 @@ class RemoteConfigManager(private val context: Context) {
     }
 
     suspend fun initializeAndFetch() {
-        val rc = remoteConfigOrNull() ?: return
+        _dailyQuestState.value = DailyQuestLoadState.Loading
+        val rc = remoteConfigOrNull()
+        if (rc == null) {
+            _dailyQuestState.value = DailyQuestLoadState.Available(defaultDailyQuest)
+            _configVersionTick.value = System.currentTimeMillis()
+            return
+        }
         runCatching {
             val settings = remoteConfigSettings {
                 minimumFetchIntervalInSeconds = if (BuildConfig.DEBUG) 60L else 3600L
@@ -98,9 +121,28 @@ class RemoteConfigManager(private val context: Context) {
             rc.setDefaultsAsync(defaults).await()
             rc.fetchAndActivate().await()
         }.onFailure { AppErrorHandler.reportUnexpected(context, "fetch_remote_config", it) }
+        _dailyQuestState.value = readDailyQuestConfig(rc)
+            ?.let { DailyQuestLoadState.Available(it) }
+            ?: DailyQuestLoadState.Unavailable
         _configVersionTick.value = System.currentTimeMillis()
         recomputeUpdateStatus()
     }
+
+    private fun readDailyQuestConfig(rc: FirebaseRemoteConfig): DailyQuestConfig? = runCatching {
+        val value = rc.getValue(RemoteConfigKeys.DAILY_QUEST_CONFIG)
+        // A Firebase-published value can replace the bundled starter quest.
+        // The bundled quest remains available for first deploy and offline testing.
+        if (value.source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) return defaultDailyQuest
+        val json = JSONObject(value.asString())
+        if (!json.optBoolean("enabled", false)) return null
+        val id = json.optString("id").trim().takeIf { it.matches(Regex("[a-z0-9_]{3,64}")) } ?: return null
+        val title = json.optString("title").trim().takeIf { it.length in 1..60 } ?: return null
+        val description = json.optString("description").trim().takeIf { it.length in 1..160 } ?: return null
+        val rewardCoins = json.optInt("rewardCoins", 0).takeIf { it in 1..100 } ?: return null
+        val goal = runCatching { DailyQuestGoal.valueOf(json.optString("goal").trim().uppercase()) }.getOrNull()
+            ?: return null
+        DailyQuestConfig(id, title, description, rewardCoins, goal)
+    }.getOrNull()
 
     fun dismissOptionalUpdate(versionCode: Long) {
         dismissedOptionalVersionCode = versionCode

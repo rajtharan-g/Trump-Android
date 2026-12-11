@@ -245,7 +245,7 @@ fun TrickSchoolScreen(
                         Text("TRICK SCHOOL COMPLETE", color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                         Text("All 3 lessons completed", color = tc.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text("30 XP · 30 coins earned", color = tc.gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("Cobra avatar + Onyx card back unlocked", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                        Text("Onyx card back unlocked", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                     }
                 }
                 Spacer(Modifier.height(16.dp))

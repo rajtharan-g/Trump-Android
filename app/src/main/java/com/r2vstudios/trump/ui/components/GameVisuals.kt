@@ -486,6 +486,9 @@ fun RoyalGameDialog(
     dismissible: Boolean = true,
     scrollHeaderShadow: Boolean = false,
     eyebrow: String? = null,
+    headerColor: Color? = null,
+    eyebrowColor: Color = BrassGoldBright,
+    titleColor: Color = EspressoBtnText,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(
@@ -524,7 +527,7 @@ fun RoyalGameDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(EspressoBtnTop, EspressoBtnBottom)))
+                            .background(Brush.verticalGradient(headerColor?.let { listOf(it, it) } ?: listOf(EspressoBtnTop, EspressoBtnBottom)))
                             .shadow(
                                 elevation = if (scrollHeaderShadow && dialogScrollState.value > 0) 5.dp else 0.dp,
                                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -539,7 +542,7 @@ fun RoyalGameDialog(
                             if (!eyebrow.isNullOrBlank()) {
                                 Text(
                                     text = eyebrow,
-                                    color = BrassGoldBright,
+                                    color = eyebrowColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.1.sp
@@ -547,7 +550,7 @@ fun RoyalGameDialog(
                             }
                             Text(
                                 text = title,
-                                color = EspressoBtnText,
+                                color = titleColor,
                                 fontFamily = TrumpUiFontFamily,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -757,6 +760,11 @@ fun tableThemeSwatchColor(theme: TableThemeOption): Color = when (theme) {
     TableThemeOption.ESPRESSO_LOUNGE -> EspressoBtnTop
     TableThemeOption.MIDNIGHT_VELVET -> Color(0xFF17253F)
     TableThemeOption.BURGUNDY_PARLOUR -> Color(0xFF702A37)
+    TableThemeOption.DEEP_TEAL -> Color(0xFF15545A)
+    TableThemeOption.AMBER_WALNUT -> Color(0xFF754621)
+    TableThemeOption.PLUM_VELVET -> Color(0xFF542B58)
+    TableThemeOption.SLATE_LOUNGE -> Color(0xFF38434E)
+    TableThemeOption.FOREST_RESERVE -> Color(0xFF38482A)
 }
 
 /**
@@ -794,6 +802,26 @@ fun TableSurfaceBackdrop(
         TableThemeOption.BURGUNDY_PARLOUR -> Triple(
             listOf(Color(0xFF8B3541), Color(0xFF702A37), Color(0xFF461923)),
             BrassGold.copy(alpha = 0.55f), BrassGold.copy(alpha = 0.09f * watermarkAlphaScale)
+        )
+        TableThemeOption.DEEP_TEAL -> Triple(
+            listOf(Color(0xFF246C70), Color(0xFF15545A), Color(0xFF0A3037)),
+            Color(0xFF8FC8BF), Color(0xFF8FC8BF).copy(alpha = 0.09f * watermarkAlphaScale)
+        )
+        TableThemeOption.AMBER_WALNUT -> Triple(
+            listOf(Color(0xFF945E33), Color(0xFF754621), Color(0xFF462612)),
+            BronzeInlay, BronzeInlay.copy(alpha = 0.10f * watermarkAlphaScale)
+        )
+        TableThemeOption.PLUM_VELVET -> Triple(
+            listOf(Color(0xFF713F74), Color(0xFF542B58), Color(0xFF301631)),
+            Color(0xFFE5BBDF), Color(0xFFE5BBDF).copy(alpha = 0.09f * watermarkAlphaScale)
+        )
+        TableThemeOption.SLATE_LOUNGE -> Triple(
+            listOf(Color(0xFF4D5C68), Color(0xFF38434E), Color(0xFF202933)),
+            Color(0xFFC5D0D9), Color(0xFFC5D0D9).copy(alpha = 0.10f * watermarkAlphaScale)
+        )
+        TableThemeOption.FOREST_RESERVE -> Triple(
+            listOf(Color(0xFF53643A), Color(0xFF38482A), Color(0xFF222E19)),
+            BrassGold, BrassGold.copy(alpha = 0.09f * watermarkAlphaScale)
         )
     }
 

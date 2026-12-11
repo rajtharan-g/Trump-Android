@@ -82,11 +82,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.offset
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.activePlayerHandle
+import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.CountryOption
 import com.r2vstudios.trump.domain.model.GameMode
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import com.r2vstudios.trump.domain.model.BadgeCatalogState
 import com.r2vstudios.trump.domain.model.BadgeDefinition
 import com.r2vstudios.trump.domain.model.ProfileCatalog
@@ -94,13 +97,14 @@ import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
 import com.r2vstudios.trump.domain.model.TableThemeOption
 import com.r2vstudios.trump.domain.model.UserProfile
+import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.ui.components.CardBackView
 import com.r2vstudios.trump.ui.components.AnimojiAvatar
 import com.r2vstudios.trump.ui.components.AchievementBadgeArtwork
 import com.r2vstudios.trump.ui.components.AchievementBadgeType
 import com.r2vstudios.trump.ui.components.GoldCoinBadge
 import com.r2vstudios.trump.ui.components.RewardShimmerOverlay
-import com.r2vstudios.trump.ui.components.EditHandleAvatarSheet
+import com.r2vstudios.trump.ui.components.EditPlayerProfileDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.components.PlayingCardView
@@ -127,7 +131,9 @@ import com.r2vstudios.trump.ui.screens.auth.GoogleGLogo
 fun ProfileScreen(
     userProfile: UserProfile?,
     stats: PlayerStats,
+    dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     preferences: AppPreferences,
+    avatarCatalog: AvatarCatalog = ProfileCatalog.defaultAvatars,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onGoogleSignIn: (GoogleSignInResult) -> Unit = {},
     isFirebaseConfigured: Boolean = false,
@@ -137,14 +143,15 @@ fun ProfileScreen(
     popupMode: Boolean = false,
     showBackButton: Boolean = true,
     applyNavigationBarPadding: Boolean = true,
+    onOpenPlay: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val tc = TrumpTheme.colors
-    var showEditHandleAvatar by remember { mutableStateOf(false) }
+    var showEditProfile by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val selectedCountry = ProfileCatalog.countryForCode(preferences.countryCode)
-    val displayName = preferences.playerHandle.ifBlank { "Player" }
+    val displayName = preferences.activePlayerHandle(userProfile)
 
     val rootModifier = if (popupMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     Column(modifier = rootModifier.background(Brush.verticalGradient(listOf(tc.bgTop, tc.bgWarm)))) {
@@ -229,7 +236,7 @@ fun ProfileScreen(
                 selectedCountry = selectedCountry,
                 userProfile = userProfile,
                 preferences = preferences,
-                onEdit = { showEditHandleAvatar = true }
+                onEdit = { showEditProfile = true }
             )
             ProfileProgressStrip(stats)
             ProfileHubAction(
@@ -260,15 +267,17 @@ fun ProfileScreen(
         }
     }
 
-    if (showEditHandleAvatar) {
-        EditHandleAvatarSheet(
-            currentHandle = displayName,
-            currentAvatar = preferences.avatarIcon,
-            onDismiss = { showEditHandleAvatar = false },
-            onSave = { handle, avatar ->
-                onUpdatePreferences { it.copy(playerHandle = handle, playerHandleCustom = true, avatarIcon = avatar, useCustomAvatar = true) }
-                showEditHandleAvatar = false
-            }
+    if (showEditProfile) {
+        EditPlayerProfileDialog(
+            preferences = preferences,
+            avatarCatalog = avatarCatalog,
+            currentName = displayName,
+            unlockedAvatars = stats.unlockedAvatars,
+            experiencePoints = stats.experiencePoints,
+            photoUrl = userProfile?.photoUrl,
+            onDismiss = { showEditProfile = false },
+            onOpenPlay = onOpenPlay,
+            onSave = onUpdatePreferences
         )
     }
 }
@@ -310,8 +319,9 @@ private fun ProfileHubAction(
 private fun ProfileProgressStrip(stats: PlayerStats) {
     val tc = TrumpTheme.colors
     val xp = stats.experiencePoints.coerceAtLeast(0)
-    val level = xp / 100 + 1
-    val levelProgress = (xp % 100) / 100f
+    val xpIntoLevel = xp % XpCalculator.XP_PER_LEVEL
+    val level = xp / XpCalculator.XP_PER_LEVEL + 1
+    val levelProgress = xpIntoLevel.toFloat() / XpCalculator.XP_PER_LEVEL
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = tc.surface,
@@ -333,7 +343,7 @@ private fun ProfileProgressStrip(stats: PlayerStats) {
                 color = tc.gold,
                 trackColor = tc.goldSoft
             )
-            Text("$xp XP · ${100 - xp % 100} XP to level ${level + 1}", color = tc.textSecondary, fontSize = 9.sp)
+            Text("$xp XP · ${XpCalculator.XP_PER_LEVEL - xpIntoLevel} XP to level ${level + 1}", color = tc.textSecondary, fontSize = 9.sp)
         }
     }
 }
@@ -407,6 +417,7 @@ private fun ProfileIdentityCard(
 @Composable
 fun ProgressScreen(
     stats: PlayerStats,
+    dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     badgeCatalog: BadgeCatalogState,
     onRefreshBadgeCatalog: () -> Unit,
     onPlayFirstMatch: () -> Unit,
@@ -472,7 +483,7 @@ fun ProgressScreen(
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            RewardsProgressCard(stats, onPlayFirstMatch)
+            RewardsProgressCard(stats, dailyQuestState, onPlayFirstMatch)
             PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
             ProfileBadgeShelf(stats = stats, catalog = badgeCatalog, onRefresh = onRefreshBadgeCatalog, onPlayMatch = onPlayBadgeMatch)
         }
@@ -480,8 +491,14 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun RewardsProgressCard(stats: PlayerStats, onPlayQuest: () -> Unit) {
+private fun RewardsProgressCard(
+    stats: PlayerStats,
+    dailyQuestState: DailyQuestLoadState,
+    onPlayQuest: () -> Unit
+) {
     val tc = TrumpTheme.colors
+    val quest = (dailyQuestState as? DailyQuestLoadState.Available)?.quest
+    if (quest == null) return
     val questComplete = stats.dailyCoinQuestEpochDay == LocalDate.now().toEpochDay()
     var minutesUntilReset by remember { mutableIntStateOf(minutesUntilDailyReset().toInt()) }
     LaunchedEffect(Unit) {
@@ -542,13 +559,13 @@ private fun RewardsProgressCard(stats: PlayerStats, onPlayQuest: () -> Unit) {
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        if (questComplete) "Exact bid complete!" else "Land an exact bid",
+                        if (questComplete) "Completed today" else quest.title,
                         color = tc.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        if (questComplete) "You earned 10 coins today" else "Make an exact bid in a match to earn 10 coins",
+                        if (questComplete) "You earned today's quest reward" else quest.description,
                         color = tc.textSecondary,
                         fontSize = 12.sp,
                         lineHeight = 17.sp
@@ -577,7 +594,7 @@ private fun RewardsProgressCard(stats: PlayerStats, onPlayQuest: () -> Unit) {
                             shape = CircleShape
                         )
                     }
-                    Text("+10 coins", color = tc.gold, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text("+${quest.rewardCoins} coins", color = tc.gold, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(resetText, color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
@@ -1139,7 +1156,7 @@ private fun ProfileBadgeShelf(
                                                 trackColor = tc.border.copy(alpha = 0.5f),
                                                 strokeCap = StrokeCap.Round,
                                                 drawStopIndicator = {},
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+                                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
                                             )
                                         }
                                     }

@@ -54,6 +54,9 @@ class GameViewModel(
     private val _isRemovedForInactivity = MutableStateFlow(false)
     val isRemovedForInactivity: StateFlow<Boolean> = _isRemovedForInactivity.asStateFlow()
 
+    private val _seatReclaimPendingTurns = MutableStateFlow<Int?>(null)
+    val seatReclaimPendingTurns: StateFlow<Int?> = _seatReclaimPendingTurns.asStateFlow()
+
     private val _infoBanner = MutableStateFlow<String?>(null)
     val infoBanner: StateFlow<String?> = _infoBanner.asStateFlow()
 
@@ -76,6 +79,7 @@ class GameViewModel(
 
     private val _nextRoundSecondsRemaining = MutableStateFlow<Int?>(null)
     val nextRoundSecondsRemaining: StateFlow<Int?> = _nextRoundSecondsRemaining.asStateFlow()
+    val nextRoundCountdownSeconds: Int get() = NEXT_ROUND_COUNTDOWN_SECONDS
 
     private var isSoloPausedInBackground = false
     @Volatile
@@ -114,18 +118,7 @@ class GameViewModel(
             val roomCode = state.config.onlineRoomCode
             val uid = _localOnlinePlayerId.value
             if (!roomCode.isNullOrBlank() && !uid.isNullOrBlank()) {
-                val me = state.playerById(uid)
-                if (me?.isKickedForInactivity == true) {
-                    _isRemovedForInactivity.value = true
-                } else {
-                    if (me?.isAutoBot == true || (me?.consecutiveAutoTurns ?: 0) > 0) {
-                        val turns = me?.consecutiveAutoTurns ?: 1
-                        showTransientInfo("Temp Bot played $turns turn${if (turns == 1) "" else "s"} while away — You're back in control!")
-                    }
-                    viewModelScope.launch {
-                        onlineMatchRepository.reclaimOnlineSeat(roomCode, uid)
-                    }
-                }
+                handleOnlineReturn(state, roomCode, uid)
                 if (_isOnlineHost.value) {
                     scheduleOnlineHostAutomationIfNeeded(roomCode, state)
                 }
@@ -142,21 +135,88 @@ class GameViewModel(
         if (state.config.mode != GameMode.ONLINE_MULTIPLAYER || !isAppInForeground) return
         val roomCode = state.config.onlineRoomCode ?: return
         val uid = _localOnlinePlayerId.value ?: return
-        val me = state.playerById(uid)
-        if (me?.isKickedForInactivity == true) {
-            _isRemovedForInactivity.value = true
-            return
-        }
-        viewModelScope.launch {
-            onlineMatchRepository.reclaimOnlineSeat(roomCode, uid)
-        }
+        handleOnlineReturn(state, roomCode, uid)
         if (_isOnlineHost.value) {
             scheduleOnlineHostAutomationIfNeeded(roomCode, state)
         }
     }
 
+    private fun handleOnlineReturn(state: MatchState, roomCode: String, uid: String) {
+        val me = state.playerById(uid)
+        if (me?.isKickedForInactivity == true) {
+            _isRemovedForInactivity.value = true
+            _seatReclaimPendingTurns.value = null
+            viewModelScope.launch {
+                onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway = false)
+            }
+            return
+        }
+        val hasBotCoverage = me?.isAutoBot == true || (me?.consecutiveAutoTurns ?: 0) > 0
+        if (hasBotCoverage) {
+            val timedOut = state.phase == GamePhase.MATCH_OVER ||
+                (me?.autoBotSinceMs ?: 0L) > 0L &&
+                System.currentTimeMillis() - (me?.autoBotSinceMs ?: 0L) >= INACTIVITY_REMOVAL_TIMEOUT_MS
+            if (timedOut) {
+                _isRemovedForInactivity.value = true
+                _seatReclaimPendingTurns.value = null
+                viewModelScope.launch {
+                    onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway = false)
+                    onlineMatchRepository.expireInactiveSeats(roomCode)
+                }
+            } else {
+                _seatReclaimPendingTurns.value = (me?.consecutiveAutoTurns ?: 1).coerceAtLeast(1)
+                viewModelScope.launch {
+                    onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway = false)
+                }
+            }
+        } else {
+            viewModelScope.launch {
+                onlineMatchRepository.reclaimOnlineSeat(roomCode, uid)
+            }
+        }
+    }
+
     fun dismissInfoBanner() {
         _infoBanner.value = null
+    }
+
+    fun dismissSeatReclaimPrompt() {
+        _seatReclaimPendingTurns.value = null
+    }
+
+    fun takeBackOnlineSeat() {
+        val state = _matchState.value ?: return
+        val roomCode = state.config.onlineRoomCode ?: return
+        val uid = _localOnlinePlayerId.value ?: return
+        val player = state.playerById(uid) ?: return
+        val timedOut = player.isKickedForInactivity ||
+            state.phase == GamePhase.MATCH_OVER ||
+            (player.autoBotSinceMs > 0L &&
+                System.currentTimeMillis() - player.autoBotSinceMs >= INACTIVITY_REMOVAL_TIMEOUT_MS)
+        if (timedOut) {
+            _seatReclaimPendingTurns.value = null
+            _isRemovedForInactivity.value = true
+            viewModelScope.launch {
+                onlineMatchRepository.setPlayerAwayStatus(roomCode, uid, isAway = false)
+                onlineMatchRepository.expireInactiveSeats(roomCode)
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            val result = onlineMatchRepository.reclaimOnlineSeat(roomCode, uid)
+            result.onSuccess {
+                _seatReclaimPendingTurns.value = null
+                showTransientInfo("Bot covered ${player.consecutiveAutoTurns} turn${if (player.consecutiveAutoTurns == 1) "" else "s"}. You're back in control.")
+            }.onFailure { error ->
+                if (_matchState.value?.playerById(uid)?.isKickedForInactivity == true) {
+                    _seatReclaimPendingTurns.value = null
+                    _isRemovedForInactivity.value = true
+                } else {
+                    showTransientInfo(error.message ?: "Couldn't reclaim your seat. Try again.")
+                }
+            }
+        }
     }
 
     private fun showTransientInfo(message: String) {
@@ -228,6 +288,8 @@ class GameViewModel(
     private var bidTimerJob: Job? = null
     private var playTimerJob: Job? = null
     private var nextRoundTimerJob: Job? = null
+    private var inactivityExpiryJob: Job? = null
+    private var inactivityExpiryDeadlineMs: Long? = null
     private var onlineRoomObserverJob: Job? = null
     private var recordedMatchIds = mutableSetOf<String>()
     private val analyticsStartedMatchIds = mutableSetOf<String>()
@@ -285,6 +347,9 @@ class GameViewModel(
         _localOnlinePlayerId.value = null
         _awayPlayerIds.value = emptySet()
         _isRemovedForInactivity.value = false
+        _seatReclaimPendingTurns.value = null
+        inactivityExpiryJob?.cancel()
+        inactivityExpiryDeadlineMs = null
         _infoBanner.value = null
         _errorBanner.value = null
         _lastMatchXpBreakdown.value = null
@@ -314,9 +379,15 @@ class GameViewModel(
         startMatchJob?.cancel()
         onlineRoomObserverJob?.cancel()
         cancelAllTurnTimers()
+        inactivityExpiryJob?.cancel()
+        inactivityExpiryDeadlineMs = null
+        // Clear the previous room/account identity before this room begins streaming.
+        // Otherwise the table can briefly orient around a stale UID and show another seat's avatar.
+        _localOnlinePlayerId.value = null
         _errorBanner.value = null
         _infoBanner.value = null
         _isRemovedForInactivity.value = false
+        _seatReclaimPendingTurns.value = null
         _awayPlayerIds.value = emptySet()
         _lastMatchXpBreakdown.value = null
         _showGuestSavePrompt.value = false
@@ -375,6 +446,7 @@ class GameViewModel(
                 }
                 _matchState.value = remoteState
                 if (remoteState != null) {
+                    scheduleInactiveSeatExpiry(roomCode, remoteState)
                     if (_errorBanner.value?.startsWith("The match is taking too long to load") == true) {
                         _errorBanner.value = null
                     }
@@ -399,6 +471,7 @@ class GameViewModel(
                     val me = uid?.let { remoteState.playerById(it) }
                     if (me?.isKickedForInactivity == true) {
                         _isRemovedForInactivity.value = true
+                        _seatReclaimPendingTurns.value = null
                     }
                     emitSoundForTransition(previous, remoteState)
                     maybeNotifyOnlineTurn(previous, remoteState, roomCode, uid)
@@ -550,9 +623,12 @@ class GameViewModel(
         val uid = _localOnlinePlayerId.value
         onlineRoomObserverJob?.cancel()
         cancelAllTurnTimers()
+        inactivityExpiryJob?.cancel()
+        inactivityExpiryDeadlineMs = null
         _matchState.value = null
         _lastMatchXpBreakdown.value = null
         _isRemovedForInactivity.value = false
+        _seatReclaimPendingTurns.value = null
         _infoBanner.value = null
         _awayPlayerIds.value = emptySet()
         if (currentMode != GameMode.ONLINE_MULTIPLAYER) {
@@ -964,6 +1040,51 @@ class GameViewModel(
         }
     }
 
+    private fun scheduleInactiveSeatExpiry(roomCode: String, state: MatchState) {
+        val hasTemporaryTakeover = state.players.any { it.isAutoBot && !it.isKickedForInactivity }
+        if (!hasTemporaryTakeover) {
+            inactivityExpiryJob?.cancel()
+            inactivityExpiryJob = null
+            inactivityExpiryDeadlineMs = null
+            return
+        }
+
+        if (state.phase != GamePhase.MATCH_OVER && state.players.any {
+                it.isAutoBot && !it.isKickedForInactivity && it.autoBotSinceMs <= 0L
+            }
+        ) {
+            inactivityExpiryJob?.cancel()
+            inactivityExpiryDeadlineMs = null
+            inactivityExpiryJob = viewModelScope.launch {
+                onlineMatchRepository.expireInactiveSeats(roomCode)
+            }
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val deadline = if (state.phase == GamePhase.MATCH_OVER) {
+            now
+        } else {
+            state.players
+                .filter { it.isAutoBot && !it.isKickedForInactivity }
+                .map { player ->
+                    val startedAt = player.autoBotSinceMs.takeIf { it > 0L } ?: now
+                    startedAt + INACTIVITY_REMOVAL_TIMEOUT_MS
+                }
+                .minOrNull() ?: return
+        }
+        if (inactivityExpiryDeadlineMs == deadline && inactivityExpiryJob?.isActive == true) return
+
+        inactivityExpiryJob?.cancel()
+        inactivityExpiryDeadlineMs = deadline
+        inactivityExpiryJob = viewModelScope.launch {
+            val delayMs = (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
+            if (delayMs > 0L) delay(delayMs)
+            onlineMatchRepository.expireInactiveSeats(roomCode)
+            inactivityExpiryDeadlineMs = null
+        }
+    }
+
     private fun maybeNotifyOnlineTurn(
         previous: MatchState?,
         current: MatchState,
@@ -1045,6 +1166,7 @@ class GameViewModel(
         const val PLAY_TIMEOUT_SECONDS = 10
         const val AWAY_GRACE_SECONDS = 4
         const val TEMP_BOT_TAKEOVER_SECONDS = 2
+        const val INACTIVITY_REMOVAL_TIMEOUT_MS = 5 * 60_000L
         const val NEXT_ROUND_COUNTDOWN_SECONDS = 6
     }
 }

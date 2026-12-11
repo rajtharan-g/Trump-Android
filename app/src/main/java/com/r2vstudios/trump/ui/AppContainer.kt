@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import com.r2vstudios.trump.data.firebase.FirebaseAuthRepository
+import com.r2vstudios.trump.data.firebase.FirebaseAvatarRepository
+import com.r2vstudios.trump.data.firebase.FirebaseAvatarCatalogRepository
 import com.r2vstudios.trump.data.firebase.FirebaseOnlineMatchRepository
 import com.r2vstudios.trump.data.firebase.FirebaseStatsRepository
 import com.r2vstudios.trump.data.firebase.FirebaseStoreCatalogRepository
@@ -12,10 +14,12 @@ import com.r2vstudios.trump.data.firebase.FirebaseBadgeCatalogRepository
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.data.local.AvatarSelection
 import com.r2vstudios.trump.data.local.LocalAuthRepository
 import com.r2vstudios.trump.data.local.LocalStatsRepository
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.data.local.TrumpDatabase
+import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
@@ -30,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
@@ -39,25 +45,29 @@ class AppContainer(context: Context) {
     val localStorage = LocalStorage(appContext)
     private val database = TrumpDatabase.get(appContext)
     private val localAuthRepository = LocalAuthRepository(localStorage)
-    private val localStatsRepository = LocalStatsRepository(localStorage, database)
+    private val avatarCatalogRepository = FirebaseAvatarCatalogRepository(appContext, localStorage)
+    val avatarCatalog = avatarCatalogRepository.catalog
+    private val localStatsRepository = LocalStatsRepository(localStorage, database, avatarCatalog)
 
     val authRepository: AuthRepository = FirebaseAuthRepository(appContext, localAuthRepository)
     val remoteConfigManager: RemoteConfigManager = RemoteConfigManager(appContext)
-    val storeCatalogRepository = FirebaseStoreCatalogRepository(appContext, localStorage)
+    private val avatarRepository = FirebaseAvatarRepository(appContext)
+    val storeCatalogRepository = FirebaseStoreCatalogRepository(appContext, localStorage, avatarCatalogRepository)
     val badgeCatalogRepository = FirebaseBadgeCatalogRepository(appContext, localStorage)
     val statsRepository: StatsRepository = FirebaseStatsRepository(
-        appContext, localStatsRepository, remoteConfigManager, storeCatalogRepository
+        appContext, localStatsRepository, remoteConfigManager, storeCatalogRepository, avatarCatalogRepository
     )
 
-    suspend fun purchaseLocalCosmetic(uid: String, displayName: String, item: com.r2vstudios.trump.domain.model.CoinShopItem): Boolean =
-        localStatsRepository.purchaseCosmetic(uid, displayName, item)
     val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val soundEffectsManager: SoundEffectsManager = SoundEffectsManager()
     val notificationInbox: NotificationInboxStore = NotificationInboxStore.get(appContext).apply {
         seedInitialIfNeeded()
     }
 
-    private val _appPreferences = MutableStateFlow(localStorage.getAppPreferences())
+    private var devicePreferences = localStorage.getAppPreferences()
+    private var avatarUser: UserProfile? = null
+    private var avatarSelection = localStorage.getAvatarSelection("local_guest") ?: AvatarSelection()
+    private val _appPreferences = MutableStateFlow(avatarSelection.applyTo(devicePreferences))
     val appPreferences: StateFlow<AppPreferences> = _appPreferences.asStateFlow()
 
     private val connectivityManager =
@@ -68,11 +78,65 @@ class AppContainer(context: Context) {
 
     init {
         applicationScope.launch { badgeCatalogRepository.refresh() }
-        applicationScope.launch {
+        applicationScope.launch(Dispatchers.Main.immediate) {
             localStorage.migrateAppPreferencesToDataStore()
-            localStorage.observeAppPreferences().collect { _appPreferences.value = it }
+            localStorage.observeAppPreferences().collect {
+                devicePreferences = it
+                publishPreferences()
+            }
+        }
+        applicationScope.launch(Dispatchers.Main.immediate) {
+            authRepository.currentUser.collectLatest { user ->
+                val previous = avatarUser
+                val guestUid = if (previous?.isGuest == false) null else previous?.uid ?: "local_guest"
+                val guestSelection = guestUid?.let(localStorage::getAvatarSelection)
+                avatarUser = user
+                avatarSelection = user?.let { active ->
+                    localStorage.getAvatarSelection(active.uid)
+                        ?: localStorage.claimLegacyAvatarSelection(active.uid)
+                        ?: guestSelection?.takeIf { guestUid != active.uid && !active.isGuest }
+                            ?.also { selection -> localStorage.saveAvatarSelection(active.uid, selection) }
+                } ?: localStorage.getAvatarSelection("local_guest") ?: AvatarSelection()
+                publishPreferences()
+                if (user == null || user.isGuest) return@collectLatest
+                var migrationPending = localStorage.getAvatarSelection(user.uid) != null
+                avatarRepository.observe(user.uid)
+                    .catch { AppErrorHandler.reportUnexpected(appContext, "load_equipped_avatar", it) }
+                    .collect { snapshot ->
+                        val selection = snapshot.selection
+                        if (selection != null) {
+                            migrationPending = false
+                            localStorage.saveAvatarSelection(user.uid, selection)
+                            avatarSelection = selection
+                            publishPreferences()
+                        } else if (migrationPending && snapshot.confirmedMissing) {
+                            val saved = localStorage.getAvatarSelection(user.uid)
+                            if (saved != null) {
+                                runCatching { avatarRepository.seedIfMissing(user.uid, saved) }
+                                    .onFailure {
+                                        if (it is kotlinx.coroutines.CancellationException) throw it
+                                        AppErrorHandler.reportUnexpected(appContext, "sync_equipped_avatar", it)
+                                    }
+                            }
+                        }
+                    }
+            }
         }
         applicationScope.launch {
+            combine(authRepository.currentUser, isNetworkOnline) { user, online ->
+                user to online
+            }.collectLatest { (user, online) ->
+                if (!online) return@collectLatest
+                avatarCatalogRepository.refresh()
+                if (user != null && !user.isGuest) {
+                    statsRepository.syncAccountProgress(user.uid)
+                    if ("google.com" in user.authProviderIds) {
+                        statsRepository.grantAccountLinkReward(user.uid, user.displayName, "✨")
+                    }
+                }
+            }
+        }
+        applicationScope.launch(Dispatchers.Main.immediate) {
             authRepository.currentUser.collectLatest { user ->
                 if (user == null) return@collectLatest
                 val beforeFetch = _appPreferences.value
@@ -90,8 +154,12 @@ class AppContainer(context: Context) {
                                 tableTheme = cloud.tableTheme,
                                 storeAppearanceUpdatedAtMs = cloud.updatedAtMs
                             )
-                            _appPreferences.value = merged
-                            localStorage.saveAppPreferences(merged)
+                            devicePreferences = merged.copy(
+                                avatarIcon = devicePreferences.avatarIcon,
+                                useCustomAvatar = devicePreferences.useCustomAvatar
+                            )
+                            publishPreferences()
+                            localStorage.saveAppPreferences(devicePreferences)
                         }
                     }
                     .onFailure { AppErrorHandler.reportUnexpected(appContext, "load_store_appearance", it) }
@@ -136,9 +204,25 @@ class AppContainer(context: Context) {
             transformed.tableTheme != previous.tableTheme) {
             transformed.copy(storeAppearanceUpdatedAtMs = System.currentTimeMillis())
         } else transformed
-        _appPreferences.value = updated
+        val chosenAvatar = AvatarSelection(updated.avatarIcon, updated.useCustomAvatar)
+        val owner = avatarUser
+        if (chosenAvatar != avatarSelection) {
+            localStorage.saveAvatarSelection(owner?.uid ?: "local_guest", chosenAvatar)
+            avatarSelection = chosenAvatar
+            if (owner != null && !owner.isGuest) {
+                avatarRepository.save(owner.uid, chosenAvatar)?.addOnFailureListener {
+                    AppErrorHandler.reportUnexpected(appContext, "save_equipped_avatar", it)
+                }
+            }
+        }
+        devicePreferences = updated.copy(
+            avatarIcon = devicePreferences.avatarIcon,
+            useCustomAvatar = devicePreferences.useCustomAvatar
+        )
+        publishPreferences()
+        val savedPreferences = devicePreferences
         applicationScope.launch {
-            localStorage.saveAppPreferences(updated)
+            localStorage.saveAppPreferences(savedPreferences)
             if (updated.storeAppearanceUpdatedAtMs != previous.storeAppearanceUpdatedAtMs) {
                 val user = authRepository.currentUser.firstOrNull()
                 if (user != null) runCatching { storeCatalogRepository.saveEquippedAppearance(user.uid, updated) }
@@ -153,8 +237,15 @@ class AppContainer(context: Context) {
         }
     }
 
+    private fun publishPreferences() {
+        _appPreferences.value = avatarSelection.applyTo(devicePreferences)
+    }
+
     fun refreshStoreCatalog(force: Boolean = false) {
-        applicationScope.launch { storeCatalogRepository.refresh(force) }
+        applicationScope.launch {
+            avatarCatalogRepository.refresh()
+            storeCatalogRepository.refresh(force)
+        }
     }
 
     fun refreshBadgeCatalog(force: Boolean = false) {

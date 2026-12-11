@@ -26,7 +26,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,9 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,11 +108,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private const val LEADERBOARD_PAGE_SIZE = 7
-private const val REFRESH_SPIN_MILLIS = 800
-private val RefreshGold = Color(0xFFD4AF37)
 private val RefreshCream = Color(0xFFFAF6EE)
 
 private enum class LeaderboardSortMode(val label: String) {
@@ -148,7 +140,6 @@ fun LeaderboardScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val pullRefreshState = rememberPullToRefreshState()
     var sortMode by remember { mutableStateOf(LeaderboardSortMode.POINTS) }
     var currentPage by remember { mutableIntStateOf(0) }
     var sheetVisible by remember { mutableStateOf(false) }
@@ -201,26 +192,6 @@ fun LeaderboardScreen(
         val from = safePage * LEADERBOARD_PAGE_SIZE
         val to = minOf(from + LEADERBOARD_PAGE_SIZE, restEntries.size)
         if (from < to) restEntries.subList(from, to) else emptyList()
-    }
-
-    val refreshAngle = remember { Animatable(0f) }
-    var refreshRequest by remember { mutableIntStateOf(0) }
-    var lastCompletedSpin by remember { mutableIntStateOf(0) }
-    val onRefresh: () -> Unit = {
-        if (viewModel.refresh()) refreshRequest++
-    }
-    LaunchedEffect(isRefreshing, refreshRequest) {
-        val request = refreshRequest
-        // Restart only at a full turn so both repeat and settle have the same angular velocity.
-        if (isRefreshing || request != lastCompletedSpin || refreshAngle.value > 0f) {
-            do {
-                val remainingMillis = (REFRESH_SPIN_MILLIS * (360f - refreshAngle.value) / 360f)
-                    .roundToInt()
-                refreshAngle.animateTo(360f, tween(remainingMillis, easing = LinearEasing))
-                refreshAngle.snapTo(0f)
-                lastCompletedSpin = request
-            } while (isRefreshing)
-        }
     }
 
     val tc = TrumpTheme.colors
@@ -290,37 +261,9 @@ fun LeaderboardScreen(
                 }
             }
 
-            IconButton(
-                onClick = onRefresh,
-                enabled = !isLoading && !isRefreshing,
-                modifier = Modifier.align(Alignment.CenterEnd).size(36.dp).clip(CircleShape)
-                    .background(RefreshCream)
-                    .border(1.5.dp, RefreshGold, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Refresh",
-                    tint = Color(0xFFC89D54),
-                    modifier = Modifier.graphicsLayer {
-                        rotationZ = refreshAngle.value
-                    }.size(20.dp)
-                )
-            }
         }
 
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            state = pullRefreshState,
-            indicator = {
-                PullToRefreshDefaults.Indicator(
-                    state = pullRefreshState,
-                    isRefreshing = isRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    color = RefreshGold,
-                    containerColor = RefreshCream
-                )
-            },
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -403,7 +346,7 @@ fun LeaderboardScreen(
                                 LeaderboardStatusCard(
                                     unavailable = entries == null,
                                     isRefreshing = isRefreshing,
-                                    onRetry = onRefresh
+                                    onRetry = { viewModel.refresh() }
                                 )
                             }
                         }

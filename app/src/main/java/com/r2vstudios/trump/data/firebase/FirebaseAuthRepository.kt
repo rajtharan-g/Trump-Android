@@ -19,6 +19,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
 
@@ -46,7 +47,7 @@ class FirebaseAuthRepository(
         val auth = FirebaseAuth.getInstance()
         emitAll(
             callbackFlow {
-                val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                val listener = FirebaseAuth.IdTokenListener { firebaseAuth ->
                     val user = firebaseAuth.currentUser
                     if (user != null) {
                         trySend(user.toUserProfile())
@@ -54,10 +55,9 @@ class FirebaseAuthRepository(
                         trySend(null)
                     }
                 }
-                auth.addAuthStateListener(listener)
-                trySend(auth.currentUser?.toUserProfile())
-                awaitClose { auth.removeAuthStateListener(listener) }
-            }
+                auth.addIdTokenListener(listener)
+                awaitClose { auth.removeIdTokenListener(listener) }
+            }.distinctUntilChanged()
         )
     }
 

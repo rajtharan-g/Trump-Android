@@ -3,6 +3,8 @@ package com.r2vstudios.trump.data.local
 import com.r2vstudios.trump.domain.model.BadgeReward
 import com.r2vstudios.trump.domain.model.mergeBadgeUnlockTimes
 import com.r2vstudios.trump.domain.model.CoinCalculator
+import com.r2vstudios.trump.domain.model.DailyQuestConfig
+import com.r2vstudios.trump.domain.model.DailyQuestGoal
 import com.r2vstudios.trump.domain.model.CoinShopCatalog
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.GameMode
@@ -21,13 +23,21 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.r2vstudios.trump.domain.model.mergeAvatarXp
+import com.r2vstudios.trump.domain.model.withEarnedAvatarUnlocks
+import com.r2vstudios.trump.domain.model.AvatarCatalog
+import com.r2vstudios.trump.domain.model.ProfileCatalog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.time.LocalDate
 
 class LocalStatsRepository(
     private val storage: LocalStorage,
-    private val database: TrumpDatabase
+    private val database: TrumpDatabase,
+    private val avatarCatalog: StateFlow<AvatarCatalog> = MutableStateFlow(ProfileCatalog.defaultAvatars)
 ) : StatsRepository {
 
     private val dao = database.dao()
@@ -35,21 +45,37 @@ class LocalStatsRepository(
 
     suspend fun getPlayerStats(uid: String): PlayerStats? {
         ensureLegacyDataMigrated()
-        return dao.getPlayerStats(uid)?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }
+        return getPlayerStatsFromRoom(uid)
     }
 
     suspend fun savePlayerStats(stats: PlayerStats) {
         ensureLegacyDataMigrated()
-        dao.savePlayerStats(PlayerStatsEntity(stats.uid, storage.json.encodeToString(stats)))
-        storage.savePlayerStats(stats)
+        val updated = stats.withEarnedAvatarUnlocks(avatarCatalog.value)
+        dao.savePlayerStats(PlayerStatsEntity(updated.uid, storage.json.encodeToString(updated)))
+        storage.savePlayerStats(updated)
+    }
+
+    suspend fun mergePlayerStats(
+        remote: PlayerStats,
+        merge: (local: PlayerStats, remote: PlayerStats) -> PlayerStats
+    ): PlayerStats {
+        ensureLegacyDataMigrated()
+        return database.withTransaction {
+            val local = getPlayerStatsFromRoom(remote.uid)
+            val result = (local?.let { merge(it, remote) } ?: remote).withEarnedAvatarUnlocks(avatarCatalog.value)
+            dao.savePlayerStats(PlayerStatsEntity(result.uid, storage.json.encodeToString(result)))
+            storage.savePlayerStats(result)
+            result
+        }
     }
 
     override fun observeLocalStats(uid: String): Flow<PlayerStats> {
         return flow {
             ensureLegacyDataMigrated()
-            emitAll(dao.observePlayerStats(uid).map { entity ->
-                entity?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }
-                    ?: PlayerStats(uid = uid, displayName = "Player 1")
+            emitAll(dao.observePlayerStats(uid).combine(avatarCatalog) { entity, catalog ->
+                entity?.payload?.let {
+                    runCatching { storage.json.decodeFromString<PlayerStats>(it).withEarnedAvatarUnlocks(catalog) }.getOrNull()
+                } ?: PlayerStats(uid = uid, displayName = "Player 1")
             })
         }
     }
@@ -94,6 +120,20 @@ class LocalStatsRepository(
         displayName: String,
         finalState: MatchState,
         localPlayerId: String
+    ): MatchXpBreakdown = recordCompletedMatch(
+        uid = uid,
+        displayName = displayName,
+        finalState = finalState,
+        localPlayerId = localPlayerId,
+        dailyQuest = null
+    )
+
+    suspend fun recordCompletedMatch(
+        uid: String,
+        displayName: String,
+        finalState: MatchState,
+        localPlayerId: String,
+        dailyQuest: DailyQuestConfig?
     ): MatchXpBreakdown {
         // Enforce reward eligibility at the persistence boundary, even if an old or
         // stale caller passes an unfinished match or an online seat now controlled by a bot.
@@ -147,21 +187,25 @@ class LocalStatsRepository(
         val completionCoins = CoinCalculator.MATCH_COMPLETION
         val winCoins = if (wonMatch) CoinCalculator.MATCH_WIN_BONUS else 0
         val exactBidCoins = CoinCalculator.exactBidReward(exactHits)
-        val dailyQuestCoins = if (
-            exactHits > 0 && current.dailyCoinQuestEpochDay != todayEpochDay
-        ) CoinCalculator.DAILY_EXACT_BID_QUEST else 0
+        val dailyQuestCoins = dailyQuest
+            ?.takeIf {
+                it.goal == DailyQuestGoal.EXACT_BID &&
+                    exactHits > 0 && current.dailyCoinQuestEpochDay != todayEpochDay
+            }
+            ?.rewardCoins
+            ?: 0
         val coinTransactions = current.coinTransactions.toMutableMap().apply {
             put("match_${finalState.matchId}_completion", completionCoins)
             if (winCoins > 0) put("match_${finalState.matchId}_win", winCoins)
             if (exactBidCoins > 0) put("match_${finalState.matchId}_exact", exactBidCoins)
-            if (dailyQuestCoins > 0) put("daily_exact_bid_$todayEpochDay", dailyQuestCoins)
+            if (dailyQuestCoins > 0) put("daily_quest_${dailyQuest?.id}_$todayEpochDay", dailyQuestCoins)
         }
         val newWinStreak = if (wonMatch) current.currentWinStreak + 1 else 0
         val newGamesWon = current.gamesWon + if (wonMatch) 1 else 0
-        val earnedMatchAvatars = buildSet {
-            if (current.gamesPlayed == 0) add("🦊")
-            if (newWinStreak >= 3) add("🔥")
-            if (newGamesWon >= 5) add("👑")
+        val xpAwards = buildMap {
+            put("match_${finalState.matchId}", xpBreakdown.totalXp - xpBreakdown.dailyStreakXp)
+            if (xpBreakdown.dailyStreakXp > 0) put("daily_streak_$todayEpochDay", xpBreakdown.dailyStreakXp)
+            if (questXp > 0) put("exact_bid_quest", questXp)
         }
         val badgeUnlockedAt = System.currentTimeMillis()
         val updatedBeforeBadges = current.copy(
@@ -174,10 +218,10 @@ class LocalStatsRepository(
             totalPoints = current.totalPoints + myScore,
             bestMatchScore = maxOf(current.bestMatchScore, myScore),
             experiencePoints = current.experiencePoints + xpBreakdown.totalXp + questXp,
+            avatarXpAwards = current.avatarXpAwards + xpAwards,
             coinTransactions = coinTransactions,
             dailyCoinQuestEpochDay = if (dailyQuestCoins > 0) todayEpochDay else current.dailyCoinQuestEpochDay,
             exactBidQuestCompleted = current.exactBidQuestCompleted || questXp > 0,
-            unlockedAvatars = current.unlockedAvatars + earnedMatchAvatars,
             unlockedCardBacks = current.unlockedCardBacks + if (current.gamesPlayed == 0) setOf("RUBY") else emptySet(),
             unlockedTableThemes = current.unlockedTableThemes + if (current.gamesPlayed == 0) setOf("ESPRESSO_LOUNGE") else emptySet(),
             currentWinStreak = newWinStreak,
@@ -186,7 +230,7 @@ class LocalStatsRepository(
             bestDailyStreak = maxOf(current.bestDailyStreak, xpBreakdown.dailyStreakDays),
             lastPlayedEpochDay = todayEpochDay,
             lastUpdatedEpochMs = badgeUnlockedAt
-        )
+        ).withEarnedAvatarUnlocks(avatarCatalog.value)
         val newlyEarnedBadges = storage.getFetchedBadges().orEmpty().filter { badge ->
             !badge.isEarned(current) && badge.isEarned(updatedBeforeBadges)
         }
@@ -229,10 +273,10 @@ class LocalStatsRepository(
     }
 
     override suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean {
-        val rewards = when (lessonId) {
-            "follow_suit" -> Triple("🦊", "RUBY", "ESPRESSO_LOUNGE")
-            "use_trump" -> Triple("🐸", "EMERALD", "ROYAL_EMERALD")
-            "make_bid" -> Triple("🦅", "GOLD", "ESPRESSO_LOUNGE")
+        val (cardBack, tableTheme) = when (lessonId) {
+            "follow_suit" -> "RUBY" to "ESPRESSO_LOUNGE"
+            "use_trump" -> "EMERALD" to "ROYAL_EMERALD"
+            "make_bid" -> "GOLD" to "ESPRESSO_LOUNGE"
             else -> return false
         }
         ensureLegacyDataMigrated()
@@ -243,13 +287,13 @@ class LocalStatsRepository(
             val updated = current.copy(
                 displayName = displayName,
                 experiencePoints = current.experiencePoints + 10,
+                avatarXpAwards = current.avatarXpAwards + ("lesson_$lessonId" to 10),
                 coinTransactions = current.coinTransactions + ("lesson_$lessonId" to CoinCalculator.LESSON_COMPLETION),
                 completedLessons = current.completedLessons + lessonId,
-                unlockedAvatars = current.unlockedAvatars + rewards.first + if (allDone) setOf("🐍") else emptySet(),
-                unlockedCardBacks = current.unlockedCardBacks + rewards.second + if (allDone) setOf("ONYX") else emptySet(),
-                unlockedTableThemes = current.unlockedTableThemes + rewards.third,
+                unlockedCardBacks = current.unlockedCardBacks + cardBack + if (allDone) setOf("ONYX") else emptySet(),
+                unlockedTableThemes = current.unlockedTableThemes + tableTheme,
                 lastUpdatedEpochMs = System.currentTimeMillis()
-            )
+            ).withEarnedAvatarUnlocks(avatarCatalog.value)
             dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))
             storage.savePlayerStats(updated)
             true
@@ -260,22 +304,7 @@ class LocalStatsRepository(
         ensureLegacyDataMigrated()
         val updated = database.withTransaction {
             val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
-            if (CoinShopCatalog.isOwned(item, current) ||
-                "purchase_${item.id}" in current.coinTransactions || current.coins < item.price) return@withTransaction null
-            current.copy(
-                displayName = displayName.ifBlank { current.displayName },
-                coinTransactions = current.coinTransactions + ("purchase_${item.id}" to -item.price),
-                unlockedCardBacks = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK) {
-                    current.unlockedCardBacks + item.key
-                } else current.unlockedCardBacks,
-                unlockedTableThemes = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME) {
-                    current.unlockedTableThemes + item.key
-                } else current.unlockedTableThemes,
-                unlockedAvatars = if (item.kind == com.r2vstudios.trump.domain.model.CoinCosmeticKind.AVATAR) {
-                    current.unlockedAvatars + item.key
-                } else current.unlockedAvatars,
-                lastUpdatedEpochMs = System.currentTimeMillis()
-            ).also { stats ->
+            CoinShopCatalog.purchase(item, current, displayName, System.currentTimeMillis())?.also { stats ->
                 dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(stats)))
                 storage.savePlayerStats(stats)
             }
@@ -309,7 +338,7 @@ class LocalStatsRepository(
                 displayName = displayName.ifBlank { guest.displayName }
             )
             val guestIsNewer = guest.lastUpdatedEpochMs > account.lastUpdatedEpochMs
-            val result = account.copy(
+            val result = account.mergeAvatarXp(guest, linkGuest = true).copy(
                 uid = accountUid,
                 displayName = displayName.ifBlank { account.displayName.ifBlank { guest.displayName } },
                 gamesPlayed = account.gamesPlayed + guest.gamesPlayed,
@@ -319,7 +348,6 @@ class LocalStatsRepository(
                 zeroBidsHit = account.zeroBidsHit + guest.zeroBidsHit,
                 totalPoints = account.totalPoints + guest.totalPoints,
                 bestMatchScore = maxOf(account.bestMatchScore, guest.bestMatchScore),
-                experiencePoints = account.experiencePoints + guest.experiencePoints,
                 coinTransactions = account.coinTransactions + guest.coinTransactions,
                 dailyCoinQuestEpochDay = maxOf(account.dailyCoinQuestEpochDay, guest.dailyCoinQuestEpochDay),
                 currentWinStreak = if (guestIsNewer) guest.currentWinStreak else account.currentWinStreak,
@@ -334,7 +362,7 @@ class LocalStatsRepository(
                 unlockedTableThemes = account.unlockedTableThemes + guest.unlockedTableThemes,
                 exactBidQuestCompleted = account.exactBidQuestCompleted || guest.exactBidQuestCompleted,
                 badgeUnlockEpochMs = mergeBadgeUnlockTimes(account.badgeUnlockEpochMs, guest.badgeUnlockEpochMs)
-            )
+            ).withEarnedAvatarUnlocks(avatarCatalog.value)
             dao.savePlayerStats(PlayerStatsEntity(accountUid, storage.json.encodeToString(result)))
             dao.deletePlayerStats(guestUid)
             result
@@ -377,7 +405,7 @@ class LocalStatsRepository(
     ): List<LeaderboardEntry>? = null
 
     private suspend fun getPlayerStatsFromRoom(uid: String): PlayerStats? =
-        dao.getPlayerStats(uid)?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it) }.getOrNull() }
+        dao.getPlayerStats(uid)?.payload?.let { runCatching { storage.json.decodeFromString<PlayerStats>(it).withEarnedAvatarUnlocks(avatarCatalog.value) }.getOrNull() }
 
     private suspend fun ensureLegacyDataMigrated() {
         if (storage.hasMigratedStatsToRoom()) return

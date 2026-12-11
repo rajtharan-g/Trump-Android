@@ -233,7 +233,7 @@ class FirebaseOnlineMatchRepository(
             }
             openSeatIndexes.forEachIndexed { fillIndex, seatIndex ->
                 if (fillIndex > 0) {
-                    delay(2_000)
+                    delay(1_000)
                 }
                 transactRoom(roomCode) { current ->
                     check(current.hostId == uid) { "The room host changed. Please try again." }
@@ -518,7 +518,17 @@ class FirebaseOnlineMatchRepository(
         return updateMatchState(roomCode) { current ->
             val target = current.playerById(playerId) ?: return@updateMatchState current
             if (target.isKickedForInactivity) {
-                error("Removed from table after missing $MAX_CONSECUTIVE_AUTO_TURNS consecutive turns.")
+                error("Removed from table after being away for too long.")
+            }
+            val timedOut = current.phase == com.r2vstudios.trump.domain.model.GamePhase.MATCH_OVER ||
+                (target.autoBotSinceMs > 0L &&
+                    System.currentTimeMillis() - target.autoBotSinceMs >= INACTIVITY_REMOVAL_TIMEOUT_MS)
+            if (target.isAutoBot && timedOut) {
+                return@updateMatchState current.copy(
+                    players = current.players.map { player ->
+                        if (player.id == playerId) player.asInactiveBot() else player
+                    }
+                )
             }
             if (!target.isAutoBot && target.consecutiveAutoTurns == 0) {
                 return@updateMatchState current
@@ -526,12 +536,33 @@ class FirebaseOnlineMatchRepository(
             current.copy(
                 players = current.players.map { p ->
                     if (p.id == playerId) {
-                        p.copy(isAutoBot = false, consecutiveAutoTurns = 0)
+                        p.copy(isAutoBot = false, consecutiveAutoTurns = 0, autoBotSinceMs = 0L)
                     } else {
                         p
                     }
                 }
             )
+        }
+    }
+
+    override suspend fun expireInactiveSeats(roomCode: String): Result<Unit> {
+        val now = System.currentTimeMillis()
+        return updateMatchState(roomCode) { current ->
+            val matchHasEnded = current.phase == com.r2vstudios.trump.domain.model.GamePhase.MATCH_OVER
+            val players = current.players.map { player ->
+                if (!player.isAutoBot || player.isKickedForInactivity) {
+                    player
+                } else {
+                    val startedAt = player.autoBotSinceMs.takeIf { it > 0L } ?: now
+                    val withStartTime = if (player.autoBotSinceMs > 0L) player else player.copy(autoBotSinceMs = startedAt)
+                    if (matchHasEnded || now - startedAt >= INACTIVITY_REMOVAL_TIMEOUT_MS) {
+                        withStartTime.asInactiveBot()
+                    } else {
+                        withStartTime
+                    }
+                }
+            }
+            if (players == current.players) current else current.copy(players = players)
         }
     }
 
@@ -569,26 +600,17 @@ class FirebaseOnlineMatchRepository(
 
         val updatedPlayer = if (isAutoBotTurn) {
             val nextMissCount = target.consecutiveAutoTurns + 1
-            if (nextMissCount >= MAX_CONSECUTIVE_AUTO_TURNS) {
-                target.copy(
-                    isBot = true,
-                    isLocalHuman = false,
-                    isAutoBot = false,
-                    consecutiveAutoTurns = nextMissCount,
-                    isKickedForInactivity = true,
-                    name = if (target.name.endsWith(" (Bot)")) target.name else "${target.name} (Bot)"
-                )
-            } else {
-                target.copy(
-                    isAutoBot = true,
-                    consecutiveAutoTurns = nextMissCount
-                )
-            }
+            target.copy(
+                isAutoBot = true,
+                consecutiveAutoTurns = nextMissCount,
+                autoBotSinceMs = target.autoBotSinceMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+            )
         } else {
             if (!target.isAutoBot && target.consecutiveAutoTurns == 0) return state
             target.copy(
                 isAutoBot = false,
-                consecutiveAutoTurns = 0
+                consecutiveAutoTurns = 0,
+                autoBotSinceMs = 0L
             )
         }
 
@@ -596,6 +618,13 @@ class FirebaseOnlineMatchRepository(
             players = state.players.map { if (it.id == playerId) updatedPlayer else it }
         )
     }
+
+    private fun Player.asInactiveBot(): Player = copy(
+        isBot = true,
+        isLocalHuman = false,
+        isAutoBot = false,
+        isKickedForInactivity = true
+    )
 
     override suspend fun advanceOnlineTrick(roomCode: String): Result<Unit> {
         return updateMatchState(roomCode) { current ->
@@ -1139,7 +1168,7 @@ class FirebaseOnlineMatchRepository(
         const val MAX_PRESENCE_COUNT = 1_000
         const val MAX_CLEANUP_BATCH = 25
         const val MAX_SEATS = 4
-        const val MAX_CONSECUTIVE_AUTO_TURNS = 3
+        const val INACTIVITY_REMOVAL_TIMEOUT_MS = 5 * 60_000L
         const val MAX_QUEUE_CANDIDATES = 32
         val ROOM_CODE_REGEX = Regex("^[A-Z0-9]{4,8}$")
     }

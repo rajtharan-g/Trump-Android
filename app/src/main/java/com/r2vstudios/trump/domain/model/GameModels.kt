@@ -37,7 +37,8 @@ data class Player(
     val countryCode: String = "",
     val isAutoBot: Boolean = false,
     val consecutiveAutoTurns: Int = 0,
-    val isKickedForInactivity: Boolean = false
+    val isKickedForInactivity: Boolean = false,
+    val autoBotSinceMs: Long = 0L
 )
 
 @Serializable

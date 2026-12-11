@@ -41,7 +41,7 @@ class TrickSchoolViewModel(
             if (unlockedNew && completedLessons.value + lessonId == setOf("follow_suit", "use_trump", "make_bid")) {
                 notificationInbox.recordInAppEvent(
                     title = "Trick School Graduate",
-                    body = "All 3 lessons complete — Cobra character & Onyx card back unlocked in your Collection.",
+                    body = "All 3 lessons complete. Your Onyx card back is in your Collection.",
                     category = NotificationCategory.REWARD
                 )
             }

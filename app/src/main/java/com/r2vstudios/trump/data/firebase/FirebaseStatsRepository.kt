@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
@@ -18,12 +19,19 @@ import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.CoinShopItem
+import com.r2vstudios.trump.domain.model.CoinShopCatalog
+import com.r2vstudios.trump.domain.model.DailyQuestLoadState
+import com.r2vstudios.trump.domain.model.mergeAvatarXp
+import com.r2vstudios.trump.domain.model.withEarnedAvatarUnlocks
 import com.r2vstudios.trump.domain.model.mergeBadgeUnlockTimes
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -33,7 +41,8 @@ class FirebaseStatsRepository(
     private val context: Context,
     private val localRepo: LocalStatsRepository,
     private val remoteConfig: RemoteConfigManager,
-    private val storeCatalog: FirebaseStoreCatalogRepository
+    private val storeCatalog: FirebaseStoreCatalogRepository,
+    private val avatarCatalog: FirebaseAvatarCatalogRepository
 ) : StatsRepository {
 
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -47,37 +56,47 @@ class FirebaseStatsRepository(
         val collectorJob = launch {
             localRepo.observeLocalStats(uid).collectLatest { send(it) }
         }
-        if (FirebaseAvailability.isConfigured(context)) {
-            val cloudUid = FirebaseAuth.getInstance().currentUser
-                ?.takeIf { it.isAccountBacked() }
-                ?.uid
-            if (cloudUid != null && cloudUid == uid) {
-                runCatching {
-                    val firestore = FirebaseFirestore.getInstance()
-                    val progress = firestore.collection("users").document(cloudUid)
-                        .collection("progress").document("state").get().await()
-                    val doc = if (progress.exists()) progress else firestore
-                        .collection("leaderboard").document(cloudUid).get().await()
-                    if (doc.exists()) {
-                        val remote = doc.toPlayerStats(uid) ?: return@runCatching
-                        val local = localRepo.getPlayerStats(uid)
-                        val merged = local?.let {
-                            mergeMirroredStats(it, remote, uid, it.displayName)
-                        } ?: remote
-                        localRepo.savePlayerStats(merged)
-                        val storedProgressVersion = progress.getLong("schemaVersion")
-                            ?: LEGACY_PROGRESS_SCHEMA_VERSION
-                        if (!progress.exists() || storedProgressVersion < PROGRESS_SCHEMA_VERSION ||
-                            (local?.lastUpdatedEpochMs ?: 0L) > remote.lastUpdatedEpochMs) {
-                            writeCloudStats(firestore, cloudUid, merged)
+        val cloudUser = if (FirebaseAvailability.isConfigured(context)) {
+            FirebaseAuth.getInstance().currentUser?.takeIf { it.isAccountBacked() && it.uid == uid }
+        } else null
+        if (cloudUser != null) {
+            val firestore = FirebaseFirestore.getInstance()
+            val progressRef = firestore.collection("users").document(uid)
+                .collection("progress").document("state")
+            runCatching {
+                callbackFlow {
+                    val listener = progressRef.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                        if (error != null) close(error)
+                        if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                            trySend(snapshot)
                         }
-                    } else {
-                        localRepo.getPlayerStats(uid)?.let { writeCloudStats(firestore, cloudUid, it) }
                     }
-                }.onFailure { error ->
-                    AppErrorHandler.reportUnexpected(context, "load_player_progress", error)
-                    _notices.tryEmit("Showing saved progress. Cloud sync is unavailable right now.")
+                    awaitClose { listener.remove() }
+                }.collect { progress ->
+                    val doc = if (progress.exists()) progress else firestore
+                        .collection("leaderboard").document(uid).get().await()
+                    val remote = doc.toPlayerStats(uid)
+                    val merged = if (remote != null) {
+                        localRepo.mergePlayerStats(remote) { local, cloud ->
+                            mergeMirroredStats(local, cloud, uid, local.displayName)
+                        }
+                    } else localRepo.getPlayerStats(uid)
+                    if (merged != null && (!progress.exists() || remote == null ||
+                            merged.lastUpdatedEpochMs > remote.lastUpdatedEpochMs ||
+                            merged.experiencePoints > remote.experiencePoints ||
+                            merged.avatarXpAwards != remote.avatarXpAwards ||
+                            !remote.unlockedAvatars.containsAll(merged.unlockedAvatars))) {
+                        runCatching { writeCloudStats(firestore, uid, merged) }
+                            .onFailure {
+                                if (it is kotlinx.coroutines.CancellationException) throw it
+                                AppErrorHandler.reportUnexpected(context, "sync_player_progress", it)
+                            }
+                    }
                 }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                AppErrorHandler.reportUnexpected(context, "load_player_progress", error)
+                _notices.tryEmit("Showing saved progress. Cloud sync is unavailable right now.")
             }
         }
         collectorJob.join()
@@ -129,12 +148,52 @@ class FirebaseStatsRepository(
     }
 
     override suspend fun purchaseCosmetic(uid: String, displayName: String, item: CoinShopItem): Boolean {
+        if (!FirebaseAvailability.isConfigured(context)) return false
+        val account = FirebaseAuth.getInstance().currentUser
+        if (uid != (account?.uid ?: "local_guest")) return false
         val currentItem = runCatching { storeCatalog.currentItemForPurchase(item) }
-            .onFailure { AppErrorHandler.reportUnexpected(context, "verify_store_item", it) }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                AppErrorHandler.reportUnexpected(context, "verify_store_item", it)
+            }
             .getOrNull() ?: return false
-        val purchased = localRepo.purchaseCosmetic(uid, displayName, currentItem)
-        if (purchased) syncAccountProgress(uid)
-        return purchased
+        if (FirebaseAuth.getInstance().currentUser?.uid != account?.uid) return false
+        if (account == null || !account.isAccountBacked()) {
+            return localRepo.purchaseCosmetic(uid, displayName, currentItem)
+        }
+
+        return runCatching {
+            val firestore = FirebaseFirestore.getInstance()
+            val progress = firestore.collection("users").document(uid).collection("progress").document("state")
+            val leaderboard = firestore.collection("leaderboard").document(uid)
+            val offer = firestore.collection("storeItems").document(currentItem.id)
+            val local = localRepo.getPlayerStats(uid) ?: PlayerStats(uid, displayName)
+            val purchased = firestore.runTransaction { transaction ->
+                val listing = transaction.get(offer)
+                if (listing.getBoolean("enabled") != true || listing.getLong("schemaVersion") != 1L ||
+                    listing.getLong("price") != currentItem.price.toLong() ||
+                    listing.getString("key") != currentItem.key ||
+                    listing.getString("kind") != currentItem.kind.name) return@runTransaction null
+                val savedProgress = transaction.get(progress)
+                val cloud = if (savedProgress.exists()) savedProgress.toPlayerStats(uid) else {
+                    transaction.get(leaderboard).toPlayerStats(uid)
+                }
+                val latest = (cloud?.let { mergeMirroredStats(local, it, uid, displayName) } ?: local)
+                    .withEarnedAvatarUnlocks(avatarCatalog.catalog.value)
+                val updated = CoinShopCatalog.purchase(currentItem, latest, displayName, System.currentTimeMillis())
+                    ?: return@runTransaction null
+                transaction.set(progress, updated.toCloudMap(uid), SetOptions.merge())
+                transaction.set(leaderboard, updated.toLeaderboardMap(uid))
+                updated
+            }.await() ?: return false
+            localRepo.mergePlayerStats(purchased) { device, cloud ->
+                mergeMirroredStats(device, cloud, uid, device.displayName)
+            }
+            true
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            AppErrorHandler.reportUnexpected(context, "purchase_cosmetic", it)
+        }.getOrDefault(false)
     }
 
     override suspend fun recordCompletedMatch(
@@ -143,12 +202,19 @@ class FirebaseStatsRepository(
         finalState: MatchState,
         localPlayerId: String
     ): MatchXpBreakdown {
-        val xpBreakdown = localRepo.recordCompletedMatch(uid, displayName, finalState, localPlayerId)
+        val dailyQuest = (remoteConfig.dailyQuestState.value as? DailyQuestLoadState.Available)?.quest
+        val xpBreakdown = localRepo.recordCompletedMatch(
+            uid = uid,
+            displayName = displayName,
+            finalState = finalState,
+            localPlayerId = localPlayerId,
+            dailyQuest = dailyQuest
+        )
         lastFetchEpochMs = 0L
 
         if (!FirebaseAvailability.isConfigured(context)) return xpBreakdown
         val firebaseUser = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { it.isAccountBacked() }
+            ?.takeIf { it.isAccountBacked() && it.uid == uid }
             ?: return xpBreakdown
 
         runCatching {
@@ -179,7 +245,7 @@ class FirebaseStatsRepository(
 
         if (!FirebaseAvailability.isConfigured(context)) return
         val cloudUid = FirebaseAuth.getInstance().currentUser
-            ?.takeIf { it.isAccountBacked() }
+            ?.takeIf { it.isAccountBacked() && it.uid == uid }
             ?.uid ?: return
 
         runCatching {
@@ -214,14 +280,11 @@ class FirebaseStatsRepository(
                 _notices.tryEmit("Account progress could not be loaded. Saved progress will sync when available.")
             }.getOrNull()
         } else null
-        val local = localRepo.getPlayerStats(accountUid)
-        val accountBase = when {
-            local != null && remote != null -> mergeMirroredStats(local, remote, accountUid, displayName)
-            local != null -> local.copy(uid = accountUid, displayName = displayName.ifBlank { local.displayName })
-            remote != null -> remote.copy(uid = accountUid, displayName = displayName.ifBlank { remote.displayName })
-            else -> null
+        if (remote != null) {
+            localRepo.mergePlayerStats(remote) { local, cloud ->
+                mergeMirroredStats(local, cloud, accountUid, displayName)
+            }
         }
-        if (accountBase != null) localRepo.savePlayerStats(accountBase)
         localRepo.mergeGuestProgress(guestUid, accountUid, displayName)
         localRepo.claimGuestMatchHistory(guestUid, accountUid)
         if (accountUser != null) {
@@ -245,7 +308,6 @@ class FirebaseStatsRepository(
         if (!FirebaseAvailability.isConfigured(context)) return
         val user = FirebaseAuth.getInstance().currentUser
             ?.takeIf { it.isAccountBacked() && it.uid == uid } ?: return
-        val latest = localRepo.getPlayerStats(uid) ?: return
         runCatching {
             val firestore = FirebaseFirestore.getInstance()
             val document = firestore.collection("users").document(user.uid)
@@ -254,8 +316,13 @@ class FirebaseStatsRepository(
             val remote = progress.toPlayerStats(uid) ?: if (!progress.exists()) {
                 firestore.collection("leaderboard").document(user.uid).get().await().toPlayerStats(uid)
             } else null
-            val merged = remote?.let { mergeMirroredStats(latest, it, uid, user.displayName.orEmpty()) } ?: latest
-            localRepo.savePlayerStats(merged)
+            val merged = if (remote != null) {
+                localRepo.mergePlayerStats(remote) { local, cloud ->
+                    mergeMirroredStats(local, cloud, uid, user.displayName.orEmpty())
+                }
+            } else {
+                localRepo.getPlayerStats(uid) ?: return
+            }
             writeCloudStats(firestore, user.uid, merged)
         }.onFailure { error ->
             AppErrorHandler.reportUnexpected(context, "sync_account_progress", error)
@@ -267,7 +334,13 @@ class FirebaseStatsRepository(
     override suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean {
         val user = FirebaseAuth.getInstance().currentUser
             ?.takeIf { it.isAccountBacked() && it.uid == uid } ?: return false
-        val granted = localRepo.grantAccountLinkReward(uid, displayName.ifBlank { user.displayName.orEmpty() }, avatar)
+        if (user.providerData.none { it.providerId == "google.com" }) return false
+        var granted = false
+        avatarCatalog.catalog.value.avatars.filter { it.googleReward }.forEach { definition ->
+            if (localRepo.grantAccountLinkReward(uid, displayName.ifBlank { user.displayName.orEmpty() }, definition.icon)) {
+                granted = true
+            }
+        }
         if (granted) syncAccountProgress(uid)
         lastFetchEpochMs = 0L
         return granted
@@ -290,6 +363,7 @@ class FirebaseStatsRepository(
             }.commit().await()
         }
         localRepo.deleteUserData(uid)
+        LocalStorage(context).clearAvatarSelection(uid)
         lastFetchEpochMs = 0L
         cachedRemoteLeaderboard = null
     }
@@ -405,6 +479,10 @@ class FirebaseStatsRepository(
             totalPoints = (getLong("totalPoints") ?: 0L).toInt(),
             bestMatchScore = (getLong("bestMatchScore") ?: 0L).toInt(),
             experiencePoints = (getLong("experiencePoints") ?: 0L).toInt(),
+            avatarXpAwards = (get("avatarXpAwards") as? Map<*, *>)?.mapNotNull { (key, value) ->
+                val xp = (value as? Number)?.toInt()
+                if (key is String && xp != null && xp > 0) key to xp else null
+            }?.toMap().orEmpty(),
             currentWinStreak = (getLong("currentWinStreak") ?: 0L).toInt(),
             bestWinStreak = (getLong("bestWinStreak") ?: 0L).toInt(),
             currentDailyStreak = (getLong("currentDailyStreak") ?: 0L).toInt(),
@@ -415,6 +493,7 @@ class FirebaseStatsRepository(
             dailyCoinQuestEpochDay = getLong("dailyCoinQuestEpochDay") ?: -1L,
             completedLessons = (get("completedLessons") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet(),
             unlockedAvatars = (get("unlockedAvatars") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("🦁"),
+            // Existing documents without ownership fields used the original starter collection.
             unlockedCardBacks = (get("unlockedCardBacks") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("CLASSIC", "EMERALD", "GOLD", "ONYX"),
             unlockedTableThemes = (get("unlockedTableThemes") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: setOf("SATIN_OAK", "ROYAL_EMERALD"),
             exactBidQuestCompleted = getBoolean("exactBidQuestCompleted") ?: false,
@@ -432,10 +511,21 @@ class FirebaseStatsRepository(
         uid: String,
         stats: PlayerStats
     ) {
-        firestore.collection("users").document(uid).collection("progress").document("state")
-            .set(stats.toCloudMap(uid), SetOptions.merge()).await()
-        firestore.collection("leaderboard").document(uid)
-            .set(stats.toLeaderboardMap(uid)).await()
+        val progress = firestore.collection("users").document(uid).collection("progress").document("state")
+        val leaderboard = firestore.collection("leaderboard").document(uid)
+        val synced = firestore.runTransaction { transaction ->
+            val current = transaction.get(progress).toPlayerStats(uid)
+            val merged = (current?.let { mergeMirroredStats(stats, it, uid, stats.displayName) } ?: stats)
+                .withEarnedAvatarUnlocks(avatarCatalog.catalog.value)
+            if (merged != current) {
+                transaction.set(progress, merged.toCloudMap(uid), SetOptions.merge())
+                transaction.set(leaderboard, merged.toLeaderboardMap(uid))
+            }
+            merged
+        }.await()
+        localRepo.mergePlayerStats(synced) { local, cloud ->
+            mergeMirroredStats(local, cloud, uid, local.displayName)
+        }
     }
 
     private suspend fun uploadMatchHistory(uid: String, entry: MatchHistoryEntry) {
@@ -521,6 +611,7 @@ class FirebaseStatsRepository(
         "lastUpdatedEpochMs" to lastUpdatedEpochMs,
         "completedLessons" to completedLessons.toList(),
         "unlockedAvatars" to unlockedAvatars.toList(),
+        "avatarXpAwards" to avatarXpAwards,
         "unlockedCardBacks" to unlockedCardBacks.toList(),
         "unlockedTableThemes" to unlockedTableThemes.toList(),
         "exactBidQuestCompleted" to exactBidQuestCompleted,
@@ -539,7 +630,7 @@ class FirebaseStatsRepository(
         displayName: String
     ): PlayerStats {
         val recent = if (local.lastUpdatedEpochMs >= remote.lastUpdatedEpochMs) local else remote
-        return local.copy(
+        return local.mergeAvatarXp(remote).copy(
             uid = uid,
             displayName = displayName.ifBlank { recent.displayName },
             gamesPlayed = maxOf(local.gamesPlayed, remote.gamesPlayed),
@@ -549,7 +640,6 @@ class FirebaseStatsRepository(
             zeroBidsHit = maxOf(local.zeroBidsHit, remote.zeroBidsHit),
             totalPoints = maxOf(local.totalPoints, remote.totalPoints),
             bestMatchScore = maxOf(local.bestMatchScore, remote.bestMatchScore),
-            experiencePoints = maxOf(local.experiencePoints, remote.experiencePoints),
             coinTransactions = local.coinTransactions + remote.coinTransactions,
             dailyCoinQuestEpochDay = maxOf(local.dailyCoinQuestEpochDay, remote.dailyCoinQuestEpochDay),
             currentWinStreak = recent.currentWinStreak,

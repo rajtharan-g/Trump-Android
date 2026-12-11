@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
@@ -32,16 +33,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,13 +57,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.domain.model.ProfileCatalog
+import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.StoreCatalogState
 import com.r2vstudios.trump.domain.model.BadgeCatalogState
+import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.CoinShopItem
+import com.r2vstudios.trump.domain.model.DailyQuestLoadState
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
@@ -87,14 +89,15 @@ private enum class HomeHubDestination {
     STORE
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeHubScreen(
     userProfile: UserProfile?,
     preferences: AppPreferences,
+    avatarCatalog: AvatarCatalog = ProfileCatalog.defaultAvatars,
     gamesPlayed: Int,
     homePlayerStats: PlayerStats?,
     profileStats: PlayerStats,
+    dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     storeCatalog: StoreCatalogState,
     badgeCatalog: BadgeCatalogState,
     onRefreshBadgeCatalog: (Boolean) -> Unit,
@@ -119,6 +122,8 @@ fun HomeHubScreen(
     onSoloMatch: (Int, BotDifficulty) -> Unit,
     onOpenRules: () -> Unit,
     onPlayPracticeMatch: () -> Unit,
+    openPlayRequested: Boolean,
+    onOpenPlayRequestConsumed: () -> Unit,
     onPracticeOffline: (Int) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onMarkNotificationRead: (String) -> Unit,
@@ -137,26 +142,27 @@ fun HomeHubScreen(
     onPurchaseCosmetic: suspend (CoinShopItem) -> Boolean = { false }
 ) {
     var destination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
+    LaunchedEffect(openPlayRequested) {
+        if (openPlayRequested) {
+            destination = HomeHubDestination.PLAY
+            onOpenPlayRequestConsumed()
+        }
+    }
     LaunchedEffect(destination, userProfile?.uid) {
         if (destination == HomeHubDestination.STORE) onRefreshStoreCatalog(false)
         if (destination == HomeHubDestination.PROGRESS) onRefreshBadgeCatalog(false)
     }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
-    var showCoinTreasury by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(showCoinTreasury) {
-        if (showCoinTreasury) onRefreshStoreCatalog(false)
-    }
-
-    BackHandler(enabled = showProfilePopup || showCoinTreasury || destination != HomeHubDestination.PLAY) {
-        if (showCoinTreasury) {
-            showCoinTreasury = false
-        } else if (showProfilePopup) {
+    BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
+        if (showProfilePopup) {
             showProfilePopup = false
         } else {
             destination = HomeHubDestination.PLAY
         }
     }
 
+    val coinBalance = profileStats.coins
+    val displayedCoinBalance by animateIntAsState(coinBalance, tween(700), label = "hubCoinBalance")
     val unreadCount = notifications.count { !it.isRead }
     val trickSchoolComplete = listOf("follow_suit", "use_trump", "make_bid").all { it in completedLessons }
     Column(modifier = Modifier.fillMaxSize()) {
@@ -172,6 +178,9 @@ fun HomeHubScreen(
                     preferences = preferences,
                     gamesPlayed = gamesPlayed,
                     playerStats = homePlayerStats,
+                    coinBalance = coinBalance,
+                    displayedCoinBalance = displayedCoinBalance,
+                    dailyQuestState = dailyQuestState,
                     onlinePlayersCount = onlinePlayersCount,
                     isNetworkOnline = isNetworkOnline,
                     pendingLocalMatch = pendingLocalMatch,
@@ -202,7 +211,7 @@ fun HomeHubScreen(
                     onGoogleSignIn = onGoogleSignIn,
                     onSignOut = onSignOut,
                     onPurchaseCosmetic = onPurchaseCosmetic,
-                    onOpenCoinWallet = { showCoinTreasury = true }
+                    onOpenClubStore = { destination = HomeHubDestination.STORE }
                 )
 
                 HomeHubDestination.RANKS -> LeaderboardScreen(
@@ -229,6 +238,7 @@ fun HomeHubScreen(
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
                     stats = profileStats,
+                    dailyQuestState = dailyQuestState,
                     badgeCatalog = badgeCatalog,
                     onRefreshBadgeCatalog = { onRefreshBadgeCatalog(true) },
                     onPlayFirstMatch = onPlayPracticeMatch,
@@ -253,15 +263,22 @@ fun HomeHubScreen(
 
                 HomeHubDestination.STORE -> TrumpClubStoreScreen(
                     stats = profileStats,
+                    displayedCoinBalance = displayedCoinBalance,
+                    vibrateEnabled = preferences.vibrateEnabled,
                     catalog = storeCatalog,
+                    avatarCatalog = avatarCatalog,
                     activeCardBack = preferences.cardBackStyle,
                     activeTableTheme = preferences.tableTheme,
+                    activeAvatar = preferences.avatarIcon.takeIf {
+                        preferences.useCustomAvatar || userProfile?.photoUrl.isNullOrBlank()
+                    },
+                    dailyQuestState = dailyQuestState,
                     onRefreshCatalog = { onRefreshStoreCatalog(true) },
                     onEquip = { item -> onUpdatePreferences { current ->
                         when (item.kind) {
-                            com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
-                            com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
-                            com.r2vstudios.trump.domain.model.CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = false)
+                            CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
+                            CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
+                            CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = true)
                         }
                     } },
                     onDismiss = { destination = HomeHubDestination.PLAY },
@@ -275,60 +292,28 @@ fun HomeHubScreen(
         }
 
         val tc = TrumpTheme.colors
-        CompositionLocalProvider(LocalRippleConfiguration provides null) {
-            if (destination != HomeHubDestination.STORE) {
-                Column(modifier = Modifier.fillMaxWidth().background(tc.surface)) {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE6DEC8)))
-                    NavigationBar(
-                        containerColor = tc.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        HubNavigationItem(
-                            destination == HomeHubDestination.LEARN,
-                            "Learn",
-                            Icons.AutoMirrored.Filled.MenuBook,
-                            showCompletionCheck = trickSchoolComplete
-                        ) { destination = HomeHubDestination.LEARN }
-                        HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
-                        HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
-                        HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
-                        HubNavigationItem(destination == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
-                            destination = HomeHubDestination.NOTIFICATIONS
-                        }
+        if (destination != HomeHubDestination.STORE) {
+            Column(modifier = Modifier.fillMaxWidth().background(tc.surface)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE6DEC8)))
+                NavigationBar(
+                    containerColor = tc.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    HubNavigationItem(
+                        destination == HomeHubDestination.LEARN,
+                        "Learn",
+                        Icons.AutoMirrored.Filled.MenuBook,
+                        showCompletionCheck = trickSchoolComplete
+                    ) { destination = HomeHubDestination.LEARN }
+                    HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
+                    HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
+                    HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
+                    HubNavigationItem(destination == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
+                        destination = HomeHubDestination.NOTIFICATIONS
                     }
                 }
             }
         }
-    }
-
-    if (showCoinTreasury && destination == HomeHubDestination.PLAY) {
-        ClubTreasurySheet(
-            stats = profileStats,
-            catalog = storeCatalog,
-            completedLessons = completedLessons,
-            activeCardBack = preferences.cardBackStyle,
-            activeAvatar = preferences.avatarIcon,
-            allowLocalCatalog = userProfile?.isGuest != false,
-            onDismiss = { showCoinTreasury = false },
-            onDailyQuest = {
-                showCoinTreasury = false
-                destination = HomeHubDestination.PLAY
-            },
-            onOpenLearn = {
-                showCoinTreasury = false
-                destination = HomeHubDestination.LEARN
-            },
-            onEquip = { item ->
-                onUpdatePreferences { current ->
-                    when (item.kind) {
-                        com.r2vstudios.trump.domain.model.CoinCosmeticKind.CARD_BACK -> current.copy(cardBackStyle = item.key)
-                        com.r2vstudios.trump.domain.model.CoinCosmeticKind.TABLE_THEME -> current.copy(tableTheme = item.key)
-                        com.r2vstudios.trump.domain.model.CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = false)
-                    }
-                }
-            },
-            onPurchase = onPurchaseCosmetic
-        )
     }
 
     if (showProfilePopup) {
@@ -346,7 +331,9 @@ fun HomeHubScreen(
                 ProfileScreen(
                     userProfile = userProfile,
                     stats = profileStats,
+                    dailyQuestState = dailyQuestState,
                     preferences = preferences,
+                    avatarCatalog = avatarCatalog,
                     onUpdatePreferences = onUpdatePreferences,
                     onGoogleSignIn = onGoogleSignIn,
                     isFirebaseConfigured = isFirebaseConfigured,
@@ -355,6 +342,10 @@ fun HomeHubScreen(
                     onOpenAccount = {
                         showProfilePopup = false
                         onOpenAccount()
+                    },
+                    onOpenPlay = {
+                        showProfilePopup = false
+                        destination = HomeHubDestination.PLAY
                     },
                     popupMode = true,
                     showBackButton = false,

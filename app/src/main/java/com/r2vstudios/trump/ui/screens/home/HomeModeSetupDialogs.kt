@@ -93,19 +93,6 @@ internal fun RoundsPickerRow(
                                 fontSize = 12.sp
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = Color(0xFFF3E9D2),
-                            border = BorderStroke(1.dp, Color(0xFFD4AF37))
-                        ) {
-                            Text(
-                                text = if (rounds == 3) "+15 Coins" else "+30 Coins",
-                                color = Color(0xFF8A6824),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            )
-                        }
                         Box(
                             modifier = Modifier.size(22.dp),
                             contentAlignment = Alignment.Center

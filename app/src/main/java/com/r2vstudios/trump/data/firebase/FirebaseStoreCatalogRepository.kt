@@ -8,6 +8,7 @@ import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.SetOptions
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.data.local.AppPreferences
+import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.CoinCosmeticKind
 import com.r2vstudios.trump.domain.model.CoinShopItem
 import com.r2vstudios.trump.domain.model.ProfileCatalog
@@ -23,7 +24,8 @@ import kotlinx.coroutines.tasks.await
 /** Firestore owns the catalog; the device stores only a previously fetched snapshot. */
 class FirebaseStoreCatalogRepository(
     private val context: Context,
-    private val storage: LocalStorage
+    private val storage: LocalStorage,
+    private val avatarCatalog: FirebaseAvatarCatalogRepository
 ) {
     private val refreshMutex = Mutex()
     private val cachedItems = storage.getFetchedStoreItems()
@@ -56,17 +58,17 @@ class FirebaseStoreCatalogRepository(
     }
 
     suspend fun refresh(force: Boolean = false): Unit = refreshMutex.withLock {
-        if (!force && _state.value.hasSnapshot &&
+        if (!force && _state.value.items.isNotEmpty() &&
             System.currentTimeMillis() - storage.getFetchedStoreItemsAtMs() < CATALOG_CACHE_MS) return@withLock
-        if (!FirebaseAvailability.isConfigured(context) || FirebaseAuth.getInstance().currentUser == null) {
-            _state.value = _state.value.copy(error = "Sign in and connect to load the store.", isLoading = false)
+        if (!FirebaseAvailability.isConfigured(context)) {
+            _state.value = _state.value.copy(error = "The store is unavailable in this build.", isLoading = false)
             return@withLock
         }
         _state.value = _state.value.copy(isLoading = true, error = null)
         runCatching {
             FirebaseFirestore.getInstance().collection(COLLECTION)
                 .get(Source.SERVER).await().documents
-                .mapNotNull { it.toStoreItem() }
+                .mapNotNull { it.toStoreItem(avatarCatalog.catalog.value) }
                 .sortedWith(compareBy<CoinShopItem> { it.sortOrder }.thenBy { it.name })
         }.onSuccess { items ->
             storage.saveFetchedStoreItems(items)
@@ -88,9 +90,14 @@ class FirebaseStoreCatalogRepository(
     /** Purchases use the current server document, never a cached or caller-supplied price. */
     suspend fun currentItemForPurchase(displayedItem: CoinShopItem): CoinShopItem? {
         val shown = _state.value.items.firstOrNull { it.id == displayedItem.id } ?: return null
-        if (!FirebaseAvailability.isConfigured(context) || FirebaseAuth.getInstance().currentUser == null) return null
+        if (!FirebaseAvailability.isConfigured(context)) return null
+        val purchaseUid = FirebaseAuth.getInstance().currentUser?.uid
+        val catalog = if (shown.kind == CoinCosmeticKind.AVATAR) {
+            avatarCatalog.fetchCurrent() ?: return null
+        } else avatarCatalog.catalog.value
         val live = FirebaseFirestore.getInstance().collection(COLLECTION).document(displayedItem.id)
-            .get(Source.SERVER).await().toStoreItem()
+            .get(Source.SERVER).await().toStoreItem(catalog)
+        if (FirebaseAuth.getInstance().currentUser?.uid != purchaseUid) return null
         if (live == null || live.price != shown.price || live.price != displayedItem.price ||
             live.key != shown.key || live.kind != shown.kind ||
             displayedItem.key != shown.key || displayedItem.kind != shown.kind) {
@@ -100,7 +107,7 @@ class FirebaseStoreCatalogRepository(
         return live
     }
 
-    private fun DocumentSnapshot.toStoreItem(): CoinShopItem? {
+    private fun DocumentSnapshot.toStoreItem(catalog: AvatarCatalog): CoinShopItem? {
         if (!exists() || getBoolean("enabled") != true || getLong("schemaVersion") != 1L) return null
         val kind = runCatching { CoinCosmeticKind.valueOf(getString("kind").orEmpty()) }.getOrNull() ?: return null
         val key = getString("key")?.takeIf { it.isNotBlank() } ?: return null
@@ -113,7 +120,7 @@ class FirebaseStoreCatalogRepository(
         val supported = when (kind) {
             CoinCosmeticKind.CARD_BACK -> ProfileCatalog.CARD_BACK_STYLES.any { it.first == key }
             CoinCosmeticKind.TABLE_THEME -> TableThemeOption.entries.any { it.name == key }
-            CoinCosmeticKind.AVATAR -> ProfileCatalog.AVATAR_UNLOCK_MILESTONES.any { it.icon == key }
+            CoinCosmeticKind.AVATAR -> catalog.avatars.any { it.icon == key && !it.starter }
         }
         if (!supported) return null
         val name = getString("name")?.trim()?.takeIf { it.length in 1..80 } ?: return null

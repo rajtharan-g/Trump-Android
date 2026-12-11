@@ -26,6 +26,7 @@ interface OnlineMatchRepository {
 
     suspend fun setPlayerAwayStatus(roomCode: String, playerId: String, isAway: Boolean)
     suspend fun reclaimOnlineSeat(roomCode: String, playerId: String): Result<Unit>
+    suspend fun expireInactiveSeats(roomCode: String): Result<Unit>
     suspend fun submitOnlineBid(roomCode: String, playerId: String, bid: Int, isAutoBotTurn: Boolean = false): Result<Unit>
     suspend fun playOnlineCard(roomCode: String, playerId: String, card: Card, isAutoBotTurn: Boolean = false): Result<Unit>
     suspend fun advanceOnlineTrick(roomCode: String): Result<Unit>
