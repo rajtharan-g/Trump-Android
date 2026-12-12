@@ -31,8 +31,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.catch
@@ -43,6 +47,7 @@ import kotlinx.coroutines.launch
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var sessionJob = SupervisorJob(applicationScope.coroutineContext[Job])
     val localStorage = LocalStorage(appContext)
     private val database = TrumpDatabase.get(appContext)
     private val localAuthRepository = LocalAuthRepository(localStorage)
@@ -91,7 +96,13 @@ class AppContainer(context: Context) {
                 publishPreferences()
             }
         }
-        applicationScope.launch(Dispatchers.Main.immediate) {
+        observeSession()
+        registerNetworkMonitor()
+        publishPreferences()
+    }
+
+    private fun observeSession() {
+        applicationScope.launch(sessionJob + Dispatchers.Main.immediate) {
             authRepository.currentUser.collectLatest { user ->
                 val previous = avatarUser
                 val guestUid = if (previous?.isGuest == false) null else previous?.uid ?: "local_guest"
@@ -128,7 +139,7 @@ class AppContainer(context: Context) {
                     }
             }
         }
-        applicationScope.launch {
+        applicationScope.launch(sessionJob) {
             combine(authRepository.currentUser, isNetworkOnline) { user, online ->
                 user to online
             }.collectLatest { (user, online) ->
@@ -155,7 +166,7 @@ class AppContainer(context: Context) {
                 }
             }
         }
-        applicationScope.launch(Dispatchers.Main.immediate) {
+        applicationScope.launch(sessionJob + Dispatchers.Main.immediate) {
             authRepository.currentUser.collectLatest { user ->
                 if (user == null) return@collectLatest
                 val beforeFetch = _appPreferences.value
@@ -184,9 +195,27 @@ class AppContainer(context: Context) {
                     .onFailure { AppErrorHandler.reportUnexpected(appContext, "load_store_appearance", it) }
             }
         }
-        soundEffectsManager.setMuted(!_appPreferences.value.soundEnabled)
-        soundEffectsManager.setBackgroundMusic(_appPreferences.value.backgroundMusicTrack.takeIf { _appPreferences.value.musicEnabled })
-        registerNetworkMonitor()
+    }
+
+    suspend fun signOutAndReset() {
+        try {
+            sessionJob.cancelAndJoin()
+            withTimeoutOrNull(2_000) { NotificationHelper.detachCurrentFcmToken(appContext) }
+            // Clear Room before removing legacy data so a retry can safely repeat the reset.
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+            localStorage.resetForSignOut()
+            authRepository.signOut()
+            devicePreferences = AppPreferences()
+            avatarUser = null
+            avatarSelection = AvatarSelection()
+            publishPreferences()
+            notificationInbox.resetForSignOut()
+            NotificationHelper.cancelActiveMatchNotifications(appContext)
+            NotificationHelper.cancelScheduledReminder(appContext)
+        } finally {
+            sessionJob = SupervisorJob(applicationScope.coroutineContext[Job])
+            observeSession()
+        }
     }
 
     private fun checkNetworkConnected(): Boolean {
@@ -221,6 +250,7 @@ class AppContainer(context: Context) {
     }
 
     fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
+        if (!sessionJob.isActive) return
         val previous = _appPreferences.value
         val transformed = transform(previous)
         val updated = if (transformed.cardBackStyle != previous.cardBackStyle ||
@@ -244,7 +274,7 @@ class AppContainer(context: Context) {
         )
         publishPreferences()
         val savedPreferences = devicePreferences
-        applicationScope.launch {
+        applicationScope.launch(sessionJob) {
             localStorage.saveAppPreferences(savedPreferences)
             if (updated.playerHandle != previous.playerHandle) {
                 val user = authRepository.currentUser.firstOrNull()
@@ -262,8 +292,6 @@ class AppContainer(context: Context) {
                     .onFailure { AppErrorHandler.reportUnexpected(appContext, "save_store_appearance", it) }
             }
         }
-        soundEffectsManager.setMuted(!updated.soundEnabled)
-        soundEffectsManager.setBackgroundMusic(updated.backgroundMusicTrack.takeIf { updated.musicEnabled })
         if (!updated.notificationsEnabled) {
             NotificationHelper.cancelActiveMatchNotifications(appContext)
             NotificationHelper.cancelScheduledReminder(appContext)
@@ -271,7 +299,10 @@ class AppContainer(context: Context) {
     }
 
     private fun publishPreferences() {
-        _appPreferences.value = avatarSelection.applyTo(devicePreferences)
+        val preferences = avatarSelection.applyTo(devicePreferences)
+        _appPreferences.value = preferences
+        soundEffectsManager.setMuted(!preferences.soundEnabled)
+        soundEffectsManager.setBackgroundMusic(preferences.backgroundMusicTrack.takeIf { preferences.musicEnabled })
     }
 
     fun refreshStoreCatalog(force: Boolean = false) {

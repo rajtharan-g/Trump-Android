@@ -45,6 +45,7 @@ In Android Studio, select `devDebug` in **Build Variants** to run Trump Dev on a
 - Firestore automatically maintains the descending single-field index used by this query. `firestore.indexes.json` stays empty until a real compound query is added; avoid creating unused indexes.
 - Analytics records query latency, result count, cache source, and whether the configured query limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
 - Remote Config controls the history display limit (10–50, default 50), leaderboard query limit (20–200, default 100), leaderboard cache duration (15–600 seconds, default 60), and Quick Match wait range (default 1.2–3 seconds). It also controls background reminders (enabled by default), unfinished-match delay (1–48 hours, default 6), streak delay (1–72 hours, default 22), reminder cooldown (12–168 hours, default 48), and the first-round spotlight (enabled by default). Local defaults apply before a fetch or when offline. Cloud match-history retention remains fixed at 50.
+- Set the Remote Config booleans `google_sign_in_enabled` and `play_games_sign_in_enabled` to control which providers appear for sign-in and linking. Both default to `true`. The app applies changes after a successful config fetch and activation. Connected methods remain visible in Account, and account deletion can still reauthenticate with a connected method.
 
 ## App localization
 

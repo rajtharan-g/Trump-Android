@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class GameViewModel(
     private val authRepository: AuthRepository,
@@ -629,6 +631,31 @@ class GameViewModel(
         }
     }
 
+    suspend fun resetForSignOut() {
+        val roomCode = attachedOnlineRoomCode
+        val uid = _localOnlinePlayerId.value
+        val sessionJobs = viewModelScope.coroutineContext[Job]?.children.orEmpty()
+            .filter { it != networkObserverJob }.toList()
+        sessionJobs.forEach { it.cancel() }
+        resetOnlineSession()
+        clearLocalMatchOnExit()
+        sessionJobs.joinAll()
+        _errorBanner.value = null
+        _isGuidedPractice.value = false
+        _suggestedBid.value = null
+        _suggestedPlayCard.value = null
+        _activeEmotes.value = emptyMap()
+        _showGuestSavePrompt.value = false
+        guestSavePromptMatchCount = 0
+        recordedMatchIds.clear()
+        analyticsStartedMatchIds.clear()
+        if (roomCode != null && uid != null) {
+            withTimeoutOrNull(2_000) {
+                onlineMatchRepository.leaveRoom(roomCode, uid)
+            }
+        }
+    }
+
     fun dismissError() {
         _errorBanner.value = null
     }
@@ -1215,17 +1242,15 @@ class GameViewModel(
         }
     }
 
-    init {
-        viewModelScope.launch {
-            isNetworkOnline.collect { online ->
-                if (attachedOnlineRoomCode != null) {
-                    if (online) {
-                        onNetworkRestored()
-                    } else {
-                        cancelAllTurnTimers()
-                        inactivityExpiryJob?.cancel()
-                        inactivityExpiryDeadlineMs = null
-                    }
+    private val networkObserverJob = viewModelScope.launch {
+        isNetworkOnline.collect { online ->
+            if (attachedOnlineRoomCode != null) {
+                if (online) {
+                    onNetworkRestored()
+                } else {
+                    cancelAllTurnTimers()
+                    inactivityExpiryJob?.cancel()
+                    inactivityExpiryDeadlineMs = null
                 }
             }
         }

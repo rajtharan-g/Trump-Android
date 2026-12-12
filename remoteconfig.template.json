@@ -1,5 +1,15 @@
 {
   "parameters": {
+    "google_sign_in_enabled": {
+      "valueType": "BOOLEAN",
+      "defaultValue": { "value": "true" },
+      "description": "Show Google sign-in and linking options in the app."
+    },
+    "play_games_sign_in_enabled": {
+      "valueType": "BOOLEAN",
+      "defaultValue": { "value": "true" },
+      "description": "Show Google Play Games sign-in and linking options in the app."
+    },
     "match_history_display_limit": {
       "valueType": "NUMBER",
       "defaultValue": { "value": "50" },

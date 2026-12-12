@@ -106,6 +106,7 @@ android {
         targetSdk = 36
         versionCode = computedVersionCode
         versionName = computedVersionName
+        buildConfigField("String", "DISPLAY_VERSION_NAME", "\"$computedVersionName\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

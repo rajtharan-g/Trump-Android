@@ -233,6 +233,11 @@ class LocalStorage(context: Context) {
         else -> this
     }
 
+    suspend fun resetForSignOut() {
+        prefs.edit().clear().putBoolean(KEY_STATS_ROOM_MIGRATED, true).apply()
+        settingsDataStore.edit { it.clear() }
+    }
+
     fun hasCompletedFirstPlayFlow(): Boolean = prefs.getBoolean(KEY_FIRST_PLAY_COMPLETED, false)
 
     fun markFirstPlayFlowCompleted() {

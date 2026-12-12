@@ -113,6 +113,7 @@ fun HomeHubScreen(
     notificationsEnabled: Boolean,
     leaderboardViewModel: LeaderboardViewModel,
     isFirebaseConfigured: Boolean,
+    googleSignInEnabled: Boolean,
     isAccountBusy: Boolean,
     accountStatusMessage: String?,
     onGoogleSignIn: (GoogleSignInResult) -> Unit,
@@ -217,6 +218,7 @@ fun HomeHubScreen(
                     isAccountBusy = isAccountBusy,
                     accountStatusMessage = accountStatusMessage,
                     onGoogleSignIn = onGoogleSignIn,
+                    googleSignInEnabled = googleSignInEnabled,
                     onSignOut = onSignOut,
                     onPurchaseCosmetic = onPurchaseCosmetic,
                     onOpenClubStore = {

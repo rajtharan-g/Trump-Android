@@ -10,8 +10,13 @@
     <string name="app_update_update">Update</string>
     <string name="app_update_update_now">Update Now</string>
     <string name="app_update_version">Version %1$s</string>
+    <string name="auth_signing_out">Signing out…</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_saving_player_name">Saving player name…</string>
+    <string name="auth_disconnecting_provider">Disconnecting sign-in method…</string>
+    <string name="auth_deleting_data">Deleting saved data…</string>
     <string name="auth_account">ACCOUNT</string>
-    <string name="auth_are_you_sure_you_want_to_log">Are you sure you want to log out? You can sign back in anytime to restore your synced progress.</string>
+    <string name="auth_are_you_sure_you_want_to_log">Logging out clears saved games, settings, and progress stored on this device. Sign back in to restore your synced progress.</string>
     <string name="auth_connected">✓ Connected</string>
     <string name="auth_delete">Delete</string>
     <string name="auth_delete_account_data">Delete Account &amp; Data</string>
@@ -378,7 +383,7 @@
     <string name="settings_sign_in_with_google">Sign in with Google</string>
     <string name="settings_sound_effects">Sound effects</string>
     <string name="settings_trump_club_store">Trump Club Store</string>
-    <string name="settings_version">Version %1$s (%2$s)</string>
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_vibration">Vibration</string>
     <string name="splash_crafted_by">CRAFTED BY</string>
     <string name="splash_royal_52_card_edition">ROYAL 52-CARD EDITION</string>

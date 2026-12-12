@@ -50,6 +50,8 @@ object RemoteConfigKeys {
     const val PENDING_MATCH_REMINDER_HOURS = "pending_match_reminder_hours"
     const val DAILY_STREAK_REMINDER_HOURS = "daily_streak_reminder_hours"
     const val REMINDER_COOLDOWN_HOURS = "reminder_cooldown_hours"
+    const val GOOGLE_SIGN_IN_ENABLED = "google_sign_in_enabled"
+    const val PLAY_GAMES_SIGN_IN_ENABLED = "play_games_sign_in_enabled"
     const val FIRST_ROUND_SPOTLIGHT_ENABLED = "first_round_spotlight_enabled"
     const val MIN_SUPPORTED_VERSION_CODE = "min_supported_version_code"
     const val LATEST_VERSION_CODE = "latest_version_code"
@@ -91,6 +93,8 @@ class RemoteConfigManager(private val context: Context) {
         RemoteConfigKeys.PENDING_MATCH_REMINDER_HOURS to 6L,
         RemoteConfigKeys.DAILY_STREAK_REMINDER_HOURS to 22L,
         RemoteConfigKeys.REMINDER_COOLDOWN_HOURS to 48L,
+        RemoteConfigKeys.GOOGLE_SIGN_IN_ENABLED to true,
+        RemoteConfigKeys.PLAY_GAMES_SIGN_IN_ENABLED to true,
         RemoteConfigKeys.FIRST_ROUND_SPOTLIGHT_ENABLED to true,
         RemoteConfigKeys.MIN_SUPPORTED_VERSION_CODE to 1L,
         RemoteConfigKeys.LATEST_VERSION_CODE to 1L,
@@ -244,6 +248,12 @@ class RemoteConfigManager(private val context: Context) {
 
     val backgroundRemindersEnabled: Boolean
         get() = getBoolean(RemoteConfigKeys.BACKGROUND_REMINDERS_ENABLED, true)
+
+    val googleSignInEnabled: Boolean
+        get() = getBoolean(RemoteConfigKeys.GOOGLE_SIGN_IN_ENABLED, true)
+
+    val playGamesSignInEnabled: Boolean
+        get() = getBoolean(RemoteConfigKeys.PLAY_GAMES_SIGN_IN_ENABLED, true)
 
     val firstRoundSpotlightEnabled: Boolean
         get() = getBoolean(RemoteConfigKeys.FIRST_ROUND_SPOTLIGHT_ENABLED, true)

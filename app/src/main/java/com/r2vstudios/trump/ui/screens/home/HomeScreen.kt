@@ -199,6 +199,7 @@ fun HomeScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
     isFirebaseConfigured: Boolean = false,
+    googleSignInEnabled: Boolean = true,
     isAccountBusy: Boolean = false,
     accountStatusMessage: String? = null,
     onGoogleSignIn: (com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult) -> Unit = {},
@@ -905,6 +906,7 @@ fun HomeScreen(
             accountStatusMessage = accountStatusMessage,
             onUpdatePreferences = onUpdatePreferences,
             onGoogleSignIn = onGoogleSignIn,
+            googleSignInEnabled = googleSignInEnabled,
             onOpenPrivacy = {
                 showSettingsDialog = false
                 showPrivacyDialog = true

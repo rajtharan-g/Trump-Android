@@ -1,9 +1,11 @@
 package com.r2vstudios.trump.ui.screens.auth
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.data.local.activePlayerHandle
@@ -12,6 +14,7 @@ import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.ProviderReauthentication
 import com.r2vstudios.trump.domain.repository.StatsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,8 +33,8 @@ class AuthViewModel(
     private val _currentUser = MutableStateFlow<UserProfile?>(null)
     val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
-    private val _isBusy = MutableStateFlow(false)
-    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+    private val _loadingMessage = MutableStateFlow<Int?>(null)
+    val loadingMessage: StateFlow<Int?> = _loadingMessage.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -43,9 +46,7 @@ class AuthViewModel(
     }
 
     fun updateGuestOrDisplayName(name: String) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            _statusMessage.value = null
+        runAccountAction(R.string.auth_saving_player_name, "guest_sign_in") {
             val result = if (_currentUser.value == null) {
                 authRepository.signInAsGuest(name)
             } else {
@@ -57,16 +58,13 @@ class AuthViewModel(
                     _statusMessage.value = "Saved player name: ${it.displayName}"
                 }
                 .onFailure { _statusMessage.value = errorText("guest_sign_in", it) }
-            _isBusy.value = false
         }
     }
 
     fun signInWithGoogle(result: GoogleSignInResult) {
-        viewModelScope.launch {
+        runAccountAction(R.string.auth_signing_in, "google_sign_in") {
             val previousUser = _currentUser.value
             val playerName = resolveSharedPlayerName(previousUser, result.displayName)
-            _isBusy.value = true
-            _statusMessage.value = null
             authRepository.signInWithGoogleIdToken(
                 idToken = result.idToken,
                 preferredName = playerName,
@@ -86,16 +84,13 @@ class AuthViewModel(
                     }
                 }
                 .onFailure { _statusMessage.value = errorText("google_sign_in", it) }
-            _isBusy.value = false
         }
     }
 
     fun signInWithPlayGames(result: PlayGamesSignInResult) {
-        viewModelScope.launch {
+        runAccountAction(R.string.auth_signing_in, "play_games_sign_in") {
             val previousUser = _currentUser.value
             val playerName = resolveSharedPlayerName(previousUser, result.displayName)
-            _isBusy.value = true
-            _statusMessage.value = null
             authRepository.signInWithPlayGamesAuthCode(
                 serverAuthCode = result.serverAuthCode,
                 preferredName = playerName,
@@ -113,14 +108,11 @@ class AuthViewModel(
                     }
                 }
                 .onFailure { _statusMessage.value = errorText("play_games_sign_in", it) }
-            _isBusy.value = false
         }
     }
 
     fun unlinkProvider(providerId: String) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            _statusMessage.value = null
+        runAccountAction(R.string.auth_disconnecting_provider, "unlink_provider") {
             authRepository.unlinkAuthProvider(providerId)
                 .onSuccess {
                     _currentUser.value = it
@@ -131,7 +123,6 @@ class AuthViewModel(
                     }
                 }
                 .onFailure { _statusMessage.value = errorText("unlink_provider", it) }
-            _isBusy.value = false
         }
     }
 
@@ -190,10 +181,10 @@ class AuthViewModel(
         _statusMessage.value = errorText(operation, error)
     }
 
-    fun signOut() {
-        viewModelScope.launch {
-            authRepository.signOut()
-            _statusMessage.value = "Signed out."
+    fun signOut(resetSession: suspend () -> Unit, onSuccess: () -> Unit) {
+        runAccountAction(R.string.auth_signing_out, "sign_out") {
+            resetSession()
+            onSuccess()
         }
     }
 
@@ -201,9 +192,7 @@ class AuthViewModel(
         reauthenticate: suspend (Set<String>) -> ProviderReauthentication,
         onSuccess: () -> Unit
     ) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            _statusMessage.value = null
+        runAccountAction(R.string.auth_deleting_data, "delete_account") {
             val current = _currentUser.value
             val uid = current?.uid ?: "local_guest"
             var dataRemoved = false
@@ -228,13 +217,34 @@ class AuthViewModel(
                     "Account and data deleted."
                 }
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 _statusMessage.value = if (dataRemoved) {
                     appContext?.let { AppErrorHandler.reportUnexpected(it, "delete_account_auth", error) }
                     "Your saved data was removed, but the account still exists. Sign in again and retry deletion."
                 } else errorText("delete_account", error)
             }
             if (deletionCompleted) onSuccess()
-            _isBusy.value = false
+        }
+    }
+
+    private fun runAccountAction(
+        @StringRes message: Int,
+        operation: String,
+        action: suspend () -> Unit
+    ) {
+        if (_loadingMessage.value != null) return
+        _loadingMessage.value = message
+        _statusMessage.value = null
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _statusMessage.value = errorText(operation, error)
+            } finally {
+                _loadingMessage.value = null
+            }
         }
     }
 

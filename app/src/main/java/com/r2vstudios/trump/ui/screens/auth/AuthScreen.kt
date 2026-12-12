@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,19 +85,23 @@ import kotlinx.coroutines.launch
 fun AuthScreen(
     viewModel: AuthViewModel,
     isWelcomeMode: Boolean = false,
+    googleSignInEnabled: Boolean = true,
+    playGamesSignInEnabled: Boolean = true,
     preferences: AppPreferences = AppPreferences(),
     avatarCatalog: AvatarCatalog = ProfileCatalog.defaultAvatars,
     unlockedAvatars: Set<String> = emptySet(),
     experiencePoints: Int = 0,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit = {},
     onAccountDeleted: () -> Unit = {},
+    onSignOut: () -> Unit,
     onSignedInContinue: () -> Unit = {},
     onOpenPlay: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val user by viewModel.currentUser.collectAsStateWithLifecycle()
     val activeHandle = preferences.activePlayerHandle(user)
-    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val loadingMessage by viewModel.loadingMessage.collectAsStateWithLifecycle()
+    val isBusy = loadingMessage != null
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -320,7 +323,9 @@ fun AuthScreen(
                         }
                     }
 
-                    if (viewModel.isFirebaseConfigured) {
+                    val showGoogleProvider = googleSignInEnabled || hasGoogleProvider
+                    val showPlayGamesProvider = playGamesSignInEnabled || hasPlayGamesProvider
+                    if (viewModel.isFirebaseConfigured && (showGoogleProvider || showPlayGamesProvider)) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = tc.creamPanel,
@@ -329,24 +334,29 @@ fun AuthScreen(
                         ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.auth_linked_accounts), color = tc.antiqueGoldLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                AccountProviderRow(
-                                    isGoogle = true,
-                                    detail = if (hasGoogleProvider) googleLabel else "Not connected",
-                                    connected = hasGoogleProvider,
-                                    connectLabel = if (isSignedInAccount) "Link" else "Connect",
-                                    canUnlink = hasGoogleProvider && hasPlayGamesProvider,
-                                    enabled = !isBusy,
-                                    onConnect = {
-                                        scope.launch {
-                                            GoogleSignInHelper.requestGoogleSignIn(context)
-                                                .onSuccess(viewModel::signInWithGoogle)
-                                                .onFailure { viewModel.showStatusError("google_credential", it) }
-                                        }
-                                    },
-                                    onUnlink = { providerToUnlink = "google.com" }
-                                )
-                                HorizontalDivider(color = tc.border.copy(alpha = 0.45f))
-                                AccountProviderRow(
+                                if (showGoogleProvider) {
+                                    AccountProviderRow(
+                                        isGoogle = true,
+                                        detail = if (hasGoogleProvider) googleLabel else "Not connected",
+                                        connected = hasGoogleProvider,
+                                        connectLabel = if (isSignedInAccount) "Link" else "Connect",
+                                        canUnlink = hasGoogleProvider && hasPlayGamesProvider,
+                                        enabled = !isBusy,
+                                        onConnect = {
+                                            scope.launch {
+                                                GoogleSignInHelper.requestGoogleSignIn(context)
+                                                    .onSuccess(viewModel::signInWithGoogle)
+                                                    .onFailure { viewModel.showStatusError("google_credential", it) }
+                                            }
+                                        },
+                                        onUnlink = { providerToUnlink = "google.com" }
+                                    )
+                                }
+                                if (showGoogleProvider && showPlayGamesProvider) {
+                                    HorizontalDivider(color = tc.border.copy(alpha = 0.45f))
+                                }
+                                if (showPlayGamesProvider) {
+                                    AccountProviderRow(
                                         isGoogle = false,
                                         detail = if (hasPlayGamesProvider) playGamesLabel else "Not connected",
                                         connected = hasPlayGamesProvider,
@@ -361,7 +371,8 @@ fun AuthScreen(
                                             }
                                         },
                                         onUnlink = { providerToUnlink = "playgames.google.com" }
-                                )
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = tc.parchmentPanel,
@@ -371,7 +382,7 @@ fun AuthScreen(
                                         text = if (hasGoogleProvider || hasPlayGamesProvider) {
                                             "Your progress is backed up through a connected account."
                                         } else {
-                                            "Connect either account above to back up your progress to the cloud."
+                                            "Connect an account to back up your progress to the cloud."
                                         },
                                         color = tc.textSecondary,
                                         fontSize = 11.sp,
@@ -521,7 +532,7 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         showSignOutConfirm = false
-                        viewModel.signOut()
+                        onSignOut()
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -615,7 +626,6 @@ fun AuthScreen(
                     ),
                     modifier = Modifier.weight(1f)
                 ) { Text(if (isGuestAccount) stringResource(R.string.auth_reset_data) else stringResource(R.string.auth_delete), fontWeight = FontWeight.Bold) }
-                if (isBusy) CircularProgressIndicator(color = tc.goldAccent, modifier = Modifier.size(20.dp))
             }
         }
     }

@@ -20,9 +20,11 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.r2vstudios.trump.BuildConfig
 import com.r2vstudios.trump.MainActivity
 import com.r2vstudios.trump.R
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
 import com.r2vstudios.trump.data.local.LocalStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 object NotificationHelper {
@@ -211,9 +213,30 @@ object NotificationHelper {
             val messaging = FirebaseMessaging.getInstance()
             messaging.subscribeToTopic(TOPIC_ALL_PLAYERS).await()
             val token = messaging.token.await()
-            if (uid != null && !uid.startsWith("local_") && token.isNotBlank()) {
+            if (uid != null && !uid.startsWith("local_") && token.isNotBlank() &&
+                FirebaseAuth.getInstance().currentUser?.uid == uid
+            ) {
                 saveTokenDocument(uid, token)
             }
+        }
+    }
+
+    suspend fun detachCurrentFcmToken(context: Context) {
+        if (!FirebaseAvailability.isConfigured(context)) return
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        try {
+            val token = FirebaseMessaging.getInstance().token.await()
+            FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(uid)
+                .collection("devices")
+                .document(token)
+                .delete()
+                .await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AppErrorHandler.reportUnexpected(context, "detach_fcm_token", error)
         }
     }
 

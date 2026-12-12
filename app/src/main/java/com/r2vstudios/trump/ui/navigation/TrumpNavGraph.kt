@@ -26,9 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.credentials.exceptions.ClearCredentialException
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,6 +43,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.r2vstudios.trump.data.local.activePlayerHandle
+import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.domain.model.BotDifficulty
@@ -48,8 +51,10 @@ import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.AppContainer
 import com.r2vstudios.trump.ui.components.AppUpdateDialog
+import com.r2vstudios.trump.ui.components.BlockingLoadingDialog
 import com.r2vstudios.trump.ui.screens.auth.AuthScreen
 import com.r2vstudios.trump.ui.screens.auth.AuthViewModel
+import com.r2vstudios.trump.ui.screens.auth.GoogleSignInHelper
 import com.r2vstudios.trump.ui.screens.game.GameTableScreen
 import com.r2vstudios.trump.ui.screens.game.GameViewModel
 import com.r2vstudios.trump.ui.screens.home.HomeHubScreen
@@ -68,6 +73,7 @@ import com.r2vstudios.trump.ui.screens.rules.RulesScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolScreen
 import com.r2vstudios.trump.ui.screens.rules.TrickSchoolViewModel
 import com.r2vstudios.trump.ui.screens.splash.SplashScreen
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val OPEN_PLAY_REQUEST = "openPlayRequested"
 
@@ -111,7 +117,8 @@ fun TrumpNavGraph(
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.Factory(container.authRepository, container.statsRepository, context.applicationContext)
     )
-    val authIsBusy by authViewModel.isBusy.collectAsStateWithLifecycle()
+    val authLoadingMessage by authViewModel.loadingMessage.collectAsStateWithLifecycle()
+    val authIsBusy = authLoadingMessage != null
     val authStatusMessage by authViewModel.statusMessage.collectAsStateWithLifecycle()
     val notificationViewModel: NotificationInboxViewModel = viewModel(
         factory = NotificationInboxViewModel.Factory(container.notificationInbox)
@@ -124,6 +131,12 @@ fun TrumpNavGraph(
     val badgeCatalog by container.badgeCatalogRepository.state.collectAsStateWithLifecycle()
     val dailyQuestState by container.remoteConfigManager.dailyQuestState.collectAsStateWithLifecycle()
     val configVersionTick by container.remoteConfigManager.configVersionTick.collectAsStateWithLifecycle()
+    val googleSignInEnabled = remember(configVersionTick) {
+        container.remoteConfigManager.googleSignInEnabled
+    }
+    val playGamesSignInEnabled = remember(configVersionTick) {
+        container.remoteConfigManager.playGamesSignInEnabled
+    }
     val firstRoundSpotlightEnabled = remember(configVersionTick) {
         container.remoteConfigManager.firstRoundSpotlightEnabled
     }
@@ -180,6 +193,30 @@ fun TrumpNavGraph(
             isNetworkOnline = container.isNetworkOnline
         )
     )
+
+    val signOut: () -> Unit = {
+        authViewModel.signOut(
+            resetSession = {
+                withTimeoutOrNull(2_000) {
+                    try {
+                        GoogleSignInHelper.clearCredentialState(context)
+                    } catch (error: ClearCredentialException) {
+                        AppErrorHandler.reportUnexpected(context, "clear_sign_in_credentials", error)
+                    }
+                }
+                gameViewModel.resetForSignOut()
+                container.signOutAndReset()
+            },
+            onSuccess = {
+                onInviteConsumed()
+                pushSnackbarHostState.currentSnackbarData?.dismiss()
+                container.localStorage.markFirstPlayFlowCompleted()
+                navController.navigate(Routes.HOME) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            }
+        )
+    }
 
     val openPlay: () -> Unit = {
         if (navController.popBackStack(Routes.HOME, inclusive = false)) {
@@ -306,6 +343,9 @@ fun TrumpNavGraph(
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = true,
+                googleSignInEnabled = googleSignInEnabled,
+                playGamesSignInEnabled = playGamesSignInEnabled,
+                onSignOut = signOut,
                 onSignedInContinue = {
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.WELCOME_AUTH) { inclusive = true }
@@ -365,6 +405,7 @@ fun TrumpNavGraph(
                 isAccountBusy = authIsBusy,
                 accountStatusMessage = authStatusMessage,
                 onGoogleSignIn = authViewModel::signInWithGoogle,
+                googleSignInEnabled = googleSignInEnabled,
                 onResumeLocalMatch = {
                     if (gameViewModel.resumeSavedLocalMatch()) {
                         navController.navigate(Routes.SOLO_GAME)
@@ -421,7 +462,7 @@ fun TrumpNavGraph(
                 hasDismissedFirstRoundSpotlight = container.localStorage.hasCompletedFirstPlayFlow(),
                 firstRoundSpotlightEnabled = firstRoundSpotlightEnabled,
                 onDismissFirstRoundSpotlight = container.localStorage::markFirstPlayFlowCompleted,
-                onSignOut = authViewModel::signOut,
+                onSignOut = signOut,
                 completedLessons = completedLessons,
                 onCompleteLesson = trickSchoolViewModel::completeLesson,
                 soundEffectsManager = container.soundEffectsManager,
@@ -629,6 +670,9 @@ fun TrumpNavGraph(
             AuthScreen(
                 viewModel = authViewModel,
                 isWelcomeMode = false,
+                googleSignInEnabled = googleSignInEnabled,
+                playGamesSignInEnabled = playGamesSignInEnabled,
+                onSignOut = signOut,
                 preferences = preferences,
                 avatarCatalog = avatarCatalog,
                 unlockedAvatars = stats?.takeIf { it.uid == uid }?.unlockedAvatars.orEmpty(),
@@ -712,6 +756,10 @@ fun TrumpNavGraph(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         )
+    }
+
+    authLoadingMessage?.let { message ->
+        BlockingLoadingDialog(message = stringResource(message))
     }
 
     AppUpdateDialog(

@@ -119,6 +119,16 @@ class NotificationInboxStore private constructor(
         update { items -> items.filterNot { it.id == id } }
     }
 
+    fun resetForSignOut() {
+        synchronized(LOCK) {
+            while (incomingPushChannel.tryReceive().isSuccess) {
+                // Discard queued previews from the previous session.
+            }
+            _notifications.value = emptyList()
+            seedInitialIfNeeded()
+        }
+    }
+
     fun clearAll() {
         synchronized(LOCK) {
             storage.markWelcomeNotificationSeeded()

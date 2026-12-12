@@ -77,6 +77,7 @@ fun SettingsModalDialog(
     preferences: AppPreferences,
     userProfile: com.r2vstudios.trump.domain.model.UserProfile? = null,
     isFirebaseConfigured: Boolean = false,
+    googleSignInEnabled: Boolean = true,
     isAccountBusy: Boolean = false,
     accountStatusMessage: String? = null,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
@@ -100,7 +101,7 @@ fun SettingsModalDialog(
     val isGuest = userProfile?.isGuest != false
 
     val startGoogleSignIn = {
-        if (!isRequestingGoogle && !isAccountBusy && isFirebaseConfigured) {
+        if (googleSignInEnabled && !isRequestingGoogle && !isAccountBusy && isFirebaseConfigured) {
             scope.launch {
                 isRequestingGoogle = true
                 googleError = null
@@ -126,7 +127,7 @@ fun SettingsModalDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (isGuest) Surface(
+            if (isGuest && googleSignInEnabled) Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = tc.softGoldTint.copy(alpha = 0.52f),
                 border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.68f)),
@@ -331,7 +332,7 @@ fun SettingsModalDialog(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("R2V Studios", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.settings_version, BuildConfig.DISPLAY_VERSION_NAME), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
