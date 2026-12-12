@@ -598,9 +598,9 @@ private fun AllTimePointsCard(totalPoints: Int) {
                 )
                 Text(
                     text = if (totalPoints > 0) {
-                        "Your final match scores add to this total."
+                        "Your round scores are added as each round ends."
                     } else {
-                        "Play your first match to start your points total."
+                        "Finish your first round to start your points total."
                     },
                     color = tc.textSecondary,
                     fontSize = 11.sp,

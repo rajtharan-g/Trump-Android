@@ -20,6 +20,13 @@ interface StatsRepository {
         finalState: MatchState,
         localPlayerId: String
     ): MatchXpBreakdown
+    suspend fun recordRoundPoints(
+        uid: String,
+        displayName: String,
+        matchId: String,
+        roundNumber: Int,
+        points: Int
+    ) {}
     suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean
     suspend fun purchaseCosmetic(uid: String, displayName: String, item: CoinShopItem): Boolean = false
     suspend fun syncDisplayName(uid: String, displayName: String)

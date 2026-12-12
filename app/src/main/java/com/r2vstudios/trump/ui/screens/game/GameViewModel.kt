@@ -465,6 +465,11 @@ class GameViewModel(
                     ) {
                         GameplayFunnelAnalytics.log(localStorage.appContext, "round_completed", remoteState)
                     }
+                    if (remoteState.phase != GamePhase.MATCH_OVER &&
+                        remoteState.roundHistory.size > (previous?.roundHistory?.size ?: 0)
+                    ) {
+                        viewModelScope.launch { maybeRecordCompletedRounds(remoteState) }
+                    }
                     if (remoteState.phase != GamePhase.MATCH_OVER) {
                         _lastMatchXpBreakdown.value = null
                         _showGuestSavePrompt.value = false
@@ -584,6 +589,11 @@ class GameViewModel(
             (previous?.phase != GamePhase.ROUND_SUMMARY || previous.currentRound != state.currentRound)
         ) {
             GameplayFunnelAnalytics.log(localStorage.appContext, "round_completed", state)
+        }
+        if (state.phase != GamePhase.MATCH_OVER &&
+            state.roundHistory.size > (previous?.roundHistory?.size ?: 0)
+        ) {
+            viewModelScope.launch { maybeRecordCompletedRounds(state) }
         }
         if (state.config.mode != GameMode.ONLINE_MULTIPLAYER) {
             if (state.phase == GamePhase.MATCH_OVER) {
@@ -1175,6 +1185,34 @@ class GameViewModel(
                 user?.isGuest != false &&
                 !state.config.isGuidedPractice &&
                 localStorage.shouldShowGuestSavePrompt(guestSavePromptMatchCount)
+    }
+
+    private suspend fun maybeRecordCompletedRounds(state: MatchState) {
+        if (state.roundHistory.isEmpty()) return
+        val localPlayerId = if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
+            _localOnlinePlayerId.value ?: state.config.localPlayerId
+        } else {
+            "p0"
+        }
+        val player = state.playerById(localPlayerId) ?: return
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER &&
+            (player.isBot || player.isAutoBot || player.isKickedForInactivity)
+        ) return
+
+        val user = authRepository.currentUser.firstOrNull()
+        val uid = user?.uid ?: "local_guest"
+        val displayName = localStorage.getAppPreferences().activePlayerHandle(user)
+            .ifBlank { player.name.ifBlank { "Player" } }
+        state.roundHistory.forEach { round ->
+            val score = round.results.firstOrNull { it.playerId == localPlayerId }?.roundDelta ?: return@forEach
+            statsRepository.recordRoundPoints(
+                uid = uid,
+                displayName = displayName,
+                matchId = state.matchId,
+                roundNumber = round.roundNumber,
+                points = score
+            )
+        }
     }
 
     init {

@@ -270,13 +270,16 @@ fun PlayerSeatBadge(
                             modifier = Modifier
                                 .size(16.dp)
                                 .clip(CircleShape)
-                                .background(seatStatusColor.copy(alpha = 0.16f)),
+                                .background(
+                                    if (isActiveTurn && tc.isDark) tc.modalHeaderBg
+                                    else seatStatusColor.copy(alpha = 0.16f)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = seatStatusIcon,
                                 contentDescription = seatStatus,
-                                tint = seatStatusColor,
+                                tint = if (isActiveTurn && tc.isDark) tc.brightGold else seatStatusColor,
                                 modifier = Modifier.size(if (seatStatusIcon == Icons.Filled.Circle) 6.dp else 10.dp)
                             )
                         }

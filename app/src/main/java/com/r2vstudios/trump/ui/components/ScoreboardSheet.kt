@@ -164,6 +164,17 @@ fun RoundSummaryOverlay(
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center
                         )
+                        Text(
+                            text = if (isMatchOver) {
+                                "Your final score is included in All-Time Points."
+                            } else {
+                                "This round updates your All-Time Points."
+                            },
+                            color = tc.antiqueGoldLabel,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
@@ -420,7 +431,7 @@ fun RoundSummaryOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
-                                        text = "${index + 1}. ${resultName(row.playerId, row.playerName)}" + if (isMe) " (You)" else "",
+                                        text = "${index + 1}. ${resultName(row.playerId, row.playerName)}",
                                         color = tc.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.Bold,
@@ -525,6 +536,17 @@ private fun NextRoundCountdown(
 ) {
     val tc = TrumpTheme.colors
     val progress = remember(roundNumber) { Animatable(0f) }
+    var startingDots by remember(roundNumber) { mutableStateOf(1) }
+    LaunchedEffect(isHost, secondsRemaining, roundNumber) {
+        if (isHost && secondsRemaining != null && secondsRemaining <= 0) {
+            while (true) {
+                delay(350)
+                startingDots = startingDots % 3 + 1
+            }
+        } else {
+            startingDots = 1
+        }
+    }
     LaunchedEffect(roundNumber, secondsRemaining, durationSeconds, isHost) {
         if (!isHost || secondsRemaining == null) return@LaunchedEffect
         val remaining = secondsRemaining.coerceIn(0, durationSeconds)
@@ -564,8 +586,9 @@ private fun NextRoundCountdown(
             Text(
                 text = when {
                     !isHost -> "Waiting for host"
-                    secondsRemaining == null || secondsRemaining <= 0 -> "Starting round $roundNumber…"
-                    else -> "Round $roundNumber in ${secondsRemaining}s"
+                    secondsRemaining == null -> "Waiting for host"
+                    secondsRemaining <= 0 -> "Starting Round $roundNumber${".".repeat(startingDots)}"
+                    else -> "Round $roundNumber deals in ${secondsRemaining}s!"
                 },
                 color = tc.textPrimary,
                 fontSize = 13.sp,

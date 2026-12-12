@@ -243,6 +243,29 @@ class FirebaseStatsRepository(
         return xpBreakdown
     }
 
+    override suspend fun recordRoundPoints(
+        uid: String,
+        displayName: String,
+        matchId: String,
+        roundNumber: Int,
+        points: Int
+    ) {
+        localRepo.recordRoundPoints(uid, displayName, matchId, roundNumber, points)
+        lastFetchEpochMs = 0L
+        if (!FirebaseAvailability.isConfigured(context)) return
+        val account = FirebaseAuth.getInstance().currentUser
+            ?.takeIf { it.isAccountBacked() && it.uid == uid }
+            ?: return
+        runCatching {
+            val latest = localRepo.getPlayerStats(uid) ?: return
+            writeCloudStats(FirebaseFirestore.getInstance(), account.uid, latest)
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            AppErrorHandler.reportUnexpected(context, "save_round_points", error)
+            _notices.tryEmit("Round points saved on this device. Cloud sync will retry when available.")
+        }
+    }
+
     override suspend fun syncDisplayName(uid: String, displayName: String) {
         val cleanName = displayName.trim()
         if (cleanName.isEmpty()) return
@@ -526,6 +549,12 @@ class FirebaseStatsRepository(
             exactBidsHit = (getLong("exactBidsHit") ?: 0L).toInt(),
             zeroBidsHit = (getLong("zeroBidsHit") ?: 0L).toInt(),
             totalPoints = (getLong("totalPoints") ?: 0L).toInt(),
+            roundPointAwards = (get("roundPointAwards") as? Map<*, *>)
+                ?.mapNotNull { (key, value) ->
+                    if (key is String && value is Number) key to value.toInt() else null
+                }
+                ?.toMap()
+                .orEmpty(),
             bestMatchScore = (getLong("bestMatchScore") ?: 0L).toInt(),
             experiencePoints = (getLong("experiencePoints") ?: 0L).toInt(),
             avatarXpAwards = (get("avatarXpAwards") as? Map<*, *>)?.mapNotNull { (key, value) ->
@@ -646,6 +675,7 @@ class FirebaseStatsRepository(
         "exactBidsHit" to exactBidsHit,
         "zeroBidsHit" to zeroBidsHit,
         "totalPoints" to totalPoints,
+        "roundPointAwards" to roundPointAwards,
         "bestMatchScore" to bestMatchScore,
         "bidAccuracyPercent" to bidAccuracyPercent,
         "experiencePoints" to experiencePoints,
@@ -679,6 +709,9 @@ class FirebaseStatsRepository(
         displayName: String
     ): PlayerStats {
         val recent = if (local.lastUpdatedEpochMs >= remote.lastUpdatedEpochMs) local else remote
+        val roundPointAwards = local.roundPointAwards + remote.roundPointAwards
+        val localLegacyPoints = local.totalPoints - local.roundPointAwards.values.sum()
+        val remoteLegacyPoints = remote.totalPoints - remote.roundPointAwards.values.sum()
         return local.mergeAvatarXp(remote).copy(
             uid = uid,
             displayName = displayName.ifBlank { recent.displayName },
@@ -687,7 +720,8 @@ class FirebaseStatsRepository(
             roundsPlayed = maxOf(local.roundsPlayed, remote.roundsPlayed),
             exactBidsHit = maxOf(local.exactBidsHit, remote.exactBidsHit),
             zeroBidsHit = maxOf(local.zeroBidsHit, remote.zeroBidsHit),
-            totalPoints = maxOf(local.totalPoints, remote.totalPoints),
+            totalPoints = maxOf(localLegacyPoints, remoteLegacyPoints) + roundPointAwards.values.sum(),
+            roundPointAwards = roundPointAwards,
             bestMatchScore = maxOf(local.bestMatchScore, remote.bestMatchScore),
             coinTransactions = local.coinTransactions + remote.coinTransactions,
             dailyCoinQuestEpochDay = maxOf(local.dailyCoinQuestEpochDay, remote.dailyCoinQuestEpochDay),

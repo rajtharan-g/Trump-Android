@@ -16,6 +16,7 @@ import com.r2vstudios.trump.domain.model.MatchHistoryEntry
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.PlayerStats
+import com.r2vstudios.trump.domain.model.roundPointAwardId
 import com.r2vstudios.trump.domain.model.XpCalculator
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import androidx.room.withTransaction
@@ -131,6 +132,30 @@ class LocalStatsRepository(
         dailyQuest = null
     )
 
+    override suspend fun recordRoundPoints(
+        uid: String,
+        displayName: String,
+        matchId: String,
+        roundNumber: Int,
+        points: Int
+    ) {
+        if (uid.isBlank() || matchId.isBlank() || roundNumber < 1) return
+        ensureLegacyDataMigrated()
+        val awardId = roundPointAwardId(matchId, roundNumber)
+        database.withTransaction {
+            val current = getPlayerStatsFromRoom(uid) ?: PlayerStats(uid = uid, displayName = displayName)
+            if (awardId in current.roundPointAwards) return@withTransaction
+            val updated = current.copy(
+                displayName = displayName.ifBlank { current.displayName },
+                totalPoints = current.totalPoints + points,
+                roundPointAwards = current.roundPointAwards + (awardId to points),
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+            dao.savePlayerStats(PlayerStatsEntity(uid, storage.json.encodeToString(updated)))
+            storage.savePlayerStats(updated)
+        }
+    }
+
     suspend fun recordCompletedMatch(
         uid: String,
         displayName: String,
@@ -187,6 +212,12 @@ class LocalStatsRepository(
             .firstOrNull { it.playerId == localPlayerId && it.isExactHit }
         val questXp = if (!current.exactBidQuestCompleted && exactResult != null) 10 else 0
         val questMessage = exactResult?.let { "Exact bid! You called ${it.bid} and won ${it.tricksWon}." }
+        val pendingRoundPointAwards = finalState.roundHistory.mapNotNull { round ->
+            val playerResult = round.results.firstOrNull { it.playerId == localPlayerId } ?: return@mapNotNull null
+            val awardId = roundPointAwardId(finalState.matchId, round.roundNumber)
+            if (awardId in current.roundPointAwards) null else awardId to playerResult.roundDelta
+        }.toMap()
+        val uncreditedMatchPoints = pendingRoundPointAwards.values.sum()
         val completionCoins = CoinCalculator.MATCH_COMPLETION
         val winCoins = if (wonMatch) CoinCalculator.MATCH_WIN_BONUS else 0
         val exactBidCoins = CoinCalculator.exactBidReward(exactHits)
@@ -218,7 +249,8 @@ class LocalStatsRepository(
             roundsPlayed = current.roundsPlayed + finalState.roundHistory.size,
             exactBidsHit = current.exactBidsHit + exactHits,
             zeroBidsHit = current.zeroBidsHit + zeroHits,
-            totalPoints = current.totalPoints + myScore,
+            totalPoints = current.totalPoints + uncreditedMatchPoints,
+            roundPointAwards = current.roundPointAwards + pendingRoundPointAwards,
             bestMatchScore = maxOf(current.bestMatchScore, myScore),
             experiencePoints = current.experiencePoints + xpBreakdown.totalXp + questXp,
             avatarXpAwards = current.avatarXpAwards + xpAwards,
@@ -337,6 +369,10 @@ class LocalStatsRepository(
                 displayName = displayName.ifBlank { guest.displayName }
             )
             val guestIsNewer = guest.lastUpdatedEpochMs > account.lastUpdatedEpochMs
+            val roundPointAwards = account.roundPointAwards + guest.roundPointAwards
+            val legacyPoints =
+                (account.totalPoints - account.roundPointAwards.values.sum()) +
+                    (guest.totalPoints - guest.roundPointAwards.values.sum())
             val result = account.mergeAvatarXp(guest, linkGuest = true).copy(
                 uid = accountUid,
                 displayName = displayName.ifBlank { account.displayName.ifBlank { guest.displayName } },
@@ -345,7 +381,8 @@ class LocalStatsRepository(
                 roundsPlayed = account.roundsPlayed + guest.roundsPlayed,
                 exactBidsHit = account.exactBidsHit + guest.exactBidsHit,
                 zeroBidsHit = account.zeroBidsHit + guest.zeroBidsHit,
-                totalPoints = account.totalPoints + guest.totalPoints,
+                totalPoints = legacyPoints + roundPointAwards.values.sum(),
+                roundPointAwards = roundPointAwards,
                 bestMatchScore = maxOf(account.bestMatchScore, guest.bestMatchScore),
                 coinTransactions = account.coinTransactions + guest.coinTransactions,
                 dailyCoinQuestEpochDay = maxOf(account.dailyCoinQuestEpochDay, guest.dailyCoinQuestEpochDay),

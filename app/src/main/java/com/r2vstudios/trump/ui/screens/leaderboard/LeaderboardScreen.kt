@@ -811,9 +811,15 @@ private fun PodiumAvatarColumn(
 
         // Player Name + Bot indicator
         val flag = ProfileCatalog.flagForCode(item.countryCode)
+        val podiumName = if (item.isCurrentUser) {
+            item.displayName.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+                .ifBlank { item.displayName }
+        } else {
+            item.displayName
+        }
         Text(
             text = buildString {
-                append(if (item.isCurrentUser) "You" else item.displayName)
+                append(podiumName)
                 if (flag.isNotEmpty()) append(" $flag")
             },
             color = if (item.isCurrentUser) tc.goldAccent else tc.textPrimary,

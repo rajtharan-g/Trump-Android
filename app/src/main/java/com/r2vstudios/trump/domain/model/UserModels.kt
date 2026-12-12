@@ -181,6 +181,7 @@ data class PlayerStats(
     val exactBidsHit: Int = 0,
     val zeroBidsHit: Int = 0,
     val totalPoints: Int = 0,
+    val roundPointAwards: Map<String, Int> = emptyMap(),
     val bestMatchScore: Int = 0,
     val experiencePoints: Int = 0,
     val currentWinStreak: Int = 0,
@@ -208,6 +209,9 @@ data class PlayerStats(
     val bidAccuracyPercent: Int
         get() = if (roundsPlayed == 0) 0 else ((exactBidsHit * 100.0) / roundsPlayed).toInt()
 }
+
+fun roundPointAwardId(matchId: String, roundNumber: Int): String =
+    "match_${matchId}_round_${roundNumber}"
 
 fun PlayerStats.mergeAvatarXp(other: PlayerStats, linkGuest: Boolean = false): PlayerStats {
     val localBase = (experiencePoints.toLong() - avatarXpAwards.values.sumOf { it.toLong() }).coerceAtLeast(0)
