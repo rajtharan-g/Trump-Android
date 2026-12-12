@@ -179,7 +179,7 @@ fun LeaderboardScreen(
         sortedEntries.drop(3).filterNot { it.entry.isCurrentUser }
     }
     val pinnedCurrentUser = remember(sortedEntries) {
-        sortedEntries.firstOrNull { it.entry.isCurrentUser }
+        sortedEntries.firstOrNull { it.entry.isCurrentUser && it.rank > 3 }
     }
     val totalPages = remember(restEntries) {
         if (restEntries.isEmpty()) 1 else ((restEntries.size - 1) / LEADERBOARD_PAGE_SIZE) + 1
@@ -346,7 +346,9 @@ fun LeaderboardScreen(
                     TopThreeSteppedPodium(
                         topThree = topThree,
                         sortMode = sortMode,
-                        currentAvatarIcon = currentAvatarIcon
+                        currentAvatarIcon = currentAvatarIcon,
+                        currentPhotoUrl = currentPhotoUrl,
+                        currentUseCustomAvatar = currentUseCustomAvatar
                     )
 
                     // Animated Bottom Sheet for #4+ Rankings & Pagination
@@ -532,7 +534,9 @@ private fun LeaderboardStatusCard(
 private fun TopThreeSteppedPodium(
     topThree: List<RankedLeaderboardItem>,
     sortMode: LeaderboardSortMode,
-    currentAvatarIcon: String
+    currentAvatarIcon: String,
+    currentPhotoUrl: String?,
+    currentUseCustomAvatar: Boolean
 ) {
     val isShortScreen = LocalConfiguration.current.screenHeightDp < 680
     val sideAvatar = if (isShortScreen) 48.dp else 60.dp
@@ -563,7 +567,10 @@ private fun TopThreeSteppedPodium(
                     pedestalHeight = sidePedestal + if (isShortScreen) 6.dp else 8.dp,
                     pedestalColors = listOf(Color(0xFF94A0AE), Color(0xFF626C78)),
                     entranceDelayMs = 110L,
-                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon)
+                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon),
+                    currentAvatarIcon = currentAvatarIcon,
+                    currentPhotoUrl = currentPhotoUrl,
+                    currentUseCustomAvatar = currentUseCustomAvatar
                 )
             }
         }
@@ -580,7 +587,10 @@ private fun TopThreeSteppedPodium(
                     pedestalColors = listOf(BrassGoldBright, BrassGold),
                     showCrown = true,
                     entranceDelayMs = 20L,
-                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon)
+                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon),
+                    currentAvatarIcon = currentAvatarIcon,
+                    currentPhotoUrl = currentPhotoUrl,
+                    currentUseCustomAvatar = currentUseCustomAvatar
                 )
             }
         }
@@ -596,7 +606,10 @@ private fun TopThreeSteppedPodium(
                     pedestalHeight = sidePedestal,
                     pedestalColors = listOf(Color(0xFFC07F47), Color(0xFF8A5226)),
                     entranceDelayMs = 190L,
-                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon)
+                    currentAvatarColor = avatarBackgroundColor(currentAvatarIcon),
+                    currentAvatarIcon = currentAvatarIcon,
+                    currentPhotoUrl = currentPhotoUrl,
+                    currentUseCustomAvatar = currentUseCustomAvatar
                 )
             }
         }
@@ -615,7 +628,10 @@ private fun PodiumAvatarColumn(
     pedestalColors: List<Color>,
     showCrown: Boolean = false,
     entranceDelayMs: Long = 0L,
-    currentAvatarColor: Color
+    currentAvatarColor: Color,
+    currentAvatarIcon: String,
+    currentPhotoUrl: String?,
+    currentUseCustomAvatar: Boolean
 ) {
     val tc = TrumpTheme.colors
     val item = ranked.entry
@@ -785,7 +801,14 @@ private fun PodiumAvatarColumn(
                 modifier = Modifier.size(avatarSize).offset(y = winnerIdentityShift)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (item.isBot) {
+                    if (item.isCurrentUser) {
+                        UserAvatarContent(
+                            photoUrl = currentPhotoUrl.takeUnless { currentUseCustomAvatar },
+                            fallbackText = currentAvatarIcon,
+                            fallbackColor = tc.textPrimary,
+                            fallbackFontSize = if (showCrown) 24.sp else 18.sp
+                        )
+                    } else if (item.isBot) {
                         LeaderboardBotAvatar(uid = item.uid, size = avatarSize * 0.72f)
                     } else {
                         Text(

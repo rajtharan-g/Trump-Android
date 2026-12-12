@@ -1470,6 +1470,9 @@ private fun displayNameWithoutBotMarker(name: String): String =
     name.replace(Regex("\\s*\\(Bot\\)", RegexOption.IGNORE_CASE), "")
         .replace("🤖", "")
         .trim()
+        .split(Regex("\\s+"))
+        .firstOrNull()
+        .orEmpty()
 
 @Composable
 private fun LiveScoreSheetDialog(
@@ -1541,7 +1544,7 @@ private fun LiveScoreSheetDialog(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "${index + 1}. ${player.name}" + if (isMe) " (You)" else "",
+                                    text = "${index + 1}. ${displayNameWithoutBotMarker(player.name)}" + if (isMe) " (You)" else "",
                                     color = tc.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.SemiBold,

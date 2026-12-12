@@ -95,7 +95,11 @@ fun RoundSummaryOverlay(
     val tc = TrumpTheme.colors
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
     fun resultName(playerId: String, name: String): String =
-        if (playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name
+        (if (playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name)
+            .trim()
+            .split(Regex("\\s+"))
+            .firstOrNull()
+            .orEmpty()
 
     val winnerName = sortedResults.firstOrNull()?.let { resultName(it.playerId, it.playerName) }.orEmpty()
     val myRoundResult = sortedResults.firstOrNull { it.playerId == localPlayerId }

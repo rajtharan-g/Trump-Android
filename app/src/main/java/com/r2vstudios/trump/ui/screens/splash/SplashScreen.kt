@@ -261,9 +261,7 @@ fun SplashScreen(
                 verticalArrangement = Arrangement.spacedBy(if (compactSplash) 10.dp else 16.dp)
             ) {
                 Image(
-                    painter = painterResource(
-                        if (tc.isDark) R.drawable.ic_splash_art_dark else R.drawable.ic_splash_art
-                    ),
+                    painter = painterResource(R.drawable.ic_splash_art_dark),
                     contentDescription = stringResource(R.string.splash_trump_playing_cards_and_crowned_spade),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier

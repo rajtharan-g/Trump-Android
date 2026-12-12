@@ -336,10 +336,18 @@ class LocalStorage(context: Context) {
 }
 
 internal fun AppPreferences.activePlayerHandle(user: UserProfile?): String =
-    playerHandle.takeIf { it.isNotBlank() && (playerHandleCustom || it != "Player") }
-        ?: user?.takeIf { it.isGuest }?.displayName?.takeIf { it.isNotBlank() }
-        ?: user?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
-        ?: playerHandle.ifBlank { "Player" }
+    formatPlayerDisplayName(
+        playerHandle.takeIf { it.isNotBlank() && (playerHandleCustom || it != "Player") }
+            ?: user?.takeIf { it.isGuest }?.displayName?.takeIf { it.isNotBlank() }
+            ?: user?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
+            ?: playerHandle.ifBlank { "Player" }
+    )
+
+internal fun formatPlayerDisplayName(name: String): String = name
+    .trim()
+    .replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
 
 private fun AppPreferences.withGenericHandleDefault(): AppPreferences =
     if (!playerHandleCustom && playerHandle.equals("tharanit99", ignoreCase = true)) {

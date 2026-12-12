@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.local.LocalStorage
 import com.r2vstudios.trump.data.local.activePlayerHandle
+import com.r2vstudios.trump.data.local.formatPlayerDisplayName
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.ProviderReauthentication
@@ -165,16 +166,16 @@ class AuthViewModel(
     }
 
     private suspend fun resolveSharedPlayerName(user: UserProfile?, providerName: String?): String {
-        val context = appContext ?: return user?.displayName?.takeIf { it.isNotBlank() }
+        val context = appContext ?: return formatPlayerDisplayName(user?.displayName?.takeIf { it.isNotBlank() }
             ?: providerName?.takeIf { it.isNotBlank() }
-            ?: "Player"
+            ?: "Player")
         val storage = LocalStorage(context)
         val preferences = storage.getAppPreferences()
         val savedHandle = preferences.activePlayerHandle(user)
-        val name = savedHandle.takeUnless { it.equals("Player", ignoreCase = true) }
+        val name = formatPlayerDisplayName(savedHandle.takeUnless { it.equals("Player", ignoreCase = true) }
             ?: user?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
             ?: providerName?.trim()?.takeIf { it.isNotBlank() }
-            ?: "Player"
+            ?: "Player")
         storage.saveAppPreferences(
             preferences.copy(playerHandle = name, playerHandleCustom = true)
         )

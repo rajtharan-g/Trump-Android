@@ -169,11 +169,7 @@ fun PlayerSeatBadge(
         else -> "🌍"
     }
     val nameParts = player.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    val firstName = when {
-        nameParts.isEmpty() -> player.name
-        nameParts.size >= 2 && nameParts[1].all { it.isDigit() } -> "${nameParts[0]} ${nameParts[1]}"
-        else -> nameParts[0]
-    }
+    val firstName = nameParts.firstOrNull() ?: player.name
     val seatStatus = if (showOnlineStatus) {
         stringResource(when {
             player.isAutoBot || player.isKickedForInactivity -> R.string.player_seat_status_bot_playing
@@ -266,12 +262,14 @@ fun PlayerSeatBadge(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (seatStatus != null) {
+                        val emphasizeActiveBotIcon =
+                            isActiveTurn && tc.isDark && seatStatusIcon == Icons.Filled.SmartToy
                         Box(
                             modifier = Modifier
                                 .size(16.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isActiveTurn && tc.isDark) tc.modalHeaderBg
+                                    if (emphasizeActiveBotIcon) tc.modalHeaderBg
                                     else seatStatusColor.copy(alpha = 0.16f)
                                 ),
                             contentAlignment = Alignment.Center
@@ -279,7 +277,7 @@ fun PlayerSeatBadge(
                             Icon(
                                 imageVector = seatStatusIcon,
                                 contentDescription = seatStatus,
-                                tint = if (isActiveTurn && tc.isDark) tc.brightGold else seatStatusColor,
+                                tint = if (emphasizeActiveBotIcon) tc.brightGold else seatStatusColor,
                                 modifier = Modifier.size(if (seatStatusIcon == Icons.Filled.Circle) 6.dp else 10.dp)
                             )
                         }

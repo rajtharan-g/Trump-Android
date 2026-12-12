@@ -3,6 +3,7 @@ package com.r2vstudios.trump.ui.screens.profile
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -122,6 +123,7 @@ import java.time.LocalDateTime
 import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun ProfileScreen(
@@ -339,8 +341,8 @@ private fun ProfileProgressStrip(stats: PlayerStats) {
                 gapSize = 0.dp,
                 drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth().height(5.dp),
-                color = tc.goldAccent,
-                trackColor = tc.softGoldTint
+                color = tc.brightGold,
+                trackColor = tc.parchmentAccent
             )
             Text(stringResource(R.string.profile_xp_xp_to_level, xp, XpCalculator.XP_PER_LEVEL - xpIntoLevel, level + 1), color = tc.textSecondary, fontSize = 9.sp)
         }
@@ -560,10 +562,17 @@ private fun ProgressCoinPill(
 @Composable
 private fun AllTimePointsCard(totalPoints: Int) {
     val tc = TrumpTheme.colors
+    val animatedPoints = remember { Animatable(0f) }
+    LaunchedEffect(totalPoints) {
+        animatedPoints.animateTo(
+            targetValue = totalPoints.coerceAtLeast(0).toFloat(),
+            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+        )
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = tc.creamPanel,
-        border = BorderStroke(1.dp, tc.mutedGoldBorder),
+        color = tc.warmPanel,
+        border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.62f)),
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -579,7 +588,7 @@ private fun AllTimePointsCard(totalPoints: Int) {
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(23.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = tc.brightGold, modifier = Modifier.size(23.dp))
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -591,8 +600,8 @@ private fun AllTimePointsCard(totalPoints: Int) {
                     letterSpacing = 1.1.sp
                 )
                 Text(
-                    text = totalPoints.toString(),
-                    color = tc.textPrimary,
+                    text = animatedPoints.value.roundToInt().toString(),
+                    color = if (tc.isDark) tc.brightGold else tc.textPrimary,
                     fontSize = 27.sp,
                     fontWeight = FontWeight.Black
                 )
