@@ -34,6 +34,7 @@ object AppErrorHandler {
         runCatching {
             FirebaseCrashlytics.getInstance().apply {
                 setCustomKey("failed_operation", operation.take(60))
+                setCustomKey("failed_error_type", error.javaClass.simpleName.take(60))
                 val sanitized = IllegalStateException("Unexpected $operation: ${error.javaClass.simpleName}")
                 sanitized.stackTrace = error.stackTrace
                 recordException(sanitized)

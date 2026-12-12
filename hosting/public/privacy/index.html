@@ -43,7 +43,7 @@
   <main class="card">
     <div class="badge">&#9824; TRUMP</div>
     <h1>Privacy Policy</h1>
-    <p>Effective date: December 2026</p>
+    <p>Effective date: December 12, 2026</p>
     <p>
       This Privacy Policy explains how the <strong>Trump</strong> Android app
       (<code>com.r2vstudios.trump</code>) handles information when you play offline or online.
@@ -52,23 +52,23 @@
     <h2>1. Information We Collect</h2>
     <ul>
       <li><strong>Account &amp; Profile:</strong> Your chosen display name, optional email address, and authentication identifier (Firebase Anonymous Guest ID, Google Sign-In, or Google Play Games ID).</li>
-      <li><strong>Gameplay &amp; Rankings:</strong> Match scores, exact-bid counts, win streaks, XP, unlocks, and temporary online room seat states. Match history is stored on your device; for signed-in accounts, summaries of up to 50 recent matches are also synced to Firestore. In-progress offline matches remain on your device.</li>
-      <li><strong>Gameplay analytics:</strong> When Firebase is configured, the app records match starts, submitted bid values, completed rounds and matches, and rematch actions, along with match mode, round number, and whether guided practice was used. These events help us understand where new players need help and do not include card hands or account names.</li>
-      <li><strong>Notifications &amp; Diagnostics:</strong> Firebase Cloud Messaging (FCM) device token for optional table notifications, plus app/device diagnostics and crash reports through Firebase Crashlytics. Firebase Analytics may process app-instance and technical information with gameplay events.</li>
+      <li><strong>Gameplay &amp; Rankings:</strong> Match scores, exact-bid counts, win streaks, XP, unlocks, and temporary online room seat states. Your display name and leaderboard statistics are visible to other players in rankings. Match history is stored locally; Android system backups may include app data when backup is enabled on your device. For signed-in accounts, summaries of up to 50 recent matches are also synced to Firestore.</li>
+      <li><strong>Analytics:</strong> Firebase Analytics may collect app-instance identifiers, device/OS/app-version details, and app usage information. Our events cover game-mode selection; matchmaking and private-room outcomes; lesson completion; cosmetic purchases; leaderboard loads and errors; and match starts, bids, completed rounds and matches, and rematches. Event parameters may include the selected mode, round counts, bid value, guided-practice status, bot difficulty, cosmetic item ID, and aggregate query timing/count/error type. These app-defined events do not include card hands, display names, or email addresses.</li>
+      <li><strong>Notifications &amp; crash diagnostics:</strong> For Firebase-backed profiles, the app registers a Firebase Cloud Messaging (FCM) device token and associates it with the profile for optional table alerts. The app setting and Android notification permission control whether alerts are presented; the token may remain stored while alerts are off until it is refreshed or the account is deleted. Firebase Crashlytics receives crash reports and technical diagnostics, which can include stack traces, device/OS/app-version details, your Firebase user ID, and whether the account is a guest. We do not intentionally add your display name or email to these crash reports.</li>
     </ul>
 
     <h2>2. How We Use Information</h2>
     <p>
       Your data is used to run multiplayer tables, display global rankings, deliver optional table alerts, diagnose app crashes, and measure the first-match gameplay flow.
       We do <strong>not</strong> sell your personal data or run third-party ad tracking SDKs.
-      Firebase services are provided by Google and process the information described above to provide authentication, analytics, diagnostics, notifications, and online play.
+      Firebase services are provided by Google and process the information described above to provide authentication, analytics, diagnostics, notifications, and online play. Analytics and crash diagnostic data may be retained by Google under the retention settings for those services.
     </p>
 
     <h2>3. Data Retention &amp; Deletion</h2>
     <p>
       You can request deletion of your account, profile, leaderboard entry, and saved stats inside the app via:
       <strong>Menu &rarr; Account &rarr; Delete Account &amp; Data</strong>.
-      Account deletion removes the Firebase Authentication account and associated Firestore leaderboard, progress, profile, device token, and match history records when the request completes. Local match history is also cleared by the in-app request. Historical online room snapshots may retain player IDs and names; email us to request removal of those records. Analytics and crash diagnostic records may be retained by Firebase under its applicable retention settings.
+      Account deletion removes the Firebase Authentication account and associated Firestore leaderboard, progress, profile, device token, and match history records when the request completes. Local app data is also cleared by the in-app request. Android-managed backup copies, if enabled, follow your device backup settings and may persist until those backups are replaced or deleted. Historical online room snapshots may retain player IDs and names; email us to request removal of those records. Analytics and crash diagnostic records may be retained by Firebase under its applicable retention settings.
       You can also start a deletion request from the public page at
       <a href="/delete-account">/delete-account</a>.
     </p>

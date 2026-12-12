@@ -190,7 +190,7 @@
     <string name="home_stay">Stay</string>
     <string name="home_synced">Synced</string>
     <string name="home_trump_data_safety">Trump Data &amp; Safety</string>
-    <string name="home_trump_uses_firebase_for_sign_in_online">Trump uses Firebase for sign-in, online tables, rankings, notifications, analytics, and crash reports. Gameplay analytics include match starts, bids, round and match completion, and rematches. Offline match history stays on your device. No data is sold.</string>
+    <string name="home_trump_uses_firebase_for_sign_in_online">Trump uses Firebase for guest/Google/Play Games sign-in, online play, cloud progress, rankings, notifications, analytics, and crash diagnostics. FCM tokens are associated with Firebase profiles for table alerts; app settings and Android permission control whether alerts are shown, and tokens may remain stored while alerts are off. Analytics records game modes, matchmaking and room outcomes, lesson/cosmetic actions, bids, and match progress; app-defined events omit names, emails, and card hands. Crash reports include technical details, a Firebase user ID, and guest status. Match history is stored locally and may be included in Android backups when enabled on your device. No data is sold.</string>
     <string name="home_view">VIEW ›</string>
     <string name="home_vs">VS</string>
     <string name="home_vs_computer">VS COMPUTER</string>

@@ -263,7 +263,7 @@ fun PlayerSeatBadge(
                     )
                     if (seatStatus != null) {
                         val emphasizeActiveBotIcon =
-                            isActiveTurn && tc.isDark && seatStatusIcon == Icons.Filled.SmartToy
+                            isActiveTurn && seatStatusIcon == Icons.Filled.SmartToy
                         Box(
                             modifier = Modifier
                                 .size(16.dp)
