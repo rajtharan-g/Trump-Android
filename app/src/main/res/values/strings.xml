@@ -142,7 +142,6 @@
     <string name="home_daily_quest">DAILY QUEST</string>
     <string name="home_daily_quest_completed">DAILY QUEST · COMPLETED</string>
     <string name="home_discard">Discard</string>
-    <string name="home_done">DONE</string>
     <string name="home_exit">Exit</string>
     <string name="home_exit_trump">Exit Trump?</string>
     <string name="home_guest">Guest</string>
@@ -341,7 +340,7 @@
     <string name="scoreboard_bid">Bid</string>
     <string name="scoreboard_coins">+%1$s Coins</string>
     <string name="scoreboard_continue_as_guest">Continue as guest</string>
-    <string name="scoreboard_done">Done</string>
+    <string name="scoreboard_back_to_home">Back to Home</string>
     <string name="scoreboard_keep_your_badges_and_points">Keep your badges and points</string>
     <string name="scoreboard_leave">Leave</string>
     <string name="scoreboard_match_complete">Match Complete</string>
@@ -349,13 +348,11 @@
     <string name="scoreboard_new_achievements">NEW ACHIEVEMENTS</string>
     <string name="scoreboard_of_exact_bids">🎯 %1$s of %2$s exact bids</string>
     <string name="scoreboard_player">Player</string>
-    <string name="scoreboard_rematch">Rematch</string>
     <string name="scoreboard_round">Round %1$s / %2$s</string>
     <string name="scoreboard_round_2">Round</string>
     <string name="scoreboard_save_progress">Save progress</string>
     <string name="scoreboard_they_re_saved_on_this_device_sign">They’re saved on this device. Sign in to back them up and use them on another device.</string>
     <string name="scoreboard_total">Total</string>
-    <string name="scoreboard_waiting_for_host">Waiting for Host…</string>
     <string name="scoreboard_won">Won</string>
     <string name="scoreboard_xp">+%1$s XP</string>
     <string name="scoreboard_you_earned_this_badge">You earned this badge</string>

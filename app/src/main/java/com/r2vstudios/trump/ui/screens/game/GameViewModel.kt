@@ -608,29 +608,6 @@ class GameViewModel(
         }
     }
 
-    fun playAgain() {
-        val state = _matchState.value ?: return
-        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
-        GameplayFunnelAnalytics.log(localStorage.appContext, "rematch_started", state)
-        cancelAllTurnTimers()
-        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
-            val roomCode = state.config.onlineRoomCode ?: return
-            if (!_isOnlineHost.value) return
-            viewModelScope.launch {
-                onlineMatchRepository.fillEmptySeatsWithBotsAndStart(roomCode)
-                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
-            }
-        } else {
-            val repeatGuidedPractice = _isGuidedPractice.value
-            startSoloMatch(
-                totalRounds = state.totalRounds,
-                playerName = state.players.firstOrNull()?.name ?: "You",
-                botDifficulty = state.config.botDifficulty,
-                guidedPractice = repeatGuidedPractice
-            )
-        }
-    }
-
     suspend fun resetForSignOut() {
         val roomCode = attachedOnlineRoomCode
         val uid = _localOnlinePlayerId.value

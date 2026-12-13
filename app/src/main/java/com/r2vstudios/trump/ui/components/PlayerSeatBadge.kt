@@ -158,15 +158,10 @@ fun PlayerSeatBadge(
     val avatarShape = RoundedCornerShape(9.dp)
 
     val isBotControlled = (player.isBot || player.isAutoBot) && !isCurrentUser
-    val resolvedCountry = if (!isBotControlled && !isAway) {
-        ProfileCatalog.countryForCode(countryCodeOverride ?: player.countryCode)
+    val headerSymbol = if (isBotControlled) {
+        "🌍"
     } else {
-        null
-    }
-    val headerSymbol = when {
-        isBotControlled || isAway -> "🌍"
-        resolvedCountry != null -> resolvedCountry.flag
-        else -> "🌍"
+        ProfileCatalog.countryForCode(countryCodeOverride ?: player.countryCode)?.flag ?: "🌍"
     }
     val nameParts = player.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val firstName = nameParts.firstOrNull() ?: player.name

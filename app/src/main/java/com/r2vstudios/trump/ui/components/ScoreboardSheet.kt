@@ -88,7 +88,6 @@ fun RoundSummaryOverlay(
     nextRoundCountdownSeconds: Int,
     canAdvanceOnline: Boolean = true,
     onNextRound: () -> Unit,
-    onPlayAgain: () -> Unit,
     onExitToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -491,23 +490,14 @@ fun RoundSummaryOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TactileGameButton(
-                    text = if (isMatchOver) stringResource(R.string.scoreboard_done) else stringResource(R.string.scoreboard_leave),
-                    tone = TactileButtonTone.SECONDARY,
+                    text = if (isMatchOver) stringResource(R.string.scoreboard_back_to_home) else stringResource(R.string.scoreboard_leave),
+                    tone = if (isMatchOver) TactileButtonTone.PRIMARY else TactileButtonTone.SECONDARY,
                     height = 48.dp,
                     onClick = onExitToMenu,
                     modifier = Modifier.weight(1f)
                 )
 
-                if (isMatchOver) {
-                    TactileGameButton(
-                        text = if (canAdvanceOnline) stringResource(R.string.scoreboard_rematch) else stringResource(R.string.scoreboard_waiting_for_host),
-                        enabled = canAdvanceOnline,
-                        tone = TactileButtonTone.PRIMARY,
-                        height = 48.dp,
-                        onClick = onPlayAgain,
-                        modifier = Modifier.weight(1.3f)
-                    )
-                } else if (!isOnlineMatch) {
+                if (!isMatchOver && !isOnlineMatch) {
                     val buttonLabel = if (isGuidedPractice) "Next Round →" else "Start Round ${currentRound + 1} →"
                     TactileGameButton(
                         text = buttonLabel,
@@ -516,7 +506,7 @@ fun RoundSummaryOverlay(
                         onClick = onNextRound,
                         modifier = Modifier.weight(1.5f)
                     )
-                } else {
+                } else if (!isMatchOver) {
                     NextRoundCountdown(
                         roundNumber = currentRound + 1,
                         secondsRemaining = nextRoundSecondsRemaining,

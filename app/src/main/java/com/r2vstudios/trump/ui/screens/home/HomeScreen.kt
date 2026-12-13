@@ -1311,7 +1311,7 @@ private fun HomeDailyQuestBar(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(13.dp))
-            .clickable(enabled = !completedToday, onClick = onClick)
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
@@ -1342,11 +1342,7 @@ private fun HomeDailyQuestBar(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (completedToday) {
-                Text(stringResource(R.string.home_done), color = tc.success, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-            } else {
-                Text(stringResource(R.string.home_view), color = tc.goldAccent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-            }
+            Text(stringResource(R.string.home_view), color = tc.goldAccent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

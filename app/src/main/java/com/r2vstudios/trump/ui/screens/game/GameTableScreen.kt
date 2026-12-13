@@ -563,8 +563,8 @@ fun GameTableScreen(
                             avatarOverride = preferences.avatarIcon,
                             photoUrlOverride = if (preferences.useCustomAvatar) null else localPhotoUrl,
                             countryCodeOverride = preferences.countryCode.takeIf {
-                                preferences.showCountryInOnline
-                            }.orEmpty(),
+                                !isOnlineTable || bottomPlayer.id == onlinePlayerId
+                            },
                             isCurrentUser = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER ||
                                 bottomPlayer.id == onlinePlayerId,
                             isAway = bottomPlayer.id in awayPlayerIds || (isOnlineTable && !isNetworkOnline),
@@ -748,7 +748,6 @@ fun GameTableScreen(
                         nextRoundCountdownSeconds = viewModel.nextRoundCountdownSeconds,
                         canAdvanceOnline = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER || isOnlineHost,
                         onNextRound = { viewModel.startNextRound() },
-                        onPlayAgain = { viewModel.playAgain() },
                         onExitToMenu = {
                             if (currentState.phase == GamePhase.MATCH_OVER) {
                                 onExitToMenu()
