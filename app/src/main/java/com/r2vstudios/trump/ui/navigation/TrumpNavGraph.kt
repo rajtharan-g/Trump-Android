@@ -422,9 +422,15 @@ fun TrumpNavGraph(
                     navController.navigate(Routes.onlineLobby(quick = false, deals = rounds, create = true))
                 },
                 onJoinRoomCode = { code -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code)) },
-                onSoloMatch = { rounds, difficulty ->
-                    FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "single_player"); putInt("round_count", rounds); putString("bot_difficulty", difficulty.name.lowercase()) }
-                    gameViewModel.startSoloMatch(rounds, preferences.activePlayerHandle(currentUser), difficulty)
+                onSoloMatch = { rounds, difficulty, teams ->
+                    val effectiveDifficulty = if (teams) BotDifficulty.HARD else difficulty
+                    FirebaseAnalyticsEvents.log(context, "game_mode_selected") {
+                        putString("game_mode", "single_player")
+                        putInt("round_count", rounds)
+                        putString("bot_difficulty", effectiveDifficulty.name.lowercase())
+                        putString("play_mode", if (teams) "team" else "individual")
+                    }
+                    gameViewModel.startSoloMatch(rounds, preferences.activePlayerHandle(currentUser), difficulty, teamMode = teams)
                     navController.navigate(Routes.SOLO_GAME)
                 },
                 onOpenRules = { navController.navigate(Routes.RULES) },

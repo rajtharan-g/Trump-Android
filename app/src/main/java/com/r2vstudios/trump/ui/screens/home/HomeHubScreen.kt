@@ -123,7 +123,7 @@ fun HomeHubScreen(
     onQuickMatch: (Int) -> Unit,
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit,
-    onSoloMatch: (Int, BotDifficulty) -> Unit,
+    onSoloMatch: (Int, BotDifficulty, Boolean) -> Unit,
     onOpenRules: () -> Unit,
     onPlayPracticeMatch: () -> Unit,
     openPlayRequested: Boolean,

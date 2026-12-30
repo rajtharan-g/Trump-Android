@@ -357,7 +357,8 @@ class GameViewModel(
         totalRounds: Int,
         playerName: String,
         botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
-        guidedPractice: Boolean = false
+        guidedPractice: Boolean = false,
+        teamMode: Boolean = false
     ) {
         startMatchJob?.cancel()
         resetOnlineSession()
@@ -372,12 +373,8 @@ class GameViewModel(
 
         startMatchJob = viewModelScope.launch {
             delay(650L)
-            val config = MatchConfig(
-                mode = GameMode.SINGLE_PLAYER,
-                totalRounds = totalRounds,
-                botDifficulty = botDifficulty,
-                humanPlayerNames = listOf(playerName.ifBlank { "You" }),
-                isGuidedPractice = guidedPractice
+            val config = MatchConfig.withBots(
+                totalRounds, playerName, botDifficulty, guidedPractice, teamMode
             )
             val initial = RuleEngine.createNewMatch(config)
             publishSoloState(initial)

@@ -13,7 +13,6 @@ import com.google.firebase.database.ValueEventListener
 import com.r2vstudios.trump.domain.engine.RuleEngine
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.Card
-import com.r2vstudios.trump.domain.model.GameMode
 import com.r2vstudios.trump.domain.model.MatchConfig
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.OnlineRoom
@@ -314,13 +313,9 @@ class FirebaseOnlineMatchRepository(
                 )
             }
 
-            val config = MatchConfig(
-                mode = GameMode.ONLINE_MULTIPLAYER,
-                totalRounds = startedRoom.totalRounds,
-                botDifficulty = BotDifficulty.HARD,
-                onlineRoomCode = startedRoom.roomCode,
-                localPlayerId = startedRoom.hostId,
-                teamMode = teamMode
+            val config = MatchConfig.online(
+                startedRoom.totalRounds, startedRoom.roomCode, startedRoom.hostId,
+                isPublic = startedRoom.isPublicMatchmaking, teamMode = teamMode
             )
 
             val initialMatch = RuleEngine.createNewMatch(

@@ -183,7 +183,7 @@ fun HomeScreen(
     onQuickMatch: (Int) -> Unit,
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit = {},
-    onSoloMatch: (Int, BotDifficulty) -> Unit,
+    onSoloMatch: (Int, BotDifficulty, Boolean) -> Unit,
     onOpenLeaderboard: () -> Unit,
     onOpenFullProfile: () -> Unit,
     onOpenStats: () -> Unit,
@@ -888,9 +888,9 @@ fun HomeScreen(
             selectedDifficulty = selectedDifficulty,
             onSelectRounds = { selectedRounds = it },
             onSelectDifficulty = { selectedDifficulty = it },
-            onStart = {
+            onStart = { teams ->
                 showSoloSetupDialog = false
-                onSoloMatch(selectedRounds, selectedDifficulty)
+                onSoloMatch(selectedRounds, selectedDifficulty, teams)
             },
             onDismiss = { showSoloSetupDialog = false }
         )

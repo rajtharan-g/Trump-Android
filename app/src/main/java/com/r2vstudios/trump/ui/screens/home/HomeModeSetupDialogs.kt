@@ -32,6 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.r2vstudios.trump.ui.components.PlayModePicker
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -368,10 +370,11 @@ internal fun SoloSetupDialog(
     selectedDifficulty: BotDifficulty,
     onSelectRounds: (Int) -> Unit,
     onSelectDifficulty: (BotDifficulty) -> Unit,
-    onStart: () -> Unit,
+    onStart: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val tc = TrumpTheme.colors
+    var teams by rememberSaveable { mutableStateOf(false) }
     RoyalGameDialog(
         title = stringResource(R.string.home_mode_setup_dialogs_vs_computer),
         subtitle = stringResource(R.string.home_mode_setup_dialogs_offline_instant_table),
@@ -380,30 +383,39 @@ internal fun SoloSetupDialog(
         Text(stringResource(R.string.home_mode_setup_dialogs_match_length_2), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         RoundsPickerRow(selectedRounds = selectedRounds, onSelect = onSelectRounds)
 
-        Text(stringResource(R.string.home_mode_setup_dialogs_bot_difficulty), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            BotDifficulty.entries.forEach { diff ->
-                val selected = selectedDifficulty == diff
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
-                    border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectDifficulty(diff) }
-                ) {
-                    Text(
-                        text = diff.name.lowercase().replaceFirstChar { it.uppercase() },
-                        color = if (selected) tc.setupSelectionText else tc.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+        PlayModePicker(teamMode = teams) { teams = it }
+        if (teams) {
+            Text(
+                "Your partner sits opposite you. All bots play on Hard. Match your combined bid exactly " +
+                    "for twice the bid, or lose 2 points per trick over or under.",
+                color = tc.textSecondary, fontSize = 12.sp
+            )
+        } else {
+            Text(stringResource(R.string.home_mode_setup_dialogs_bot_difficulty), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                BotDifficulty.entries.forEach { diff ->
+                    val selected = selectedDifficulty == diff
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
+                        border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectDifficulty(diff) }
+                    ) {
+                        Text(
+                            text = diff.name.lowercase().replaceFirstChar { it.uppercase() },
+                            color = if (selected) tc.setupSelectionText else tc.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -423,7 +435,7 @@ internal fun SoloSetupDialog(
                 text = stringResource(R.string.home_mode_setup_dialogs_start_match),
                 tone = TactileButtonTone.PRIMARY,
                 height = 46.dp,
-                onClick = onStart,
+                onClick = { onStart(teams) },
                 modifier = Modifier.weight(1.4f)
             )
         }

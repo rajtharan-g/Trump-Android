@@ -49,6 +49,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.r2vstudios.trump.ui.components.PlayModePicker
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -647,20 +649,11 @@ fun OnlineLobbyScreen(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     if (isHost && !activeRoom.isPublicMatchmaking) {
-                        var teams by remember(activeRoom.roomCode) { mutableStateOf(false) }
-                        var selected by remember(activeRoom.roomCode) { mutableStateOf<String?>(null) }
+                        var teams by rememberSaveable(activeRoom.roomCode) { mutableStateOf(false) }
+                        var selected by rememberSaveable(activeRoom.roomCode) { mutableStateOf<String?>(null) }
                         val friends = activeRoom.seats.filter { !it.isBot && it.playerId != activeRoom.hostId }
                         val partner = friends.firstOrNull { it.playerId == selected }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Teams · 2 vs 2", color = tc.textPrimary, fontWeight = FontWeight.Bold)
-                            androidx.compose.material3.Switch(
-                                checked = teams, enabled = !isBusy, onCheckedChange = { teams = it }
-                            )
-                        }
+                        PlayModePicker(teamMode = teams, enabled = !isBusy) { teams = it }
                         if (teams) {
                             Text(
                                 "Opposite seats share a score. Hit the combined bid exactly for 2× the bid. " +

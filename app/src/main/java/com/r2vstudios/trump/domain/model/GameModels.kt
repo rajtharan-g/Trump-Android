@@ -75,7 +75,42 @@ data class MatchConfig(
     val localPlayerId: String = "p0",
     val isGuidedPractice: Boolean = false,
     val teamMode: Boolean = false
-)
+) {
+    companion object {
+        fun withBots(
+            totalRounds: Int,
+            playerName: String,
+            difficulty: BotDifficulty,
+            guidedPractice: Boolean = false,
+            teamMode: Boolean = false
+        ): MatchConfig {
+            val teams = teamMode && !guidedPractice
+            return MatchConfig(
+                mode = GameMode.SINGLE_PLAYER,
+                totalRounds = totalRounds,
+                botDifficulty = if (teams) BotDifficulty.HARD else difficulty,
+                humanPlayerNames = listOf(playerName.ifBlank { "You" }),
+                isGuidedPractice = guidedPractice,
+                teamMode = teams
+            )
+        }
+
+        fun online(
+            totalRounds: Int,
+            roomCode: String,
+            hostId: String,
+            isPublic: Boolean,
+            teamMode: Boolean
+        ) = MatchConfig(
+            mode = GameMode.ONLINE_MULTIPLAYER,
+            totalRounds = totalRounds,
+            botDifficulty = BotDifficulty.HARD,
+            onlineRoomCode = roomCode,
+            localPlayerId = hostId,
+            teamMode = teamMode && !isPublic
+        )
+    }
+}
 
 @Serializable
 data class MatchState(
