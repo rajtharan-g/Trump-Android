@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun RoundSummaryOverlay(
     summary: RoundSummary,
+    teamMode: Boolean = false,
     currentRound: Int,
     totalRounds: Int,
     isMatchOver: Boolean,
@@ -94,12 +95,13 @@ fun RoundSummaryOverlay(
     val tc = TrumpTheme.colors
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
     fun resultName(playerId: String, name: String): String =
-        (if (playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name)
+        if (teamMode) name else (if (playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name)
             .trim()
             .split(Regex("\\s+"))
             .firstOrNull()
             .orEmpty()
 
+    val draw = teamMode && sortedResults.map { it.totalScoreAfter }.distinct().size == 1
     val winnerName = sortedResults.firstOrNull()?.let { resultName(it.playerId, it.playerName) }.orEmpty()
     val myRoundResult = sortedResults.firstOrNull { it.playerId == localPlayerId }
     val maxOverlayHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
@@ -158,7 +160,9 @@ fun RoundSummaryOverlay(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = if (result.isExactHit) {
+                            text = if (teamMode) {
+                                if (result.isExactHit) "Exact team bid!" else "Your team missed by ${kotlin.math.abs(result.bid - result.tricksWon)}."
+                            } else if (result.isExactHit) {
                                 "Exact bid — you called ${result.bid} and won ${result.tricksWon}."
                             } else {
                                 "You called ${result.bid} and won ${result.tricksWon}."
@@ -185,16 +189,20 @@ fun RoundSummaryOverlay(
                 val myRank = (sortedResults.indexOfFirst { it.playerId == localPlayerId } + 1).coerceAtLeast(1)
                 val halfCount = (sortedResults.size / 2).coerceAtLeast(1)
                 val breakdown = xpBreakdown ?: XpCalculator.previewWithoutDaily(
-                    wonMatch = myRank == 1,
+                    wonMatch = !draw && myRank == 1,
                     exactHits = totalExactHitsInMatch,
                     roundsPlayed = totalRounds
                 )
                 val headlineText = when {
+                    draw -> "Match drawn"
+                    teamMode && myRank == 1 -> "🏆 Your team wins!"
+                    teamMode -> "$winnerName win"
                     myRank == 1 -> "🏆 You Win the Match!"
                     myRank <= halfCount -> "🥈 #$myRank Top Finish • $winnerName Won"
                     else -> "Tough Match (#$myRank) • $winnerName Won"
                 }
                 val headlineColor = when {
+                    draw -> tc.goldAccent
                     myRank == 1 -> tc.success
                     myRank <= halfCount -> tc.goldAccent
                     else -> tc.danger
@@ -434,13 +442,13 @@ fun RoundSummaryOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
-                                        text = "${index + 1}. ${resultName(row.playerId, row.playerName)}",
+                                        text = if (draw) row.playerName else "${index + 1}. ${resultName(row.playerId, row.playerName)}",
                                         color = tc.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.Bold,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
-                                    if (row.playerId in botPlayerIds) {
+                                    if (!teamMode && row.playerId in botPlayerIds) {
                                         BotBadgeIcon(badgeSize = 13.dp)
                                     }
                                 }

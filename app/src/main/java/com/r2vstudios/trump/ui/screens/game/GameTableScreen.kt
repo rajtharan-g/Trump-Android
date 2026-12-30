@@ -301,6 +301,7 @@ fun GameTableScreen(
         ) {
             TopTableBar(
                 state = currentState,
+                viewerId = bottomPlayer.id,
                 tableTheme = tableTheme,
                 isAudioMuted = isAudioMuted,
                 onToggleAudio = onToggleAllAudio,
@@ -382,7 +383,7 @@ fun GameTableScreen(
                 )
                 Box(contentAlignment = Alignment.Center) {
                     PlayerSeatBadge(
-                        player = topPlayer,
+                        player = if (currentState.config.teamMode) topPlayer.copy(name = "🤝 ${topPlayer.name}") else topPlayer,
                         bid = currentState.bids[topPlayer.id],
                         tricksWon = currentState.tricksWon[topPlayer.id] ?: 0,
                         totalScore = currentState.scores[topPlayer.id] ?: 0,
@@ -728,7 +729,12 @@ fun GameTableScreen(
                         round.results.count { it.playerId == bottomPlayer.id && it.isExactHit }
                     }
                     RoundSummaryOverlay(
-                        summary = latestSummary,
+                        summary = if (currentState.config.teamMode) {
+                            latestSummary.copy(results = currentState.standings(bottomPlayer.id).map { team ->
+                                latestSummary.results.single { it.playerId == team.id }.copy(playerName = team.name)
+                            })
+                        } else latestSummary,
+                        teamMode = currentState.config.teamMode,
                         currentRound = currentState.currentRound,
                         totalRounds = currentState.totalRounds,
                         isMatchOver = currentState.phase == GamePhase.MATCH_OVER,
@@ -921,6 +927,7 @@ fun GameTableScreen(
 @Composable
 private fun TopTableBar(
     state: MatchState,
+    viewerId: String,
     tableTheme: TableThemeOption,
     isAudioMuted: Boolean,
     onToggleAudio: () -> Unit,
@@ -1000,7 +1007,13 @@ private fun TopTableBar(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    if (hasBids) {
+                    if (state.config.teamMode) {
+                        val ready = state.sideOf(viewerId).all { it.id in state.bids }
+                        val target = if (ready) state.sideBid(viewerId).toString() else "?"
+                        val won = state.sideWon(viewerId)
+                        Text("2v2 · Us $won/$target", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            color = if (ready && won > state.sideBid(viewerId)) tc.danger else tc.textPrimary)
+                    } else if (hasBids) {
                         Text("•", color = tc.textSecondary, fontSize = 10.sp)
                         val bidTotalColor = when {
                             totalBids == state.cardsPerHand -> tc.success
@@ -1520,10 +1533,10 @@ private fun LiveScoreSheetDialog(
                     Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                 }
 
-                state.players.sortedByDescending { state.scores[it.id] ?: 0 }.forEachIndexed { index, player ->
+                state.standings(localPlayerId).forEachIndexed { index, player ->
                     val isMe = player.id == localPlayerId
-                    val bid = state.bids[player.id]?.toString() ?: "—"
-                    val won = state.tricksWon[player.id] ?: 0
+                    val bid = if (state.sideOf(player.id).all { it.id in state.bids }) state.sideBid(player.id).toString() else "—"
+                    val won = state.sideWon(player.id)
                     val total = state.scores[player.id] ?: 0
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -1543,7 +1556,7 @@ private fun LiveScoreSheetDialog(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "${index + 1}. ${displayNameWithoutBotMarker(player.name)}" + if (isMe) " (You)" else "",
+                                    text = "${index + 1}. ${displayNameWithoutBotMarker(player.name)}" + if (isMe && state.config.teamMode) " (Us)" else if (isMe) " (You)" else "",
                                     color = tc.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.SemiBold,

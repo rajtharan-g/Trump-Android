@@ -2,6 +2,8 @@ package com.r2vstudios.trump.domain.engine
 
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.Card
+import com.r2vstudios.trump.domain.model.GameMode
+import com.r2vstudios.trump.domain.model.PlayedCard
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.Rank
 import com.r2vstudios.trump.domain.model.Suit
@@ -9,6 +11,16 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 object BotAi {
+
+    fun chooseBid(state: MatchState, playerId: String, difficulty: BotDifficulty): Int {
+        val player = requireNotNull(state.playerById(playerId))
+        val level = if (player.isBot || state.config.teamMode || state.config.mode == GameMode.ONLINE_MULTIPLAYER)
+            state.difficultyFor(player) else difficulty
+        val estimate = chooseBid(state.hands[playerId].orEmpty(), level, state.bids.values)
+        if (!state.config.teamMode) return estimate
+        val partnerBid = state.sideOf(playerId).filter { it.id != playerId }.sumOf { state.bids[it.id] ?: 0 }
+        return estimate.coerceAtMost((state.cardsPerHand - partnerBid).coerceAtLeast(0))
+    }
 
     fun chooseBid(
         hand: List<Card>,
@@ -96,6 +108,11 @@ object BotAi {
         val legal = RuleEngine.getLegalPlays(hand, state.ledSuit)
         if (legal.size == 1) return legal.first()
 
+        if (state.config.teamMode || state.config.mode == GameMode.ONLINE_MULTIPLAYER ||
+            difficulty == BotDifficulty.HARD) {
+            return chooseHard(state, playerId, hand, legal)
+        }
+
         if (difficulty == BotDifficulty.EASY && random.nextFloat() < 0.35f) {
             return legal[random.nextInt(legal.size)]
         }
@@ -160,6 +177,61 @@ object BotAi {
                 winningOptions.first()
             }
         }
+    }
+
+    // Only the acting hand and public plays are used, including when the host runs every bot.
+    private fun chooseHard(state: MatchState, id: String, hand: List<Card>, legal: List<Card>): Card {
+        val trump = RuleEngine.TRUMP_SUIT
+        val side = state.sideOf(id).map { it.id }.toSet()
+        val need = state.sideBid(id) - state.sideWon(id)
+        val urgent = need >= hand.size
+        val trick = state.currentTrick
+        val seen = (state.completedPlays + trick).map { it.card }.toSet() + hand
+        val voids = mutableSetOf<Pair<String, Suit>>()
+        for (plays in state.completedPlays.chunked(state.players.size) + listOf(trick)) {
+            val lead = plays.firstOrNull()?.card?.suit ?: continue
+            for (play in plays) if (play.card.suit != lead) voids.add(play.playerId to lead)
+        }
+        val opponents = state.players.filter { p -> p.id !in side && trick.none { it.playerId == p.id } }
+        fun safe(card: Card): Boolean {
+            val higher = Rank.entries.any { it.value > card.rank.value && Card(card.suit, it) !in seen }
+            val trumpsOut = Rank.entries.any { Card(trump, it) !in seen }
+            return opponents.none { p ->
+                val void = (p.id to card.suit) in voids
+                (!void && higher) || (void && card.suit != trump && trumpsOut && (p.id to trump) !in voids)
+            }
+        }
+        val strength = compareBy<Card>({ it.suit == trump }, { it.rank.value })
+        if (trick.isEmpty()) {
+            if (need <= 0) return legal.minWith(strength)
+            val certain = legal.filter { safe(it) }
+            if (certain.isNotEmpty()) return certain.minWith(strength)
+            val challengers = opponents.filter { state.sideWon(it.id) < state.sideBid(it.id) }
+            return legal.maxBy { card ->
+                val cutRisk = challengers.count { (it.id to card.suit) in voids && (it.id to trump) !in voids }
+                card.rank.value - if (card.suit == trump) (if (urgent) 0 else 2) else 5 * cutRisk
+            }
+        }
+
+        val leader = RuleEngine.determineTrickWinner(trick)
+        val (winners, losers) = legal.partition { card ->
+            RuleEngine.determineTrickWinner(trick + PlayedCard(id, card)).playerId == id
+        }
+        if (need <= 0) {
+            // Shed the highest risky card that cannot put us ahead, including an undertrump.
+            return losers.maxWithOrNull(strength) ?: winners.minWith(strength)
+        }
+        if (leader.playerId in side) {
+            if (losers.isEmpty()) return winners.minWith(strength)
+            // Only spend a winner over our partner when it protects an essential trick.
+            if (urgent && !safe(leader.card)) winners.filter { safe(it) }.minWithOrNull(strength)?.let { return it }
+            return losers.minWith(strength)
+        }
+        if (winners.isEmpty()) return losers.minWith(strength)
+        if (opponents.isEmpty()) return winners.minWith(strength)
+        winners.filter { safe(it) }.minWithOrNull(strength)?.let { return it }
+        return if (urgent || winners.first().suit != trump) winners.maxWith(strength)
+            else winners.minWith(strength)
     }
 
     private fun chooseLeadCard(

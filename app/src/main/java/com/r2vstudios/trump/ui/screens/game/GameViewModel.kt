@@ -735,11 +735,7 @@ class GameViewModel(
             _nextRoundSecondsRemaining.value = null
             if (state.phase == GamePhase.BIDDING) {
                 _playSecondsRemaining.value = null
-                val aiPick = BotAi.chooseBid(
-                    state.hands[activePlayer.id].orEmpty(),
-                    BotDifficulty.HARD,
-                    state.bids.values
-                )
+                val aiPick = BotAi.chooseBid(state, activePlayer.id, BotDifficulty.HARD)
                 _suggestedBid.value = aiPick
                 if (_isGuidedPractice.value) {
                     _bidSecondsRemaining.value = null
@@ -796,12 +792,11 @@ class GameViewModel(
             ) return@launch
             val next = when (current.phase) {
                 GamePhase.BIDDING -> {
-                    val hand = current.hands[activePlayer.id].orEmpty()
-                    val bid = BotAi.chooseBid(hand, activePlayer.botDifficulty, current.bids.values)
+                    val bid = BotAi.chooseBid(current, activePlayer.id, current.difficultyFor(activePlayer))
                     RuleEngine.submitBid(current, activePlayer.id, bid)
                 }
                 GamePhase.PLAYING -> {
-                    val card = BotAi.chooseCard(current, activePlayer.id, activePlayer.botDifficulty)
+                    val card = BotAi.chooseCard(current, activePlayer.id, current.difficultyFor(activePlayer))
                     RuleEngine.playCard(current, activePlayer.id, card)
                 }
                 else -> current
@@ -837,11 +832,7 @@ class GameViewModel(
                     _suggestedBid.value = null
                     return
                 }
-                val aiPick = BotAi.chooseBid(
-                    state.hands[activePlayer.id].orEmpty(),
-                    BotDifficulty.HARD,
-                    state.bids.values
-                )
+                val aiPick = BotAi.chooseBid(state, activePlayer.id, BotDifficulty.HARD)
                 val isMyTurn = activePlayer.id == _localOnlinePlayerId.value
                 _suggestedBid.value = if (isMyTurn) aiPick else null
                 val isPlayerAway = activePlayer.id in _awayPlayerIds.value
@@ -1065,12 +1056,11 @@ class GameViewModel(
 
                 val result = when (current.phase) {
                     GamePhase.BIDDING -> {
-                        val hand = current.hands[activePlayer.id].orEmpty()
-                        val bid = BotAi.chooseBid(hand, activePlayer.botDifficulty, current.bids.values)
+                        val bid = BotAi.chooseBid(current, activePlayer.id, current.difficultyFor(activePlayer))
                         onlineMatchRepository.submitOnlineBid(roomCode, activePlayer.id, bid)
                     }
                     GamePhase.PLAYING -> {
-                        val card = BotAi.chooseCard(current, activePlayer.id, activePlayer.botDifficulty)
+                        val card = BotAi.chooseCard(current, activePlayer.id, current.difficultyFor(activePlayer))
                         onlineMatchRepository.playOnlineCard(roomCode, activePlayer.id, card)
                     }
                     else -> Result.success(Unit)

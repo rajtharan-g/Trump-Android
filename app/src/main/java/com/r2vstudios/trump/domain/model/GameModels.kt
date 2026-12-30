@@ -73,7 +73,8 @@ data class MatchConfig(
     val humanPlayerNames: List<String> = listOf("You"),
     val onlineRoomCode: String? = null,
     val localPlayerId: String = "p0",
-    val isGuidedPractice: Boolean = false
+    val isGuidedPractice: Boolean = false,
+    val teamMode: Boolean = false
 )
 
 @Serializable
@@ -96,11 +97,39 @@ data class MatchState(
     val trickNumber: Int = 1,
     val cardsPerHand: Int = 13,
     val roundHistory: List<RoundSummary> = emptyList(),
-    val passDeviceRequiredForPlayerId: String? = null
+    val passDeviceRequiredForPlayerId: String? = null,
+    val completedPlays: List<PlayedCard> = emptyList()
 ) {
     val ledSuit: Suit? get() = currentTrick.firstOrNull()?.card?.suit
 
     fun playerById(id: String): Player? = players.firstOrNull { it.id == id }
+
+    // Opposite seats form one side. Keep a score entry per player for existing stats consumers.
+    fun sideOf(id: String): List<Player> {
+        val player = requireNotNull(playerById(id))
+        return if (config.teamMode) players.filter { it.seatIndex % 2 == player.seatIndex % 2 }
+        else listOf(player)
+    }
+
+    fun difficultyFor(player: Player) =
+        if (config.teamMode || config.mode == GameMode.ONLINE_MULTIPLAYER) BotDifficulty.HARD
+        else player.botDifficulty
+
+    fun sideBid(id: String) = sideOf(id).sumOf { bids[it.id] ?: 0 }
+    fun sideWon(id: String, wins: Map<String, Int> = tricksWon) = sideOf(id).sumOf { wins[it.id] ?: 0 }
+
+    fun standings(viewerId: String): List<Player> {
+        val entries = if (config.teamMode) {
+            players.groupBy { it.seatIndex % 2 }.values.map { pair ->
+                val representative = pair.firstOrNull { it.id == viewerId } ?: pair.first()
+                representative.copy(
+                    name = pair.joinToString(" + ") { it.name.removeSuffix(" (Bot)").substringBefore(' ') },
+                    isBot = false
+                )
+            }
+        } else players
+        return entries.sortedByDescending { scores[it.id] ?: 0 }
+    }
 
     fun nextPlayerIdAfter(playerId: String): String {
         val idx = players.indexOfFirst { it.id == playerId }

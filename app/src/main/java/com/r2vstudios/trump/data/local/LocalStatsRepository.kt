@@ -176,11 +176,12 @@ class LocalStatsRepository(
             return MatchXpBreakdown(0, 0, 0, 0, 0, noRewardMessage = "No rewards: a bot finished this seat after you left.")
         }
 
-        val sortedStandings = finalState.players
-            .sortedByDescending { finalState.scores[it.id] ?: 0 }
-        val rankPosition = sortedStandings.indexOfFirst { it.id == localPlayerId } + 1
+        val sortedStandings = finalState.standings(localPlayerId)
+        val rankPosition = if (finalState.config.teamMode && finalState.scores.values.distinct().size == 1) 1
+            else sortedStandings.indexOfFirst { it.id == localPlayerId } + 1
         val myScore = finalState.scores[localPlayerId] ?: 0
-        val wonMatch = rankPosition == 1
+        val wonMatch = rankPosition == 1 && (!finalState.config.teamMode ||
+            sortedStandings.drop(1).all { (finalState.scores[it.id] ?: 0) < myScore })
 
         var exactHits = 0
         var zeroHits = 0
@@ -211,7 +212,7 @@ class LocalStatsRepository(
             .flatMap { it.results.asSequence() }
             .firstOrNull { it.playerId == localPlayerId && it.isExactHit }
         val questXp = if (!current.exactBidQuestCompleted && exactResult != null) 10 else 0
-        val questMessage = exactResult?.let { "Exact bid! You called ${it.bid} and won ${it.tricksWon}." }
+        val questMessage = exactResult?.let { if (finalState.config.teamMode) "Exact team bid! Your team won ${it.bid}." else "Exact bid! You called ${it.bid} and won ${it.tricksWon}." }
         val pendingRoundPointAwards = finalState.roundHistory.mapNotNull { round ->
             val playerResult = round.results.firstOrNull { it.playerId == localPlayerId } ?: return@mapNotNull null
             val awardId = roundPointAwardId(finalState.matchId, round.roundNumber)

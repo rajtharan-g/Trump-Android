@@ -240,7 +240,7 @@ class FirebaseOnlineMatchRepository(
         }
     }
 
-    override suspend fun fillEmptySeatsWithBotsAndStart(roomCode: String): Result<MatchState> {
+    override suspend fun fillEmptySeatsWithBotsAndStart(roomCode: String, teamMode: Boolean, partnerId: String?): Result<MatchState> {
         if (!isOnlineBackendAvailable) return Result.failure(missingFirebaseError())
         return runCatching {
             val uid = FirebaseAuth.getInstance().currentUser?.uid
@@ -248,6 +248,10 @@ class FirebaseOnlineMatchRepository(
             val roomBeforeFill = transactRoom(roomCode) { current ->
                 check(current.hostId == uid) { "The room host changed. Please try again." }
                 check(current.status == RoomStatus.WAITING) { "This table has already started." }
+                check(!teamMode || !current.isPublicMatchmaking) { "Teams require a private table." }
+                check(partnerId == null || current.seats.any { it.playerId == partnerId && it.playerId != uid }) {
+                    "Your selected partner has left the table."
+                }
                 current
             }
             val botNames = listOf("Aria (Bot)", "Vikram (Bot)", "Nova (Bot)", "Kai (Bot)")
@@ -282,7 +286,19 @@ class FirebaseOnlineMatchRepository(
                     current.seats.firstOrNull { it.seatIndex == index }
                         ?: error("Waiting for seat $index to fill.")
                 }
-                current.copy(status = RoomStatus.IN_GAME, seats = fullSeats)
+                val arranged = if (teamMode && partnerId != null) {
+                    val opposite = (fullSeats.single { it.playerId == uid }.seatIndex + 2) % 4
+                    val partner = fullSeats.singleOrNull { it.playerId == partnerId }
+                        ?: error("Your selected partner has left the table.")
+                    fullSeats.map { seat ->
+                        when (seat.seatIndex) {
+                            opposite -> partner.copy(seatIndex = opposite)
+                            partner.seatIndex -> fullSeats[opposite].copy(seatIndex = partner.seatIndex)
+                            else -> seat
+                        }
+                    }
+                } else fullSeats
+                current.copy(status = RoomStatus.IN_GAME, seats = arranged)
             }
 
             val players = startedRoom.seats.map { seat ->
@@ -291,7 +307,7 @@ class FirebaseOnlineMatchRepository(
                     name = seat.displayName,
                     seatIndex = seat.seatIndex,
                     isBot = seat.isBot,
-                    botDifficulty = BotDifficulty.MEDIUM,
+                    botDifficulty = BotDifficulty.HARD,
                     isLocalHuman = !seat.isBot,
                     avatarIcon = seat.avatarIcon,
                     countryCode = seat.countryCode
@@ -301,9 +317,10 @@ class FirebaseOnlineMatchRepository(
             val config = MatchConfig(
                 mode = GameMode.ONLINE_MULTIPLAYER,
                 totalRounds = startedRoom.totalRounds,
-                botDifficulty = BotDifficulty.MEDIUM,
+                botDifficulty = BotDifficulty.HARD,
                 onlineRoomCode = startedRoom.roomCode,
-                localPlayerId = startedRoom.hostId
+                localPlayerId = startedRoom.hostId,
+                teamMode = teamMode
             )
 
             val initialMatch = RuleEngine.createNewMatch(

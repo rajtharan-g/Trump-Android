@@ -161,7 +161,7 @@ class OnlineLobbyViewModel(
         }
     }
 
-    fun startMatchWithBotFill() {
+    fun startMatchWithBotFill(teamMode: Boolean = false, partnerId: String? = null) {
         val room = _currentRoom.value ?: return
         if (startingRoomCode == room.roomCode) return
         startingRoomCode = room.roomCode
@@ -170,7 +170,7 @@ class OnlineLobbyViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
-            onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode)
+            onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode, teamMode, partnerId)
                 .onFailure {
                     _errorMessage.value = errorText("start_room", it)
                     startingRoomCode = null

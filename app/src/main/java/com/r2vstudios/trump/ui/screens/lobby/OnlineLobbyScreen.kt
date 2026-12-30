@@ -647,8 +647,43 @@ fun OnlineLobbyScreen(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     if (isHost && !activeRoom.isPublicMatchmaking) {
+                        var teams by remember(activeRoom.roomCode) { mutableStateOf(false) }
+                        var selected by remember(activeRoom.roomCode) { mutableStateOf<String?>(null) }
+                        val friends = activeRoom.seats.filter { !it.isBot && it.playerId != activeRoom.hostId }
+                        val partner = friends.firstOrNull { it.playerId == selected }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Teams · 2 vs 2", color = tc.textPrimary, fontWeight = FontWeight.Bold)
+                            androidx.compose.material3.Switch(
+                                checked = teams, enabled = !isBusy, onCheckedChange = { teams = it }
+                            )
+                        }
+                        if (teams) {
+                            Text(
+                                "Opposite seats share a score. Hit the combined bid exactly for 2× the bid. " +
+                                    "Lose 2 points per trick over or under. Everyone needs the updated app.",
+                                color = tc.textSecondary, fontSize = 12.sp
+                            )
+                            Text("Choose your partner", color = tc.textPrimary, fontWeight = FontWeight.Bold)
+                            val options = listOf(null) + friends
+                            options.forEach { option ->
+                                androidx.compose.material3.TextButton(
+                                    onClick = { selected = option?.playerId },
+                                    enabled = !isBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val label = option?.displayName ?: "Keep opposite seats"
+                                    val picked = partner?.playerId == option?.playerId
+                                    Text(if (picked) "✓  $label" else label,
+                                        color = if (picked) tc.goldAccent else tc.textPrimary)
+                                }
+                            }
+                        }
                         Button(
-                            onClick = { viewModel.startMatchWithBotFill() },
+                            onClick = { viewModel.startMatchWithBotFill(teams, partner?.playerId.takeIf { teams }) },
                             enabled = !isBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(

@@ -98,7 +98,8 @@ object RuleEngine {
         return startRound(
             matchId = matchId,
             config = config,
-            players = players,
+            players = if (config.teamMode || config.mode == GameMode.ONLINE_MULTIPLAYER)
+                players.map { it.copy(botDifficulty = BotDifficulty.HARD) } else players,
             roundNumber = 1,
             scores = players.associate { it.id to 0 },
             roundHistory = emptyList(),
@@ -207,6 +208,9 @@ object RuleEngine {
         }
     }
 
+    fun calculateTeamScore(bid: Int, won: Int): Int =
+        if (bid == won) 2 * bid else -2 * kotlin.math.abs(bid - won)
+
     fun submitBid(state: MatchState, playerId: String, bid: Int): MatchState {
         require(state.phase == GamePhase.BIDDING) { "Not currently in bidding phase." }
         require(state.activePlayerId == playerId) { "It is not $playerId's turn to bid." }
@@ -262,6 +266,7 @@ object RuleEngine {
                 hands = updatedHands,
                 currentTrick = emptyList(),
                 lastCompletedTrick = updatedTrick,
+                completedPlays = state.completedPlays + updatedTrick,
                 lastTrickWinnerId = winner.playerId,
                 phase = GamePhase.TRICK_COMPLETE,
                 passDeviceRequiredForPlayerId = null
@@ -294,9 +299,10 @@ object RuleEngine {
         val allHandsEmpty = state.hands.values.all { it.isEmpty() }
         if (allHandsEmpty) {
             val roundResults = state.players.map { player ->
-                val bid = state.bids[player.id] ?: 0
-                val won = updatedTricks[player.id] ?: 0
-                val delta = calculateRoundScore(bid, won)
+                val bid = state.sideBid(player.id)
+                val won = state.sideWon(player.id, updatedTricks)
+                val delta = if (state.config.teamMode) calculateTeamScore(bid, won)
+                    else calculateRoundScore(bid, won)
                 val newTotal = (state.scores[player.id] ?: 0) + delta
                 PlayerRoundResult(
                     playerId = player.id,
