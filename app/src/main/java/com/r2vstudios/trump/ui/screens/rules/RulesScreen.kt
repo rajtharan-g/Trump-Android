@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
@@ -302,6 +303,34 @@ fun RulesScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+        }
+
+        // 5. Team Mode (Partners)
+        VisualRuleSection(
+            stepNumber = "5",
+            icon = Icons.Filled.Groups,
+            title = "Team Mode (Partners)",
+            subtitle = "Opposite seats team up—your bids and tricks combine into one shared target."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ScoreFormulaTile(
+                    title = "Team Bid & Tricks",
+                    formula = "You + Partner",
+                    example = "Call 3 + 2 = 5 target",
+                    accent = tc.goldAccent,
+                    modifier = Modifier.weight(1f)
+                )
+                ScoreFormulaTile(
+                    title = "Team Scoring",
+                    formula = "+2× Hit / −2× Miss",
+                    example = "Hit 5 = +10 · Off 1 = −2",
+                    accent = tc.success,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 

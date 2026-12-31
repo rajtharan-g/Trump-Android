@@ -25,7 +25,31 @@ object AppErrorHandler {
         val known = knownMessage(error)
         if (known != null) return known
         reportUnexpected(context, operation, error)
-        return "Something went wrong. Please try again."
+        val readable = detail.lineSequence()
+            .firstOrNull()
+            ?.trim()
+            ?.takeIf {
+                it.isNotBlank() &&
+                    it.length <= 140 &&
+                    !it.contains("Exception", ignoreCase = true) &&
+                    !it.contains("com.google.") &&
+                    !it.contains("java.")
+            }
+        return readable ?: operationFallback(operation)
+    }
+
+    private fun operationFallback(operation: String): String = when (operation) {
+        "online_move" -> "Your move couldn't be sent. Try again."
+        "observe_room", "observe_match", "load_match" -> "Lost sync with the match table. Check your connection."
+        "quick_match" -> "Couldn't join Quick Match right now. Try again."
+        "create_room" -> "Couldn't create the room. Try again."
+        "join_room" -> "Couldn't join the room. Check the code and try again."
+        "start_room" -> "Couldn't start the match. Try again."
+        "set_ready" -> "Couldn't update ready status. Try again."
+        "google_sign_in", "play_games_sign_in", "guest_sign_in", "sign_in_for_online" ->
+            "Sign-in didn't complete. Please try again."
+        "unlink_provider" -> "Couldn't unlink that account method. Try again."
+        else -> "Request failed ($operation). Please try again."
     }
 
     fun reportUnexpected(context: Context, operation: String, error: Throwable) {

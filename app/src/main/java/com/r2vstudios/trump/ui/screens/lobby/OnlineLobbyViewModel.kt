@@ -56,6 +56,10 @@ class OnlineLobbyViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
     private val _startedRoomCode = MutableStateFlow<String?>(null)
     val startedRoomCode: StateFlow<String?> = _startedRoomCode.asStateFlow()
 

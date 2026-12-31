@@ -225,7 +225,7 @@ internal fun PlayOnlineSetupDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
             var teams by rememberSaveable { mutableStateOf(false) }
-            PlayModePicker(teamMode = teams, teamLabel = "2×2") { teams = it }
+            PlayModePicker(teamMode = teams, teamLabel = "Team") { teams = it }
             Text(
                 text = if (teams) "Teams are assigned at random. Bots fill open seats."
                     else stringResource(R.string.home_mode_setup_dialogs_4_player_table_smart_bots_fill_open),

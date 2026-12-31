@@ -63,15 +63,18 @@ class OnlineMatchStartTest {
         }
     }
 
-    @Test fun publicTeamsCanPairWithEitherHumanOrBotAndRejectPartnerOverrides() {
+    @Test fun publicTeamsPitTwoHumansAgainstEachOtherWithBotPartnersAndRejectPartnerOverrides() {
         val table = room.copy(isPublicMatchmaking = true, quickMode = QuickMode.TEAM)
         assertThrows(IllegalStateException::class.java) { table.prepareStart("host", false, null) }
         assertThrows(IllegalStateException::class.java) { table.prepareStart("host", true, "friend") }
         val partners = (0..31).map { seed ->
-            val seats = table.prepareStart("host", true, null, kotlin.random.Random(seed)).seats
-            seats[(seats.indexOfFirst { it.isHost } + 2) % 4].playerId
+            val started = table.prepareStart("host", true, null, kotlin.random.Random(seed))
+            val game = started.deal(true)
+            // The 2 humans must always be on opposing sides, never partnered against 2 bots.
+            assertFalse("friend" in game.sideOf("host").map { it.id })
+            started.seats[(started.seats.indexOfFirst { it.isHost } + 2) % 4].playerId
         }
-        assertEquals(setOf("friend", "bot_seat_1", "bot_seat_2"), partners.toSet())
+        assertTrue(partners.all { it.startsWith("bot_seat_") })
     }
 
     @Test fun rejectsStaleStartRequests() {

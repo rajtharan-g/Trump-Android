@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -134,6 +135,18 @@ private val lessons = listOf(
             Card(Suit.CLUBS, Rank.SEVEN),
             Card(Suit.DIAMONDS, Rank.FOUR)
         )
+    ),
+    Lesson(
+        type = TrickSchoolLesson.TEAM_PLAY,
+        title = R.string.trick_school_team_play_title,
+        rule = R.string.trick_school_team_play_rule,
+        prompt = R.string.trick_school_team_play_prompt,
+        choices = listOf("K♥", "4♥"),
+        answer = 1,
+        explanation = R.string.trick_school_team_play_explanation,
+        leadCard = Card(Suit.HEARTS, Rank.ACE),
+        leadLabel = R.string.trick_school_team_play_leadlabel,
+        hand = listOf(Card(Suit.HEARTS, Rank.KING), Card(Suit.HEARTS, Rank.FOUR))
     )
 )
 
@@ -262,7 +275,8 @@ fun TrickSchoolScreen(
                 val lessonNames = listOf(
                     R.string.trick_school_review_follow_suit,
                     R.string.trick_school_review_use_trump,
-                    R.string.trick_school_review_make_a_bid
+                    R.string.trick_school_review_make_a_bid,
+                    R.string.trick_school_review_team_play
                 )
                 lessons.forEachIndexed { lessonIndex, _ ->
                     Surface(
@@ -313,7 +327,8 @@ fun TrickSchoolScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                                 1 -> Text("♠", color = tc.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                                else -> Icon(Icons.Filled.Gavel, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(20.dp))
+                                2 -> Icon(Icons.Filled.Gavel, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(20.dp))
+                                else -> Icon(Icons.Filled.Groups, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(22.dp))
                             }
                             Text(
                                 text = stringResource(lessons[active].title),
@@ -586,6 +601,7 @@ fun TrickSchoolScreen(
                         passed -> stringResource(lesson.explanation)
                         lesson.type == TrickSchoolLesson.FOLLOW_SUIT -> stringResource(R.string.trick_school_follow_suit_incorrect)
                         lesson.type == TrickSchoolLesson.USE_TRUMP -> stringResource(R.string.trick_school_use_trump_incorrect)
+                        lesson.type == TrickSchoolLesson.TEAM_PLAY -> stringResource(R.string.trick_school_team_play_incorrect)
                         else -> stringResource(R.string.trick_school_make_bid_explanation)
                     }
                     LessonAnswerFeedback(

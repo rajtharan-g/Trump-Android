@@ -24,6 +24,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -110,6 +111,9 @@ import com.r2vstudios.trump.ui.components.BrandedLoadingScreen
 import com.r2vstudios.trump.ui.components.MatchResultAnimationOverlay
 import com.r2vstudios.trump.ui.components.MatchResultTier
 import com.r2vstudios.trump.ui.components.PlayerSeatBadge
+import com.r2vstudios.trump.ui.components.SeatTeam
+import com.r2vstudios.trump.ui.components.TeamScorecard
+import com.r2vstudios.trump.ui.components.teamScorecard
 import com.r2vstudios.trump.ui.components.PlayingCardView
 import com.r2vstudios.trump.ui.components.RoundSummaryOverlay
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
@@ -164,7 +168,6 @@ fun GameTableScreen(
     val isGuidedPractice by viewModel.isGuidedPractice.collectAsStateWithLifecycle()
     val nextRoundSecondsRemaining by viewModel.nextRoundSecondsRemaining.collectAsStateWithLifecycle()
     val suggestedBid by viewModel.suggestedBid.collectAsStateWithLifecycle()
-    val suggestedPlayCard by viewModel.suggestedPlayCard.collectAsStateWithLifecycle()
     val activeEmotes by viewModel.activeEmotes.collectAsStateWithLifecycle()
     val lastMatchXpBreakdown by viewModel.lastMatchXpBreakdown.collectAsStateWithLifecycle()
     val isGuestSavePromptDue by viewModel.showGuestSavePrompt.collectAsStateWithLifecycle()
@@ -301,7 +304,6 @@ fun GameTableScreen(
         ) {
             TopTableBar(
                 state = currentState,
-                viewerId = bottomPlayer.id,
                 tableTheme = tableTheme,
                 isAudioMuted = isAudioMuted,
                 onToggleAudio = onToggleAllAudio,
@@ -354,6 +356,12 @@ fun GameTableScreen(
                 }
             }
 
+            LaunchedEffect(errorBanner) {
+                if (errorBanner != null) {
+                    delay(3_000L)
+                    viewModel.dismissError()
+                }
+            }
             errorBanner?.let { message ->
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -361,6 +369,7 @@ fun GameTableScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
+                        .clickable { viewModel.dismissError() }
                 ) {
                     Text(
                         text = message,
@@ -387,7 +396,7 @@ fun GameTableScreen(
                             totalScore = currentState.scores[topPlayer.id] ?: 0,
                             isActiveTurn = hasActiveTurn && currentState.activePlayerId == topPlayer.id,
                             dimInactive = hasActiveTurn && !currentState.config.teamMode,
-                            onMyTeam = currentState.config.teamMode,
+                            team = SeatTeam.OURS.takeIf { currentState.config.teamMode },
                             isTrickLeader = currentState.roundStarterId == topPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                             timerSecondsRemaining = activeTimerRemaining,
@@ -413,13 +422,6 @@ fun GameTableScreen(
                         style = preferences.cardBackStyle,
                         emotes = activeEmotes,
                         viewerTurn = isBottomPlayersTurn,
-                        enabled = !isPrivacyShieldActive && (!isOnlineTable || isNetworkOnline),
-                        onHighFive = { emoji ->
-                            if (preferences.vibrateEnabled) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            viewModel.sendEmote(emoji, "High five")
-                        },
                         seat = topSeat
                     )
                 } else {
@@ -437,28 +439,36 @@ fun GameTableScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // West seat
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    EmoteBubble(emote = activeEmotes[leftPlayer.id])
-                    PlayerSeatBadge(
-                        player = leftPlayer,
-                        bid = currentState.bids[leftPlayer.id],
-                        tricksWon = currentState.tricksWon[leftPlayer.id] ?: 0,
-                        totalScore = currentState.scores[leftPlayer.id] ?: 0,
-                        isActiveTurn = hasActiveTurn && currentState.activePlayerId == leftPlayer.id,
-                        dimInactive = hasActiveTurn,
-                        isTrickLeader = currentState.roundStarterId == leftPlayer.id,
-                        isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                        timerSecondsRemaining = activeTimerRemaining,
-                        timerTotalSeconds = activeTimerTotal,
-                        animateFullCountdown = leftPlayer.isBot,
-                        isAway = leftPlayer.id in awayPlayerIds,
-                        showOnlineStatus = isOnlineTable
-                    )
+                val sideSeat: @Composable (Player) -> Unit = { player ->
+                    Box {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!currentState.config.teamMode) EmoteBubble(emote = activeEmotes[player.id])
+                            PlayerSeatBadge(
+                                player = player,
+                                bid = currentState.bids[player.id],
+                                tricksWon = currentState.tricksWon[player.id] ?: 0,
+                                totalScore = currentState.scores[player.id] ?: 0,
+                                isActiveTurn = hasActiveTurn && currentState.activePlayerId == player.id,
+                                dimInactive = hasActiveTurn && !currentState.config.teamMode,
+                                team = SeatTeam.THEIRS.takeIf { currentState.config.teamMode },
+                                isTrickLeader = currentState.roundStarterId == player.id,
+                                isBiddingPhase = currentState.phase == GamePhase.BIDDING,
+                                timerSecondsRemaining = activeTimerRemaining,
+                                timerTotalSeconds = activeTimerTotal,
+                                animateFullCountdown = player.isBot,
+                                isAway = player.id in awayPlayerIds,
+                                showOnlineStatus = isOnlineTable
+                            )
+                        }
+                        if (currentState.config.teamMode) {
+                            EmoteBubble(activeEmotes[player.id], Modifier.align(Alignment.TopCenter))
+                        }
+                    }
                 }
+                sideSeat(leftPlayer)
 
                 // Center Trick Diamond
                 CenterTrickArena(
@@ -472,28 +482,7 @@ fun GameTableScreen(
                     modifier = Modifier.weight(1f)
                 )
 
-                // East seat
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    EmoteBubble(emote = activeEmotes[rightPlayer.id])
-                    PlayerSeatBadge(
-                        player = rightPlayer,
-                        bid = currentState.bids[rightPlayer.id],
-                        tricksWon = currentState.tricksWon[rightPlayer.id] ?: 0,
-                        totalScore = currentState.scores[rightPlayer.id] ?: 0,
-                        isActiveTurn = hasActiveTurn && currentState.activePlayerId == rightPlayer.id,
-                        dimInactive = hasActiveTurn,
-                        isTrickLeader = currentState.roundStarterId == rightPlayer.id,
-                        isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                        timerSecondsRemaining = activeTimerRemaining,
-                        timerTotalSeconds = activeTimerTotal,
-                        animateFullCountdown = rightPlayer.isBot,
-                        isAway = rightPlayer.id in awayPlayerIds,
-                        showOnlineStatus = isOnlineTable
-                    )
-                }
+                sideSeat(rightPlayer)
             }
 
             // Tactile 0-13 Sliding Bar Bidding Overlay
@@ -524,6 +513,8 @@ fun GameTableScreen(
                     BidPickerOverlay(
                         maxBid = currentState.cardsPerHand,
                         existingBidsSummary = bidsSummary,
+                        teamTableTotal = currentState.bids.values.sum().takeIf { currentState.config.teamMode },
+                        partnerBid = currentState.bids[topPlayer.id],
                         secondsRemaining = bidSecondsRemaining.takeUnless { isGuidedPractice },
                         suggestedBid = suggestedBid,
                         guidedReason = guidedBidReason,
@@ -552,7 +543,11 @@ fun GameTableScreen(
                     exit = fadeOut(tween(120))
                 ) {
                     QuickEmoteStrip(
+                        teamMode = currentState.config.teamMode,
                         onEmoteSelected = { emoji, label ->
+                            if (emoji == HIGH_FIVE && preferences.vibrateEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             viewModel.sendEmote(emoji, label)
                             emoteSelectionCount++
                             showEmotePicker = false
@@ -578,7 +573,7 @@ fun GameTableScreen(
                             totalScore = currentState.scores[bottomPlayer.id] ?: 0,
                             isActiveTurn = hasActiveTurn && currentState.activePlayerId == bottomPlayer.id,
                             dimInactive = hasActiveTurn && !currentState.config.teamMode,
-                            onMyTeam = currentState.config.teamMode,
+                            team = SeatTeam.OURS.takeIf { currentState.config.teamMode },
                             isTrickLeader = currentState.roundStarterId == bottomPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                             timerSecondsRemaining = activeTimerRemaining,
@@ -603,19 +598,28 @@ fun GameTableScreen(
                     ) {
                         val tc = TrumpTheme.colors
                         if (!isPrivacyShieldActive && !isGuidedPractice) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .clickable { showEmotePicker = !showEmotePicker },
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (showEmotePicker) tc.softGoldTint else tc.surface,
+                                border = BorderStroke(
+                                    width = if (showEmotePicker) 1.5.dp else 1.dp,
+                                    color = if (showEmotePicker) tc.brightGold else tc.goldAccent.copy(alpha = 0.72f)
+                                ),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.clickable { showEmotePicker = !showEmotePicker }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEmotions,
-                                    contentDescription = stringResource(R.string.game_table_quick_emote),
-                                    tint = tc.goldAccent,
-                                    modifier = Modifier.size(18.dp).scale(emoteIconScale.value)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EmojiEmotions,
+                                        contentDescription = stringResource(R.string.game_table_quick_emote),
+                                        tint = if (showEmotePicker) tc.brightGold else tc.goldAccent,
+                                        modifier = Modifier.size(18.dp).scale(emoteIconScale.value)
+                                    )
+                                }
                             }
                         }
 
@@ -657,8 +661,7 @@ fun GameTableScreen(
                             state = currentState,
                             bottomPlayer = bottomPlayer,
                             bottomHand = bottomHand,
-                            isBottomPlayersTurn = isBottomPlayersTurn,
-                            suggestedCard = suggestedPlayCard
+                            isBottomPlayersTurn = isBottomPlayersTurn
                         )
                     }
                     val trickWinnerName = currentState.lastTrickWinnerId
@@ -673,9 +676,6 @@ fun GameTableScreen(
                         legalPlays = legalPlays,
                         canPlayNow = currentState.phase == GamePhase.PLAYING && isBottomPlayersTurn,
                         dealKey = "${currentState.matchId}_${currentState.currentRound}",
-                        suggestedCard = suggestedPlayCard.takeIf {
-                            isGuidedPractice && isBottomPlayersTurn && currentState.phase == GamePhase.PLAYING
-                        },
                         compact = shortTable,
                         onCardClick = { card ->
                             if (preferences.vibrateEnabled) {
@@ -734,13 +734,24 @@ fun GameTableScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     val resultTier = if (currentState.phase == GamePhase.MATCH_OVER) {
-                        val ranked = latestSummary.results.sortedByDescending { it.totalScoreAfter }
-                        val rankIndex = ranked.indexOfFirst { it.playerId == bottomPlayer.id }
-                        when {
-                            rankIndex == 0 -> MatchResultTier.WINNER
-                            rankIndex in 1 until (ranked.size / 2).coerceAtLeast(1) -> MatchResultTier.TOP_HALF
-                            rankIndex >= 0 -> MatchResultTier.LOWER_HALF
-                            else -> null
+                        if (currentState.config.teamMode) {
+                            val rankedTeams = currentState.standings(bottomPlayer.id)
+                            val teamRank = rankedTeams.indexOfFirst { it.id == bottomPlayer.id }
+                            when {
+                                currentState.teamsTied -> MatchResultTier.TOP_HALF
+                                teamRank == 0 -> MatchResultTier.WINNER
+                                teamRank > 0 -> MatchResultTier.LOWER_HALF
+                                else -> null
+                            }
+                        } else {
+                            val ranked = latestSummary.results.sortedByDescending { it.totalScoreAfter }
+                            val rankIndex = ranked.indexOfFirst { it.playerId == bottomPlayer.id }
+                            when {
+                                rankIndex == 0 -> MatchResultTier.WINNER
+                                rankIndex in 1 until (ranked.size / 2).coerceAtLeast(1) -> MatchResultTier.TOP_HALF
+                                rankIndex >= 0 -> MatchResultTier.LOWER_HALF
+                                else -> null
+                            }
                         }
                     } else {
                         null
@@ -757,7 +768,9 @@ fun GameTableScreen(
                                 latestSummary.results.single { it.playerId == team.id }.copy(playerName = team.name)
                             })
                         } else latestSummary,
-                        teamMode = currentState.config.teamMode,
+                        teamScores = if (currentState.config.teamMode) {
+                            currentState.teamScorecard(bottomPlayer.id, latestSummary)
+                        } else null,
                         currentRound = currentState.currentRound,
                         totalRounds = currentState.totalRounds,
                         isMatchOver = currentState.phase == GamePhase.MATCH_OVER,
@@ -950,7 +963,6 @@ fun GameTableScreen(
 @Composable
 private fun TopTableBar(
     state: MatchState,
-    viewerId: String,
     tableTheme: TableThemeOption,
     isAudioMuted: Boolean,
     onToggleAudio: () -> Unit,
@@ -986,7 +998,7 @@ private fun TopTableBar(
 
         // True Screen-Centered HUD Status Pill with Clear Naming (Round / Hand / Trump / Lead)
         val totalBids = state.bids.values.sum()
-        val hasBids = state.bids.isNotEmpty()
+        val showBidTotal = state.config.teamMode || state.bids.isNotEmpty()
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = tc.surface,
@@ -1030,13 +1042,7 @@ private fun TopTableBar(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    if (state.config.teamMode) {
-                        val opponent = state.players.first { it !in state.sideOf(viewerId) }
-                        Text(
-                            stringResource(R.string.team_score_line, state.scores[viewerId] ?: 0, state.scores[opponent.id] ?: 0),
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tc.textPrimary
-                        )
-                    } else if (hasBids) {
+                    if (showBidTotal) {
                         Text("•", color = tc.textSecondary, fontSize = 10.sp)
                         val bidTotalColor = when {
                             totalBids == state.cardsPerHand -> tc.success
@@ -1335,8 +1341,7 @@ private fun GuidedPracticeCoachPill(
     state: MatchState,
     bottomPlayer: Player,
     bottomHand: List<Card>,
-    isBottomPlayersTurn: Boolean,
-    suggestedCard: Card?
+    isBottomPlayersTurn: Boolean
 ) {
     val tipText = when (state.phase) {
         GamePhase.BIDDING -> "Step 1 · Count high cards & ♠ trumps, then place your bid."
@@ -1345,12 +1350,11 @@ private fun GuidedPracticeCoachPill(
                 "Watch the led suit — highest card of the led suit (or ♠ trump) wins."
             } else {
                 val led = state.ledSuit
-                val cardHint = suggestedCard?.let { " Try ${it.shortText}." }.orEmpty()
                 when {
-                    led == null -> "You lead Trick ${state.trickNumber}! Any suit works — ♠ Spades beat other suits.$cardHint"
-                    bottomHand.any { it.suit == led } -> "Follow ${led.displayName} (${led.symbol}).$cardHint"
-                    bottomHand.any { it.suit == Suit.SPADES } -> "No ${led.symbol} left — play a ♠ Spade trump to take the trick!$cardHint"
-                    else -> "No ${led.symbol} or ♠ left — play a low card to save winners.$cardHint"
+                    led == null -> "You lead Trick ${state.trickNumber}! Any suit works — ♠ Spades beat other suits."
+                    bottomHand.any { it.suit == led } -> "Follow ${led.displayName} (${led.symbol})."
+                    bottomHand.any { it.suit == Suit.SPADES } -> "No ${led.symbol} left — play a ♠ Spade trump to take the trick!"
+                    else -> "No ${led.symbol} or ♠ left — play a low card to save winners."
                 }
             }
         }
@@ -1390,7 +1394,6 @@ private fun FannedPlayerHand(
     legalPlays: Set<Card>,
     canPlayNow: Boolean,
     dealKey: String,
-    suggestedCard: Card? = null,
     compact: Boolean = false,
     onCardClick: (Card) -> Unit
 ) {
@@ -1427,10 +1430,9 @@ private fun FannedPlayerHand(
                 }
 
                 val isLegal = !canPlayNow || card in legalPlays
-                val isSuggested = suggestedCard != null && card == suggestedCard && canPlayNow && isLegal
                 val distFromCenter = index - centerIndex
                 val targetRotation = (distFromCenter * 1.35f).coerceIn(-8f, 8f)
-                val targetArchY = (abs(distFromCenter) * abs(distFromCenter) * 0.45f) - if (isSuggested) 14f else 0f
+                val targetArchY = abs(distFromCenter) * abs(distFromCenter) * 0.45f
 
                 val smoothRotation by animateFloatAsState(
                     targetValue = targetRotation,
@@ -1472,29 +1474,13 @@ private fun FannedPlayerHand(
                         bottomRightIndexInset = 5.dp,
                         cornerRadius = 8.dp,
                         isPlayable = isLegal,
-                        isWinnerGlow = canPlayNow && isLegal && (card == Card.ACE_OF_SPADES || isSuggested),
+                        isWinnerGlow = false,
                         onClick = if (canPlayNow && isLegal) {
                             { onCardClick(card) }
                         } else {
                             null
                         }
                     )
-                    if (isSuggested) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = BrassGold,
-                            shadowElevation = 3.dp,
-                            modifier = Modifier.offset(y = (-10).dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.game_table_try),
-                                color = EspressoBtnText,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -1549,49 +1535,53 @@ private fun LiveScoreSheetDialog(
                 )
                 HorizontalDivider(color = tc.border.copy(alpha = 0.4f))
 
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
-                    Text(stringResource(R.string.scoreboard_bid), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                    Text(stringResource(R.string.scoreboard_won), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                    Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
-                }
+                if (state.config.teamMode) {
+                    TeamScorecard(state.teamScorecard(localPlayerId))
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
+                        Text(stringResource(R.string.scoreboard_bid), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                        Text(stringResource(R.string.scoreboard_won), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                        Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                    }
 
-                state.standings(localPlayerId).forEachIndexed { index, player ->
-                    val isMe = player.id == localPlayerId
-                    val bid = if (state.sideOf(player.id).all { it.id in state.bids }) state.sideBid(player.id).toString() else "—"
-                    val won = state.sideWon(player.id)
-                    val total = state.scores[player.id] ?: 0
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isMe) tc.softGoldTint else Color.Transparent,
-                        border = if (isMe) BorderStroke(1.dp, tc.goldAccent) else null,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    state.standings(localPlayerId).forEachIndexed { index, player ->
+                        val isMe = player.id == localPlayerId
+                        val bid = state.bids[player.id]?.toString() ?: "—"
+                        val won = state.tricksWon[player.id] ?: 0
+                        val total = state.scores[player.id] ?: 0
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isMe) tc.softGoldTint else Color.Transparent,
+                            border = if (isMe) BorderStroke(1.dp, tc.goldAccent) else null,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.weight(1.6f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = (if (state.teamsTied) "" else "${index + 1}. ") + displayNameWithoutBotMarker(player.name) + if (isMe && state.config.teamMode) " (Us)" else if (isMe) " (You)" else "",
-                                    color = tc.textPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (player.isBot) {
-                                    BotBadgeIcon(badgeSize = 13.dp)
+                                Row(
+                                    modifier = Modifier.weight(1.6f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = "${index + 1}. " + displayNameWithoutBotMarker(player.name) + if (isMe) " (You)" else "",
+                                        color = tc.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (player.isBot) {
+                                        BotBadgeIcon(badgeSize = 13.dp)
+                                    }
                                 }
+                                Text(bid, color = tc.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                                Text("$won", color = tc.textPrimary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
+                                Text(stringResource(R.string.player_seat_badge_pts, total), color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                             }
-                            Text(bid, color = tc.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                            Text("$won", color = tc.textPrimary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                            Text(stringResource(R.string.player_seat_badge_pts, total), color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                         }
                     }
                 }
@@ -1679,12 +1669,16 @@ private fun resolveBottomPlayerId(state: MatchState, onlinePlayerId: String?): S
 
 private val TABLE_EMOTES = listOf(
     "👏" to "Nice!",
+    "😒" to "Bad move",
+    "😬" to "Uh oh...",
+    "🤦" to "My bad",
+    "💀" to "RIP bid",
     "🔥" to "Bold",
-    "😅" to "Oops",
     "♠" to "Trump!",
-    "🤯" to "Whoa!",
     "🫡" to "GG!"
 )
+
+private val MISHAP_EMOJIS = setOf("😒", "😬", "🤦", "💀", "😅")
 
 @Composable
 private fun EmoteBubble(
@@ -1693,33 +1687,61 @@ private fun EmoteBubble(
 ) {
     if (emote == null) return
 
+    val tc = TrumpTheme.colors
+    val isMishap = emote.emoji in MISHAP_EMOJIS
     val flight = remember(emote.id) { Animatable(0f) }
     LaunchedEffect(flight) {
-        flight.animateTo(1f, tween(2000))
+        flight.animateTo(1f, tween(2100))
     }
-    AnimojiAvatar(
-        icon = emote.emoji,
-        replayKey = emote.id.hashCode(),
-        showBackdrop = false,
-        modifier = modifier
-            .size(26.dp)
-            .graphicsLayer {
-                val progress = flight.value
-                val pop = when {
-                    progress < 0.15f -> 0.65f + 1.25f * (progress / 0.15f)
-                    progress < 0.3f -> 1.9f - 0.4f * ((progress - 0.15f) / 0.15f)
-                    else -> 1.5f
-                }
-                scaleX = pop
-                scaleY = pop
-                translationY = -24.dp.toPx() * progress
-                alpha = ((1f - progress) / 0.35f).coerceAtMost(1f)
-            }
-    )
+    val progress = flight.value
+    val pop = when {
+        progress < 0.14f -> 0.65f + 0.55f * (progress / 0.14f)
+        progress < 0.28f -> 1.20f - 0.15f * ((progress - 0.14f) / 0.14f)
+        else -> 1.05f
+    }
+    val shakeX = if (isMishap && progress < 0.55f) {
+        kotlin.math.sin(progress * 38.0).toFloat() * 5.5f * (1f - progress / 0.55f)
+    } else 0f
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+        modifier = modifier.graphicsLayer {
+            scaleX = pop
+            scaleY = pop
+            translationX = shakeX.dp.toPx()
+            translationY = -22.dp.toPx() * progress
+            alpha = ((1f - progress) / 0.30f).coerceIn(0f, 1f)
+        }
+    ) {
+        AnimojiAvatar(
+            icon = emote.emoji,
+            replayKey = emote.id.hashCode(),
+            showBackdrop = false,
+            modifier = Modifier.size(26.dp)
+        )
+        if (emote.label.isNotBlank()) {
+            Text(
+                text = emote.label,
+                color = if (isMishap) Color(0xFFFFB5A2) else tc.brightGold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                style = androidx.compose.ui.text.TextStyle(
+                    shadow = androidx.compose.ui.graphics.Shadow(
+                        color = Color.Black.copy(alpha = 0.75f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 4f
+                    )
+                )
+            )
+        }
+    }
 }
 
 @Composable
 private fun QuickEmoteStrip(
+    teamMode: Boolean,
     onEmoteSelected: (String, String) -> Unit
 ) {
     val tc = TrumpTheme.colors
@@ -1730,11 +1752,14 @@ private fun QuickEmoteStrip(
         shadowElevation = 8.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TABLE_EMOTES.forEach { (emoji, label) ->
+            val choices = if (teamMode) {
+                listOf(HIGH_FIVE to stringResource(R.string.team_high_five)) + TABLE_EMOTES
+            } else TABLE_EMOTES
+            choices.forEach { (emoji, label) ->
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))

@@ -117,6 +117,12 @@ fun OnlineLobbyScreen(
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isMatchingPlayers by viewModel.isMatchingPlayers.collectAsStateWithLifecycle()
     val error by viewModel.errorMessage.collectAsStateWithLifecycle()
+    LaunchedEffect(error) {
+        if (error != null) {
+            kotlinx.coroutines.delay(3_000L)
+            viewModel.clearError()
+        }
+    }
     val startedRoomCode by viewModel.startedRoomCode.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -487,7 +493,7 @@ fun OnlineLobbyScreen(
                         Text(
                             text = when (activeRoom.quickMode) {
                                 QuickMode.INDIVIDUAL -> stringResource(R.string.online_lobby_of_4_seats_filled, seatedCount)
-                                QuickMode.TEAM -> "2×2 · Random teams · $seatedCount/4 players"
+                                QuickMode.TEAM -> "Team · Random teams · $seatedCount/4 players"
                             },
                             color = tc.textSecondary,
                             fontSize = 12.sp,

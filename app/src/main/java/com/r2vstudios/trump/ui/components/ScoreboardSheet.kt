@@ -46,6 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -53,13 +55,15 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.domain.model.MatchXpBreakdown
 import com.r2vstudios.trump.domain.model.RoundSummary
 import com.r2vstudios.trump.domain.model.XpCalculator
-import com.r2vstudios.trump.ui.theme.TrumpDisplayFontFamily
+import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import kotlin.math.cos
@@ -70,9 +74,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun RoundSummaryOverlay(
+internal fun RoundSummaryOverlay(
     summary: RoundSummary,
-    teamMode: Boolean = false,
+    teamScores: TeamScorecardData? = null,
     currentRound: Int,
     totalRounds: Int,
     isMatchOver: Boolean,
@@ -93,6 +97,7 @@ fun RoundSummaryOverlay(
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
+    val teamMode = teamScores != null
     val sortedResults = summary.results.sortedByDescending { it.totalScoreAfter }
     fun resultName(playerId: String, name: String): String =
         if (teamMode) name else (if (playerId in botPlayerIds) name.removeSuffix(" (Bot)") else name)
@@ -101,9 +106,12 @@ fun RoundSummaryOverlay(
             .firstOrNull()
             .orEmpty()
 
-    val draw = teamMode && sortedResults.map { it.totalScoreAfter }.distinct().size == 1
-    val winnerName = sortedResults.firstOrNull()?.let { resultName(it.playerId, it.playerName) }.orEmpty()
+    val draw = sortedResults.map { it.totalScoreAfter }.distinct().size <= 1 && sortedResults.size > 1
+    val winnerResult = sortedResults.firstOrNull()
+    val winnerName = winnerResult?.let { resultName(it.playerId, it.playerName) }.orEmpty()
     val myRoundResult = sortedResults.firstOrNull { it.playerId == localPlayerId }
+    val myRank = (sortedResults.indexOfFirst { it.playerId == localPlayerId } + 1).coerceAtLeast(1)
+    val halfCount = (sortedResults.size / 2).coerceAtLeast(1)
     val maxOverlayHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
 
     Surface(
@@ -113,129 +121,279 @@ fun RoundSummaryOverlay(
             .padding(16.dp),
         shape = RoundedCornerShape(24.dp),
         color = tc.surface,
-        border = BorderStroke(1.5.dp, tc.border),
+        border = BorderStroke(1.5.dp, if (isMatchOver && !draw && myRank == 1) tc.goldAccent else tc.border),
         shadowElevation = 10.dp
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = if (isMatchOver) stringResource(R.string.scoreboard_match_complete) else stringResource(R.string.scoreboard_round, currentRound, totalRounds),
-                color = tc.textPrimary,
-                fontFamily = TrumpUiFontFamily,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (isMatchOver) {
+                val heroTitle = when {
+                    draw -> "Match Drawn"
+                    teamMode && myRank == 1 -> "Your Team Wins!"
+                    teamMode -> "$winnerName Win"
+                    myRank == 1 -> "You Win!"
+                    else -> "$winnerName Wins"
+                }
+                val heroBadge = when {
+                    draw -> "🤝"
+                    myRank == 1 -> "🏆"
+                    myRank <= halfCount -> "🥈"
+                    else -> "👑"
+                }
+                val heroAccent = when {
+                    draw -> tc.goldAccent
+                    myRank == 1 -> tc.brightGold
+                    myRank <= halfCount -> tc.goldAccent
+                    else -> tc.textSecondary
+                }
+                val heroSubtitle = when {
+                    draw -> "Tied at ${winnerResult?.totalScoreAfter ?: 0} pts"
+                    myRank == 1 -> "1st Place · ${winnerResult?.totalScoreAfter ?: 0} pts"
+                    else -> "You finished #$myRank · Leader ${winnerResult?.totalScoreAfter ?: 0} pts"
+                }
+                val isMyWin = !draw && myRank == 1
+                val trophyScale = remember(heroTitle) { Animatable(if (isMyWin) 0.35f else 1f) }
+                val trophyTilt = remember(heroTitle) { Animatable(0f) }
+                val victoryBurst = remember(heroTitle) { Animatable(0f) }
+                LaunchedEffect(isMyWin) {
+                    if (isMyWin) {
+                        coroutineScope {
+                            launch {
+                                trophyScale.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                            launch {
+                                trophyTilt.animateTo(-10f, tween(130))
+                                trophyTilt.animateTo(10f, tween(150))
+                                trophyTilt.animateTo(-5f, tween(120))
+                                trophyTilt.animateTo(0f, tween(120))
+                            }
+                            launch {
+                                victoryBurst.snapTo(0f)
+                                victoryBurst.animateTo(1f, tween(950, easing = FastOutSlowInEasing))
+                            }
+                        }
+                    }
+                }
+                val victoryShimmer = rememberInfiniteTransition(label = "victoryShimmer")
+                val rayAngle by victoryShimmer.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 14_000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "victoryRayAngle"
+                )
+                val bannerSheen by victoryShimmer.animateFloat(
+                    initialValue = -0.6f,
+                    targetValue = 1.6f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2200, delayMillis = 700, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "victoryBannerSheen"
+                )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isMyWin) tc.softGoldTint else tc.elevatedSurface,
+                    border = BorderStroke(
+                        width = if (isMyWin) 1.5.dp else 1.dp,
+                        color = heroAccent.copy(alpha = if (isMyWin) 0.85f else 0.45f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .drawWithContent {
+                            drawContent()
+                            if (isMyWin) {
+                                val sweepWidth = size.width * 0.42f
+                                val startX = bannerSheen * size.width - sweepWidth * 0.5f
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            tc.brightGold.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.22f),
+                                            Color.Transparent
+                                        ),
+                                        start = Offset(startX, 0f),
+                                        end = Offset(startX + sweepWidth, size.height)
+                                    )
+                                )
+                            }
+                        }
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (isMyWin) {
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val rayLen = size.width * 0.72f
+                                rotate(degrees = rayAngle, pivot = Offset(cx, cy)) {
+                                    for (i in 0 until 8) {
+                                        val deg = i * 45.0
+                                        val rad = Math.toRadians(deg)
+                                        val endX = cx + cos(rad).toFloat() * rayLen
+                                        val endY = cy + sin(rad).toFloat() * rayLen
+                                        drawLine(
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    tc.brightGold.copy(alpha = 0.14f),
+                                                    Color.Transparent
+                                                ),
+                                                start = Offset(cx, cy),
+                                                end = Offset(endX, endY)
+                                            ),
+                                            start = Offset(cx, cy),
+                                            end = Offset(endX, endY),
+                                            strokeWidth = 18.dp.toPx()
+                                        )
+                                    }
+                                }
+                                val burst = victoryBurst.value
+                                if (burst > 0f && burst < 1f) {
+                                    val alpha = (1f - burst).coerceIn(0f, 1f)
+                                    for (i in 0 until 12) {
+                                        val rad = Math.toRadians(i * 30.0 + 15.0)
+                                        val dist = (24.dp.toPx() + burst * size.width * 0.36f)
+                                        val px = cx + cos(rad).toFloat() * dist
+                                        val py = cy + sin(rad).toFloat() * dist * 0.55f
+                                        drawCircle(
+                                            color = (if (i % 2 == 0) tc.brightGold else tc.goldAccent).copy(alpha = alpha * 0.85f),
+                                            radius = (3.5f - (i % 2)).dp.toPx() * (1f - burst * 0.4f),
+                                            center = Offset(px, py)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.scoreboard_match_complete).uppercase(),
+                                color = tc.antiqueGoldLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (heroBadge == "👑") {
+                                    AnimatedWinnerCrown(fontSize = 22.sp)
+                                } else {
+                                    Text(
+                                        text = heroBadge,
+                                        fontSize = 22.sp,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = trophyScale.value
+                                            scaleY = trophyScale.value
+                                            rotationZ = trophyTilt.value
+                                        }
+                                    )
+                                }
+                                Text(
+                                    text = heroTitle,
+                                    color = tc.textPrimary,
+                                    fontFamily = TrumpUiFontFamily,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = heroSubtitle,
+                                color = if (isMyWin) tc.success else tc.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.scoreboard_round, currentRound, totalRounds),
+                        color = tc.textPrimary,
+                        fontFamily = TrumpUiFontFamily,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.Center
+                    )
+                    if (!teamMode) myRoundResult?.let { result ->
+                        val delta = if (result.roundDelta >= 0) "+${result.roundDelta}" else result.roundDelta.toString()
+                        val statusText = when {
+                            result.isExactHit -> "✓ Exact · $delta"
+                            else -> "Off ${kotlin.math.abs(result.bid - result.tricksWon)} · $delta"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (result.isExactHit) tc.success.copy(alpha = 0.14f) else tc.danger.copy(alpha = 0.12f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (result.isExactHit) tc.success.copy(alpha = 0.55f) else tc.danger.copy(alpha = 0.45f)
+                            )
+                        ) {
+                            Text(
+                                text = statusText,
+                                color = if (result.isExactHit) tc.success else tc.danger,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-            myRoundResult?.let { result ->
-                val delta = if (result.roundDelta >= 0) "+${result.roundDelta}" else result.roundDelta.toString()
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (result.isExactHit) tc.success.copy(alpha = 0.14f) else tc.softGoldTint,
-                    border = BorderStroke(
-                        1.dp,
-                        if (result.isExactHit) tc.success.copy(alpha = 0.65f) else tc.goldAccent.copy(alpha = 0.65f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "${if (isMatchOver) "Final round" else "This round"}  ·  Bid ${result.bid}  ·  Won ${result.tricksWon}  ·  $delta points",
-                            color = tc.textPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = if (teamMode) {
-                                if (result.isExactHit) "Exact team bid!" else "Your team missed by ${kotlin.math.abs(result.bid - result.tricksWon)}."
-                            } else if (result.isExactHit) {
-                                "Exact bid — you called ${result.bid} and won ${result.tricksWon}."
-                            } else {
-                                "You called ${result.bid} and won ${result.tricksWon}."
-                            },
-                            color = tc.textSecondary,
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = if (isMatchOver) {
-                                "Your final score is included in All-Time Points."
-                            } else {
-                                "This round updates your All-Time Points."
-                            },
-                            color = tc.antiqueGoldLabel,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+            if (teamScores != null) {
+                TeamScorecard(
+                    data = teamScores,
+                    showRoundBidsHeader = false,
+                    highlightWinner = isMatchOver
+                )
             }
             if (isMatchOver) {
-                val myRank = (sortedResults.indexOfFirst { it.playerId == localPlayerId } + 1).coerceAtLeast(1)
-                val halfCount = (sortedResults.size / 2).coerceAtLeast(1)
                 val breakdown = xpBreakdown ?: XpCalculator.previewWithoutDaily(
                     wonMatch = !draw && myRank == 1,
                     exactHits = totalExactHitsInMatch,
                     roundsPlayed = totalRounds
                 )
-                val headlineText = when {
-                    draw -> "Match drawn"
-                    teamMode && myRank == 1 -> "🏆 Your team wins!"
-                    teamMode -> "$winnerName win"
-                    myRank == 1 -> "🏆 You Win the Match!"
-                    myRank <= halfCount -> "🥈 #$myRank Top Finish • $winnerName Won"
-                    else -> "Tough Match (#$myRank) • $winnerName Won"
-                }
-                val headlineColor = when {
-                    draw -> tc.goldAccent
-                    myRank == 1 -> tc.success
-                    myRank <= halfCount -> tc.goldAccent
-                    else -> tc.danger
-                }
-                val breakdownParts = buildList {
-                    add("+${breakdown.completionXp} Match")
-                    if (breakdown.winXp > 0) add("+${breakdown.winXp} Win")
-                    if (breakdown.exactBidXp > 0) add("+${breakdown.exactBidXp} Exact")
-                    if (breakdown.questXp > 0) add("+${breakdown.questXp} Club quest")
-                    if (breakdown.dailyStreakXp > 0) {
-                        add("🔥 +${breakdown.dailyStreakXp} Daily (${breakdown.dailyStreakDays}d)")
-                    }
-                }
-                val coinBreakdownParts = buildList {
-                    if (breakdown.completionCoins > 0) add("+${breakdown.completionCoins} Match")
-                    if (breakdown.winCoins > 0) add("+${breakdown.winCoins} Win")
-                    if (breakdown.exactBidCoins > 0) add("+${breakdown.exactBidCoins} Exact")
-                    if (breakdown.dailyQuestCoins > 0) add("+${breakdown.dailyQuestCoins} Daily quest")
-                }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = headlineText,
-                        color = headlineColor,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
-                    )
                     breakdown.questMessage?.let { message ->
-                        Text(message, color = tc.goldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(message, color = tc.goldAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                     breakdown.noRewardMessage?.let { message ->
                         Text(
@@ -253,35 +411,21 @@ fun RoundSummaryOverlay(
                         AnimatedXpRewardPill(xpEarned = breakdown.totalXp)
                         AnimatedCoinRewardPill(coinsEarned = breakdown.totalCoins)
                     }
-                    if (breakdown.noRewardMessage == null) Text(
-                        text = breakdownParts.joinToString("  •  "),
-                        color = tc.textSecondary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    if (breakdown.noRewardMessage == null && coinBreakdownParts.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            GoldCoinBadge(size = 22.dp)
-                            Text(
-                                text = coinBreakdownParts.joinToString("  •  "),
-                                color = tc.textSecondary,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
+                    if (breakdown.noRewardMessage == null) {
+                        val summaryMeta = buildList {
+                            add(stringResource(R.string.scoreboard_of_exact_bids, totalExactHitsInMatch, totalRounds))
+                            if (breakdown.dailyStreakXp > 0) {
+                                add("🔥 ${breakdown.dailyStreakDays}d streak")
+                            }
                         }
+                        Text(
+                            text = summaryMeta.joinToString("  •  "),
+                            color = if (totalExactHitsInMatch > 0) tc.success else tc.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
                     }
-                    if (breakdown.noRewardMessage == null) Text(
-                        text = stringResource(R.string.scoreboard_of_exact_bids, totalExactHitsInMatch, totalRounds),
-                        color = if (totalExactHitsInMatch > 0) tc.success else tc.textSecondary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
                     if (breakdown.unlockedBadges.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -401,91 +545,134 @@ fun RoundSummaryOverlay(
                 }
             }
 
-            Surface(
+            if (!teamMode) Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = tc.elevatedSurface,
                 border = BorderStroke(1.dp, tc.border.copy(alpha = 0.45f))
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.7f))
-                        Text(stringResource(R.string.scoreboard_bid), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                        Text(stringResource(R.string.scoreboard_won), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                        Text(stringResource(R.string.scoreboard_round_2), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
-                        Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                        Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.9f))
+                        if (!isMatchOver) {
+                            Text("Bid / Won", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                        }
+                        Text(stringResource(R.string.scoreboard_round_2), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.8f))
+                        Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(0.85f))
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
 
+                    val topScore = sortedResults.firstOrNull()?.totalScoreAfter
                     sortedResults.forEachIndexed { index, row ->
                         val isMe = row.playerId == localPlayerId
+                        val isLeader = row.totalScoreAfter == topScore && index == 0
                         val deltaText = if (row.roundDelta >= 0) "+${row.roundDelta}" else "${row.roundDelta}"
                         val deltaColor = if (row.isExactHit) tc.success else tc.danger
+                        val rankBadge = when (index) {
+                            0 -> if (isMatchOver) "🥇" else "👑"
+                            1 -> if (isMatchOver) "🥈" else "2."
+                            2 -> if (isMatchOver) "🥉" else "3."
+                            else -> "${index + 1}."
+                        }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isMe) tc.softGoldTint else androidx.compose.ui.graphics.Color.Transparent,
-                            border = if (isMe) BorderStroke(1.dp, tc.goldAccent) else null,
-                            modifier = Modifier.fillMaxWidth()
+                            color = when {
+                                isLeader -> tc.softGoldTint
+                                isMe -> tc.surface.copy(alpha = 0.7f)
+                                else -> Color.Transparent
+                            },
+                            border = when {
+                                isLeader -> BorderStroke(1.2.dp, tc.goldAccent)
+                                isMe -> BorderStroke(1.dp, tc.border.copy(alpha = 0.75f))
+                                else -> null
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .goldShimmerSweep(enabled = isMatchOver && isLeader && !draw)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                    .padding(horizontal = 6.dp, vertical = if (isLeader) 9.dp else 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1.7f),
+                                    modifier = Modifier.weight(1.9f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
+                                    if (isMatchOver && isLeader && !draw) {
+                                        AnimatedWinnerCrown(fontSize = 14.sp)
+                                    } else {
+                                        Text(
+                                            text = rankBadge,
+                                            color = if (isLeader) tc.goldAccent else tc.textSecondary,
+                                            fontSize = if (isMatchOver && index < 3) 14.sp else 12.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
                                     Text(
-                                        text = if (draw) row.playerName else "${index + 1}. ${resultName(row.playerId, row.playerName)}",
+                                        text = resultName(row.playerId, row.playerName),
                                         color = tc.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.Bold,
+                                        fontSize = if (isLeader) 13.5.sp else 13.sp,
+                                        fontWeight = if (isLeader || isMe) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
-                                    if (!teamMode && row.playerId in botPlayerIds) {
+                                    if (isMe) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = tc.goldAccent
+                                        ) {
+                                            Text(
+                                                text = "YOU",
+                                                color = EspressoPrimary,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    } else if (row.playerId in botPlayerIds) {
                                         BotBadgeIcon(badgeSize = 13.dp)
                                     }
                                 }
-                                Text(
-                                    text = row.bid.toString(),
-                                    color = tc.textSecondary,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.weight(0.7f)
-                                )
-                                Text(
-                                    text = row.tricksWon.toString(),
-                                    color = tc.textPrimary,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.weight(0.7f)
-                                )
+                                if (!isMatchOver) {
+                                    Text(
+                                        text = "${row.bid} / ${row.tricksWon}",
+                                        color = if (row.isExactHit) tc.success else tc.textSecondary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                        modifier = Modifier.weight(0.9f)
+                                    )
+                                }
                                 Text(
                                     text = deltaText,
                                     color = deltaColor,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.weight(0.9f)
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                    modifier = Modifier.weight(0.8f)
                                 )
                                 Text(
                                     text = row.totalScoreAfter.toString(),
-                                    color = tc.goldAccent,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.weight(0.9f)
+                                    color = if (isLeader) tc.goldAccent else tc.textPrimary,
+                                    fontSize = if (isLeader) 15.sp else 14.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.End,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                    modifier = Modifier.weight(0.85f)
                                 )
                             }
                         }
-                        if (index < sortedResults.lastIndex) {
-                            HorizontalDivider(color = tc.border.copy(alpha = 0.2f))
+                        if (index < sortedResults.lastIndex && !isLeader && !isMe) {
+                            HorizontalDivider(color = tc.border.copy(alpha = 0.16f))
                         }
                     }
                 }
@@ -770,4 +957,94 @@ private fun AnimatedCoinRewardPill(coinsEarned: Int) {
             )
         }
     }
+}
+
+@Composable
+internal fun Modifier.goldShimmerSweep(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val tc = TrumpTheme.colors
+    val transition = rememberInfiniteTransition(label = "winnerGoldShimmer")
+    val offset by transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, delayMillis = 650, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "winnerGoldShimmerOffset"
+    )
+    return drawWithContent {
+        drawContent()
+        val sweepWidth = size.width * 0.42f
+        val startX = offset * size.width - sweepWidth * 0.5f
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    tc.brightGold.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.20f),
+                    Color.Transparent
+                ),
+                start = Offset(startX, 0f),
+                end = Offset(startX + sweepWidth, size.height)
+            )
+        )
+    }
+}
+
+@Composable
+internal fun AnimatedWinnerCrown(
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier
+) {
+    val entryScale = remember { Animatable(0.35f) }
+    val entrySpin = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        coroutineScope {
+            launch {
+                entryScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+            launch {
+                entrySpin.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+    }
+    val infinite = rememberInfiniteTransition(label = "winnerCrown")
+    val sway by infinite.animateFloat(
+        initialValue = -10f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "winnerCrownSway"
+    )
+    val pulse by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.09f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "winnerCrownPulse"
+    )
+    Text(
+        text = "👑",
+        fontSize = fontSize,
+        modifier = modifier.graphicsLayer {
+            val s = entryScale.value * pulse
+            scaleX = s
+            scaleY = s
+            rotationZ = entrySpin.value + sway
+        }
+    )
 }

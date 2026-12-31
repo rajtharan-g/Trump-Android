@@ -114,15 +114,15 @@ fun FirstPlayScreen(
 
         Spacer(Modifier.height(8.dp))
         TactileGameButton(
-            text = if (completedLessons >= 3) stringResource(R.string.first_play_play_guided_practice_game) else stringResource(R.string.first_play_learn_the_basics),
-            onClick = if (completedLessons >= 3) onGuidedPractice else onLearnBasics,
+            text = if (completedLessons >= 4) stringResource(R.string.first_play_play_guided_practice_game) else stringResource(R.string.first_play_learn_the_basics),
+            onClick = if (completedLessons >= 4) onGuidedPractice else onLearnBasics,
             modifier = Modifier.fillMaxWidth(),
             height = if (isShortScreen) 50.dp else 54.dp
         )
         Spacer(Modifier.height(if (isShortScreen) 8.dp else 10.dp))
         TactileGameButton(
-            text = if (completedLessons >= 3) stringResource(R.string.first_play_review_quick_rules) else stringResource(R.string.first_play_play_a_guided_practice_game),
-            onClick = if (completedLessons >= 3) onLearnBasics else onGuidedPractice,
+            text = if (completedLessons >= 4) stringResource(R.string.first_play_review_quick_rules) else stringResource(R.string.first_play_play_a_guided_practice_game),
+            onClick = if (completedLessons >= 4) onLearnBasics else onGuidedPractice,
             tone = TactileButtonTone.SECONDARY,
             modifier = Modifier.fillMaxWidth(),
             height = if (isShortScreen) 48.dp else 52.dp

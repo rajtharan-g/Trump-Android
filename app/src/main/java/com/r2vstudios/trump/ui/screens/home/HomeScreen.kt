@@ -379,7 +379,7 @@ fun HomeScreen(
         val headerXp = animatedXp.toInt()
         val headerLevelXp = headerXp % XpCalculator.XP_PER_LEVEL
         val headerLevelProgress = (animatedXp % XpCalculator.XP_PER_LEVEL) / XpCalculator.XP_PER_LEVEL
-        val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(3)
+        val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(4)
         Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier
@@ -442,26 +442,31 @@ fun HomeScreen(
                                 fallbackFontSize = 20.sp
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFD4AF37),
-                            border = BorderStroke(1.dp, Color(0xFFFAF6EE)),
-                            modifier = Modifier.size(18.dp).align(Alignment.BottomEnd)
+                        Box(
+                            modifier = Modifier
+                                .size(19.dp)
+                                .align(Alignment.BottomEnd)
                                 .offset(x = 3.dp, y = 3.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${headerXp / XpCalculator.XP_PER_LEVEL + 1}",
-                                    color = Color(0xFF231709),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                    maxLines = 1
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFFFFE47A), Color(0xFFE6AC27))
+                                    )
                                 )
-                            }
+                                .border(1.dp, Color(0xFFFFF8DF), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${headerXp / XpCalculator.XP_PER_LEVEL + 1}",
+                                color = Color(0xFF2B1B08),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1
+                            )
                         }
                     }
                     Column(
-                        modifier = Modifier.widthIn(max = 150.dp),
+                        modifier = Modifier.widthIn(max = 156.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
@@ -473,28 +478,63 @@ fun HomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val xpTrackColor = if (tc.isDark) Color(0xFF423217) else Color(0xFFFAF0D4)
+                        val xpBorderColor = if (tc.isDark) Color(0xFFF3BA44) else Color(0xFFC48816)
+                        val xpFillBrush = Brush.horizontalGradient(
+                            listOf(Color(0xFFE7AD26), Color(0xFFFFCE47), Color(0xFFFFE47A))
+                        )
                         Box(
-                            modifier = Modifier.width(112.dp).height(18.dp).clip(CircleShape)
-                                .background(Color(0xFFE5DCC5))
+                            modifier = Modifier
+                                .width(120.dp)
+                                .height(19.dp)
+                                .clip(CircleShape)
+                                .background(xpTrackColor)
+                                .border(1.dp, xpBorderColor, CircleShape)
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxHeight()
-                                    .fillMaxWidth(headerLevelProgress)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFD4AF37))
-                            )
-                            Text(
-                                text = stringResource(R.string.edit_player_profile_xp, headerLevelXp, XpCalculator.XP_PER_LEVEL),
-                                color = Color(0xFF231709),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.Center),
-                                maxLines = 1,
-                                style = TextStyle(
-                                    lineHeight = 10.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            if (headerLevelProgress > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(headerLevelProgress.coerceIn(0f, 1f))
+                                        .clip(CircleShape)
+                                        .background(xpFillBrush)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .background(Color.White.copy(alpha = 0.42f))
+                                    )
+                                }
+                            }
+                            val onDarkTrack = tc.isDark && headerLevelProgress < 0.45f
+                            Row(
+                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "✦",
+                                    color = if (onDarkTrack) Color(0xFFFFDF7A) else Color(0xFF6B480A),
+                                    fontSize = 8.5.sp,
+                                    style = TextStyle(
+                                        lineHeight = 9.sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
                                 )
-                            )
+                                Text(
+                                    text = stringResource(R.string.edit_player_profile_xp, headerLevelXp, XpCalculator.XP_PER_LEVEL),
+                                    color = if (onDarkTrack) Color(0xFFFFF6DC) else Color(0xFF2B1B08),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    style = TextStyle(
+                                        lineHeight = 10.sp,
+                                        fontFeatureSettings = "tnum",
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -2125,9 +2165,9 @@ private fun HomePrimaryPracticeCard(
                     )
                     Text(
                         text = when {
-                            completedLessons >= 3 -> "Rules complete · Review anytime"
-                            completedLessons > 0 -> "Quick rules · $completedLessons of 3 done"
-                            else -> "Learn the 3 basic rules in 1 min"
+                            completedLessons >= 4 -> "Rules complete · Review anytime"
+                            completedLessons > 0 -> "Quick rules · $completedLessons of 4 done"
+                            else -> "Learn the 4 basic rules in 1 min"
                         },
                         color = tc.textPrimary,
                         fontSize = 11.sp,
@@ -2139,7 +2179,7 @@ private fun HomePrimaryPracticeCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
-                        completedLessons >= 3 -> "Review ›"
+                        completedLessons >= 4 -> "Review ›"
                         completedLessons > 0 -> "Continue ›"
                         else -> "Learn ›"
                     },

@@ -68,14 +68,23 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.R
+import com.r2vstudios.trump.domain.engine.RuleEngine
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal data class TeamBidPreview(val tableTotal: Int, val partnerBid: Int?, val selected: Int) {
+    val projectedTotal = tableTotal + selected
+    val target = partnerBid?.plus(selected)
+    val exactPoints = target?.let { RuleEngine.calculateTeamScore(it, it) }
+}
 
 @Composable
 fun BidPickerOverlay(
     maxBid: Int,
     existingBidsSummary: String,
+    teamTableTotal: Int? = null,
+    partnerBid: Int? = null,
     secondsRemaining: Int? = null,
     suggestedBid: Int? = null,
     guidedReason: String? = null,
@@ -136,6 +145,7 @@ fun BidPickerOverlay(
         animationSpec = tween(durationMillis = 850),
         label = "bidTimerColor"
     )
+    val preview = teamTableTotal?.let { TeamBidPreview(it, partnerBid, selectedBid) }
     val exactPayout = if (selectedBid == 0) "+2 pts" else "+${selectedBid * 2} pts"
     val missRuleText = if (selectedBid == 0) {
         "Miss → −2 pts per trick won"
@@ -180,6 +190,12 @@ fun BidPickerOverlay(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2
+                        )
+                    } else if (preview != null) {
+                        Text(
+                            text = stringResource(R.string.team_table_preview, preview.tableTotal, preview.projectedTotal, maxBid),
+                            color = if (preview.projectedTotal > maxBid) tc.danger else tc.textPrimary,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold
                         )
                     } else if (existingBidsSummary.isNotBlank()) {
                         Text(
@@ -379,14 +395,24 @@ fun BidPickerOverlay(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = stringResource(R.string.bid_picker_exact, selectedBid, exactPayout),
-                                color = tc.success,
+                                text = when {
+                                    preview == null -> stringResource(R.string.bid_picker_exact, selectedBid, exactPayout)
+                                    preview.target == null -> stringResource(R.string.team_bid_pending)
+                                    preview.target > maxBid -> stringResource(R.string.team_unreachable, preview.target)
+                                    else -> stringResource(R.string.team_exact_preview, preview.target, preview.exactPoints ?: 0)
+                                },
+                                color = when {
+                                    preview == null -> tc.success
+                                    preview.target == null -> tc.textPrimary
+                                    preview.target > maxBid -> tc.danger
+                                    else -> tc.selectionBadge
+                                },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1
                             )
                             Text(
-                                text = missRuleText,
+                                text = if (preview != null) stringResource(R.string.team_miss_rule) else missRuleText,
                                 color = tc.textSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,

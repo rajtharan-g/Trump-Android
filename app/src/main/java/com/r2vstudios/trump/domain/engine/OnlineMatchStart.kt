@@ -22,16 +22,23 @@ internal fun OnlineRoom.prepareStart(
             isBot = true, isReady = true
         )
     }
-    if (isPublicMatchmaking && teamMode) {
-        // Shuffle after bot fill, then commit the same seat order to the room and the deal.
-        full.shuffle(random)
-        full.forEachIndexed { index, seat -> full[index] = seat.copy(seatIndex = index) }
-    } else if (partnerId != null) {
+    if (partnerId != null) {
         val partner = seats.singleOrNull { teamMode && it.playerId == partnerId && !it.isBot && it.playerId != uid }
             ?: error("Your selected partner has left the table.")
         val opposite = (host.seatIndex + 2) % 4
         full[partner.seatIndex] = full[opposite].copy(seatIndex = partner.seatIndex)
         full[opposite] = partner.copy(seatIndex = opposite)
+    } else if (teamMode) {
+        // Assign humans across opposing teams first (0 vs 1, then 2, 3) so 2 humans face each other with bot partners.
+        val humans = full.filter { !it.isBot }.toMutableList()
+        val bots = full.filter { it.isBot }.toMutableList()
+        if (isPublicMatchmaking) {
+            humans.shuffle(random)
+            bots.shuffle(random)
+        }
+        val ordered = (humans + bots).mapIndexed { index, seat -> seat.copy(seatIndex = index) }
+        full.clear()
+        full.addAll(ordered)
     }
     check(full.distinctBy { it.playerId }.size == 4) { "Invalid player IDs." }
     return copy(status = RoomStatus.IN_GAME, seats = full)

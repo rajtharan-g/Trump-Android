@@ -69,6 +69,15 @@ import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
+private val TimerGold = Color(0xFFE9BA54)
+private val TimerAmber = Color(0xFFD98A3A)
+private val TimerCoral = Color(0xFFD4524B)
+
+enum class SeatTeam(val symbol: String, val header: Color, val avatar: Color, val progress: Color) {
+    OURS("◆", CardBackTop, CardBackBottom, Color(0xFF8CC8F8)),
+    THEIRS("♣", Color(0xFF773447), Color(0xFF492032), Color(0xFFECA2B5))
+}
+
 @Composable
 fun PlayerSeatBadge(
     player: Player,
@@ -88,7 +97,8 @@ fun PlayerSeatBadge(
     isCurrentUser: Boolean = false,
     isAway: Boolean = false,
     showOnlineStatus: Boolean = false,
-    onMyTeam: Boolean = false,
+    team: SeatTeam? = null,
+    compactTeamStat: String? = null,
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
@@ -142,12 +152,16 @@ fun PlayerSeatBadge(
             turnScale.animateTo(1f, tween(240))
         }
     }
-    val pipeTrackColor = tc.goldAccent.copy(alpha = 0.22f)
+    val pipeTrackColor = if (tc.isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        EspressoBtnTop.copy(alpha = 0.16f)
+    }
 
     // Team identity stays fixed. The perimeter timer marks the active seat.
-    val goldHeader = isActiveTurn && !onMyTeam
+    val goldHeader = isActiveTurn && team == null
     val bidColor = when {
-        onMyTeam -> tc.textPrimary
+        team != null -> tc.textPrimary
         bid == null -> tc.textSecondary
         tricksWon == bid -> tc.success
         tricksWon > bid -> tc.danger
@@ -160,7 +174,7 @@ fun PlayerSeatBadge(
         Color(0xFF6B3F24),
         Color(0xFF1E6A52)
     )
-    val avatarColor = if (onMyTeam) CardBackBottom else avatarColors[player.seatIndex.coerceIn(0, avatarColors.lastIndex)]
+    val avatarColor = team?.avatar ?: avatarColors[player.seatIndex.coerceIn(0, avatarColors.lastIndex)]
     val avatarShape = RoundedCornerShape(9.dp)
 
     val isBotControlled = (player.isBot || player.isAutoBot) && !isCurrentUser
@@ -223,15 +237,15 @@ fun PlayerSeatBadge(
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = when {
-                onMyTeam -> tc.elevatedSurface
+                team != null -> tc.elevatedSurface
                 isActiveTurn -> tc.seatBadgeBg
                 else -> tc.elevatedSurface.copy(alpha = 0.96f)
             },
             border = BorderStroke(
-                width = if (isActiveTurn) 2.dp else 1.2.dp,
+                width = 1.2.dp,
                 color = when {
-                    onMyTeam -> if (isActiveTurn) tc.brightGold else tc.border
-                    isActiveTurn -> Color(0xFFD4AF37).copy(alpha = turnGlowAlpha)
+                    team != null -> if (isActiveTurn) team.progress.copy(alpha = 0.48f) else tc.border.copy(alpha = 0.85f)
+                    isActiveTurn -> Color(0xFFD4AF37).copy(alpha = 0.45f * turnGlowAlpha)
                     else -> tc.border
                 }
             ),
@@ -249,7 +263,7 @@ fun PlayerSeatBadge(
                         .height(22.dp)
                         .background(
                             when {
-                                onMyTeam -> CardBackTop
+                                team != null -> team.header
                                 goldHeader -> lerp(BrassGold, Color(0xFFF3D17A), turnGlowAlpha)
                                 else -> EspressoBtnTop.copy(alpha = 0.88f)
                             }
@@ -259,8 +273,8 @@ fun PlayerSeatBadge(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = if (onMyTeam) "◆" else headerSymbol,
-                        color = if (onMyTeam) tc.brightGold else Color.Unspecified,
+                        text = team?.symbol ?: headerSymbol,
+                        color = team?.progress ?: Color.Unspecified,
                         fontSize = 10.sp,
                         lineHeight = 12.sp
                     )
@@ -387,8 +401,10 @@ fun PlayerSeatBadge(
                                 modifier = Modifier.padding(horizontal = 3.dp)
                             )
                             Text(
-                                text = stringResource(R.string.player_seat_badge_pts, totalScore),
-                                color = if (totalScore >= 0) tc.goldAccent else tc.danger,
+                                text = if (compactTeamStat != null) "${team?.symbol} $compactTeamStat"
+                                    else stringResource(R.string.player_seat_badge_pts, totalScore),
+                                color = if (compactTeamStat != null) tc.textPrimary
+                                    else if (totalScore >= 0) tc.goldAccent else tc.danger,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
@@ -404,8 +420,9 @@ fun PlayerSeatBadge(
         // Clockwise Animated Timer Perimeter around the ENTIRE Player Pod
         if (isActiveTurn) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val strokePx = 4.6.dp.toPx()
-                val inset = strokePx / 2f
+                val strokePx = 3.4.dp.toPx()
+                val glowStrokePx = 5.6.dp.toPx()
+                val inset = glowStrokePx / 2f
                 val left = inset
                 val top = inset
                 val right = size.width - inset
@@ -433,11 +450,17 @@ fun PlayerSeatBadge(
                 )
 
                 val progress = timerProgressAnim.value.coerceIn(0f, 1f)
-                val amber = Color(0xFFE88B32)
+                val steadyGold = when {
+                    team == SeatTeam.OURS -> tc.brightGold
+                    tc.isDark -> TimerGold
+                    else -> tc.goldAccent
+                }
+                val warnAmber = TimerAmber
+                val urgentRed = if (tc.isDark) tc.danger else TimerCoral
                 val pipeColor = when {
-                    progress >= 0.5f -> tc.goldAccent
-                    progress >= 0.2f -> lerp(amber, tc.goldAccent, ((progress - 0.2f) / 0.3f).coerceIn(0f, 1f))
-                    else -> lerp(tc.danger, amber, progress / 0.2f)
+                    progress >= 0.45f -> steadyGold
+                    progress >= 0.18f -> lerp(warnAmber, steadyGold, ((progress - 0.18f) / 0.27f).coerceIn(0f, 1f))
+                    else -> lerp(urgentRed, warnAmber, (progress / 0.18f).coerceIn(0f, 1f))
                 }
                 val measure = PathMeasure().apply { setPath(fullPath, false) }
                 val totalLength = measure.length
@@ -451,8 +474,13 @@ fun PlayerSeatBadge(
                     )
                     drawPath(
                         path = activePath,
-                        color = pipeColor.copy(alpha = turnGlowAlpha),
-                        style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                        color = pipeColor.copy(alpha = 0.24f * turnGlowAlpha),
+                        style = Stroke(width = glowStrokePx, cap = StrokeCap.Round)
+                    )
+                    drawPath(
+                        path = activePath,
+                        color = pipeColor.copy(alpha = 0.96f),
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
                 }
             }
