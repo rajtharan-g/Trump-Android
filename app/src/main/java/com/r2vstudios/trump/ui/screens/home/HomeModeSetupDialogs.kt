@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.home
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -172,7 +173,7 @@ internal fun PlayOnlineSetupDialog(
     onlinePlayersCount: Int,
     isNetworkOnline: Boolean,
     onSelectRounds: (Int) -> Unit,
-    onPlay: () -> Unit,
+    onPlay: (QuickMode) -> Unit,
     onPracticeOffline: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -223,8 +224,11 @@ internal fun PlayOnlineSetupDialog(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+            var teams by rememberSaveable { mutableStateOf(false) }
+            PlayModePicker(teamMode = teams, teamLabel = "2×2") { teams = it }
             Text(
-                text = stringResource(R.string.home_mode_setup_dialogs_4_player_table_smart_bots_fill_open),
+                text = if (teams) "Teams are assigned at random. Bots fill open seats."
+                    else stringResource(R.string.home_mode_setup_dialogs_4_player_table_smart_bots_fill_open),
                 color = tc.textSecondary,
                 fontSize = 13.sp
             )
@@ -235,7 +239,7 @@ internal fun PlayOnlineSetupDialog(
                 tone = TactileButtonTone.PRIMARY,
                 height = 48.dp,
                 enabled = isNetworkOnline,
-                onClick = onPlay,
+                onClick = { onPlay(if (teams) QuickMode.TEAM else QuickMode.INDIVIDUAL) },
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 14.dp,
                 leadingContent = {

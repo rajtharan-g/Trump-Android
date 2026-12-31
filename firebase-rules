@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+usage() {
+    cat <<'HELP'
+Usage: ./firebase-rules login|status
+       ./firebase-rules dev|prod [preview|diff|deploy]
+
+  login   Sign in once in the browser using Google Cloud CLI.
+  status  Show the active Google Cloud account.
+
+  dev    trump-dev
+  prod   trump-576bd
+
+  preview  Check the local rules offline (default).
+  diff     Read live rules and show changes.
+  deploy   Show changes, confirm the project, publish RTDB rules and verify.
+
+Live commands use FIREBASE_ACCESS_TOKEN, an authenticated gcloud session,
+or a hidden prompt for a short-lived Google OAuth access token.
+HELP
+}
+# Keep the project command independent of shell profile changes.
+if [ -x "$HOME/google-cloud-sdk/bin/gcloud" ]; then
+    export PATH="$HOME/google-cloud-sdk/bin:$PATH"
+    runtime="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3.12"
+    if [ -z "${CLOUDSDK_PYTHON:-}" ] && [ -x "$runtime" ]; then
+        export CLOUDSDK_PYTHON="$runtime"
+    fi
+fi
+export CLOUDSDK_CORE_DISABLE_USAGE_REPORTING=true
+export CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK=true
+case ${1:-} in
+    login|status)
+        [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+        command -v gcloud >/dev/null 2>&1 || { echo "Google Cloud CLI is missing." >&2; exit 1; }
+        if [ "$1" = login ]; then
+            exec gcloud auth login --brief
+        fi
+        exec gcloud auth list
+        ;;
+    -h|--help|'') usage; exit 0 ;;
+    dev) project=trump-dev ;;
+    prod) project=trump-576bd ;;
+    *) usage >&2; exit 2 ;;
+esac
+[ "$#" -le 2 ] || { usage >&2; exit 2; }
+case ${2-preview} in
+    preview) action=preview ;;
+    diff) action=diff ;;
+    deploy) action=publish ;;
+    *) usage >&2; exit 2 ;;
+esac
+cd "$(dirname "$0")"
+if [ "$action" != preview ] && [ -z "${FIREBASE_ACCESS_TOKEN:-}" ] && command -v gcloud >/dev/null 2>&1; then
+    printf 'Using the active gcloud account for %s.\n' "$project"
+    FIREBASE_ACCESS_TOKEN=$(gcloud auth print-access-token --quiet) || {
+        echo "Run ./firebase-rules login to sign in." >&2
+        exit 1
+    }
+    export FIREBASE_ACCESS_TOKEN
+fi
+exec python3 scripts/rtdb-rules.py "$project" "$action"

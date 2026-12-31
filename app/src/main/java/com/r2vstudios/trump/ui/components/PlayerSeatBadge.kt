@@ -63,6 +63,8 @@ import com.r2vstudios.trump.domain.model.Player
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
+import com.r2vstudios.trump.ui.theme.CardBackTop
+import com.r2vstudios.trump.ui.theme.CardBackBottom
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
 import com.r2vstudios.trump.ui.theme.TrumpTheme
@@ -86,6 +88,7 @@ fun PlayerSeatBadge(
     isCurrentUser: Boolean = false,
     isAway: Boolean = false,
     showOnlineStatus: Boolean = false,
+    onMyTeam: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
@@ -141,7 +144,10 @@ fun PlayerSeatBadge(
     }
     val pipeTrackColor = tc.goldAccent.copy(alpha = 0.22f)
 
+    // Team identity stays fixed. The perimeter timer marks the active seat.
+    val goldHeader = isActiveTurn && !onMyTeam
     val bidColor = when {
+        onMyTeam -> tc.textPrimary
         bid == null -> tc.textSecondary
         tricksWon == bid -> tc.success
         tricksWon > bid -> tc.danger
@@ -154,7 +160,7 @@ fun PlayerSeatBadge(
         Color(0xFF6B3F24),
         Color(0xFF1E6A52)
     )
-    val avatarColor = avatarColors[player.seatIndex.coerceIn(0, avatarColors.lastIndex)]
+    val avatarColor = if (onMyTeam) CardBackBottom else avatarColors[player.seatIndex.coerceIn(0, avatarColors.lastIndex)]
     val avatarShape = RoundedCornerShape(9.dp)
 
     val isBotControlled = (player.isBot || player.isAutoBot) && !isCurrentUser
@@ -216,10 +222,18 @@ fun PlayerSeatBadge(
     ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = if (isActiveTurn) tc.seatBadgeBg else tc.elevatedSurface.copy(alpha = 0.96f),
+            color = when {
+                onMyTeam -> tc.elevatedSurface
+                isActiveTurn -> tc.seatBadgeBg
+                else -> tc.elevatedSurface.copy(alpha = 0.96f)
+            },
             border = BorderStroke(
                 width = if (isActiveTurn) 2.dp else 1.2.dp,
-                color = if (isActiveTurn) Color(0xFFD4AF37).copy(alpha = turnGlowAlpha) else tc.border
+                color = when {
+                    onMyTeam -> if (isActiveTurn) tc.brightGold else tc.border
+                    isActiveTurn -> Color(0xFFD4AF37).copy(alpha = turnGlowAlpha)
+                    else -> tc.border
+                }
             ),
             shadowElevation = if (isActiveTurn) 10.dp else 3.dp,
             modifier = Modifier
@@ -234,22 +248,26 @@ fun PlayerSeatBadge(
                         .fillMaxWidth()
                         .height(22.dp)
                         .background(
-                            if (isActiveTurn) lerp(BrassGold, Color(0xFFF3D17A), turnGlowAlpha)
-                            else EspressoBtnTop.copy(alpha = 0.88f)
+                            when {
+                                onMyTeam -> CardBackTop
+                                goldHeader -> lerp(BrassGold, Color(0xFFF3D17A), turnGlowAlpha)
+                                else -> EspressoBtnTop.copy(alpha = 0.88f)
+                            }
                         )
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = headerSymbol,
+                        text = if (onMyTeam) "◆" else headerSymbol,
+                        color = if (onMyTeam) tc.brightGold else Color.Unspecified,
                         fontSize = 10.sp,
                         lineHeight = 12.sp
                     )
                     Text(
                         text = headerTitle,
                         modifier = if (seatStatus != null) Modifier.weight(1f) else Modifier,
-                        color = if (isActiveTurn) EspressoBtnTop else EspressoBtnText,
+                        color = if (goldHeader) EspressoBtnTop else EspressoBtnText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -258,7 +276,7 @@ fun PlayerSeatBadge(
                     )
                     if (seatStatus != null) {
                         val emphasizeActiveBotIcon =
-                            isActiveTurn && seatStatusIcon == Icons.Filled.SmartToy
+                            goldHeader && seatStatusIcon == Icons.Filled.SmartToy
                         Box(
                             modifier = Modifier
                                 .size(16.dp)

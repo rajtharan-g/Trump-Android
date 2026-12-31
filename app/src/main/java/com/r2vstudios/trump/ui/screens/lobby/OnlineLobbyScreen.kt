@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.lobby
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -101,6 +102,7 @@ import kotlinx.coroutines.delay
 fun OnlineLobbyScreen(
     viewModel: OnlineLobbyViewModel,
     autoQuickMatch: Boolean,
+    quickMode: QuickMode,
     autoCreateRoom: Boolean = false,
     autoJoinCode: String = "",
     initialDeals: Int = 3,
@@ -139,12 +141,12 @@ fun OnlineLobbyScreen(
         showLeaveConfirm = true
     }
 
-    LaunchedEffect(autoQuickMatch, autoCreateRoom, autoJoinCode, selectedDeals, isNetworkOnline) {
+    LaunchedEffect(autoQuickMatch, quickMode, autoCreateRoom, autoJoinCode, selectedDeals, isNetworkOnline) {
         if (room != null || !viewModel.isOnlineAvailable || !isNetworkOnline) return@LaunchedEffect
         val cleanedInvite = extractRoomInviteCode(autoJoinCode)
         when {
             cleanedInvite.length >= 4 -> viewModel.joinRoom(cleanedInvite)
-            autoQuickMatch -> viewModel.startQuickMatch(selectedDeals)
+            autoQuickMatch -> viewModel.startQuickMatch(selectedDeals, quickMode)
             autoCreateRoom -> viewModel.createPrivateRoom(selectedDeals)
         }
     }
@@ -299,7 +301,7 @@ fun OnlineLobbyScreen(
                             }
                         } else {
                             Button(
-                                onClick = { viewModel.startQuickMatch(selectedDeals) },
+                                onClick = { viewModel.startQuickMatch(selectedDeals, quickMode) },
                                 enabled = viewModel.isOnlineAvailable && isNetworkOnline,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
@@ -483,7 +485,10 @@ fun OnlineLobbyScreen(
                     if (activeRoom.isPublicMatchmaking) {
                         val seatedCount = activeRoom.seats.size
                         Text(
-                            text = stringResource(R.string.online_lobby_of_4_seats_filled, seatedCount),
+                            text = when (activeRoom.quickMode) {
+                                QuickMode.INDIVIDUAL -> stringResource(R.string.online_lobby_of_4_seats_filled, seatedCount)
+                                QuickMode.TEAM -> "2×2 · Random teams · $seatedCount/4 players"
+                            },
                             color = tc.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -669,15 +674,23 @@ fun OnlineLobbyScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     val label = option?.displayName ?: "Keep opposite seats"
-                                    val picked = partner?.playerId == option?.playerId
+                                    val picked = selected == option?.playerId
                                     Text(if (picked) "✓  $label" else label,
                                         color = if (picked) tc.goldAccent else tc.textPrimary)
                                 }
                             }
                         }
+                        val partnerLeft = teams && selected != null && partner == null
+                        if (partnerLeft) {
+                            Text("Your partner left. Choose another option.", color = tc.textSecondary)
+                        }
+                        val waiting = activeRoom.waitingForReady
+                        if (waiting > 0) {
+                            Text("Waiting for $waiting to tap Ready", color = tc.textSecondary, fontSize = 13.sp)
+                        }
                         Button(
                             onClick = { viewModel.startMatchWithBotFill(teams, partner?.playerId.takeIf { teams }) },
-                            enabled = !isBusy,
+                            enabled = !isBusy && waiting == 0 && !partnerLeft,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = tc.primaryBtnTop,

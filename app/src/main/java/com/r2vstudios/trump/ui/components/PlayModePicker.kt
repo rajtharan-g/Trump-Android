@@ -21,7 +21,11 @@ import androidx.compose.ui.unit.sp
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 @Composable
-internal fun PlayModePicker(teamMode: Boolean, enabled: Boolean = true, onSelect: (Boolean) -> Unit) {
+internal fun PlayModePicker(
+    teamMode: Boolean,
+    enabled: Boolean = true,
+    teamLabel: String = "Team · 2 vs 2",
+    onSelect: (Boolean) -> Unit) {
     val tc = TrumpTheme.colors
     val shape = RoundedCornerShape(10.dp)
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -39,7 +43,7 @@ internal fun PlayModePicker(teamMode: Boolean, enabled: Boolean = true, onSelect
                 )
             ) {
                 Text(
-                    text = if (teams) "Team · 2 vs 2" else "Individual",
+                    text = if (teams) teamLabel else "Individual",
                     color = if (selected) tc.setupSelectionText else tc.textSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,

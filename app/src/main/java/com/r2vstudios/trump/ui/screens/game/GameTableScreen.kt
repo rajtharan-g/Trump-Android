@@ -377,32 +377,54 @@ fun GameTableScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                SharedCardStack(
-                    cardCount = currentState.hands.values.maxOfOrNull { it.size } ?: 0,
-                    style = preferences.cardBackStyle
-                )
-                Box(contentAlignment = Alignment.Center) {
-                    PlayerSeatBadge(
-                        player = if (currentState.config.teamMode) topPlayer.copy(name = "🤝 ${topPlayer.name}") else topPlayer,
-                        bid = currentState.bids[topPlayer.id],
-                        tricksWon = currentState.tricksWon[topPlayer.id] ?: 0,
-                        totalScore = currentState.scores[topPlayer.id] ?: 0,
-                        isActiveTurn = hasActiveTurn && currentState.activePlayerId == topPlayer.id,
-                        dimInactive = hasActiveTurn,
-                        isTrickLeader = currentState.roundStarterId == topPlayer.id,
-                        isBiddingPhase = currentState.phase == GamePhase.BIDDING,
-                        timerSecondsRemaining = activeTimerRemaining,
-                        timerTotalSeconds = activeTimerTotal,
-                        animateFullCountdown = topPlayer.isBot,
-                        isAway = topPlayer.id in awayPlayerIds,
-                        showOnlineStatus = isOnlineTable
+                val cards = currentState.hands.values.maxOfOrNull { it.size } ?: 0
+                val topSeat: @Composable () -> Unit = {
+                    Box(contentAlignment = Alignment.Center) {
+                        PlayerSeatBadge(
+                            player = topPlayer,
+                            bid = currentState.bids[topPlayer.id],
+                            tricksWon = currentState.tricksWon[topPlayer.id] ?: 0,
+                            totalScore = currentState.scores[topPlayer.id] ?: 0,
+                            isActiveTurn = hasActiveTurn && currentState.activePlayerId == topPlayer.id,
+                            dimInactive = hasActiveTurn && !currentState.config.teamMode,
+                            onMyTeam = currentState.config.teamMode,
+                            isTrickLeader = currentState.roundStarterId == topPlayer.id,
+                            isBiddingPhase = currentState.phase == GamePhase.BIDDING,
+                            timerSecondsRemaining = activeTimerRemaining,
+                            timerTotalSeconds = activeTimerTotal,
+                            animateFullCountdown = topPlayer.isBot,
+                            isAway = topPlayer.id in awayPlayerIds,
+                            showOnlineStatus = isOnlineTable
+                        )
+                        EmoteBubble(
+                            emote = activeEmotes[topPlayer.id],
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(x = if (currentState.config.teamMode) 8.dp else 92.dp)
+                        )
+                    }
+                }
+                if (currentState.config.teamMode) {
+                    TeamTablePanel(
+                        state = currentState,
+                        viewerId = bottomPlayer.id,
+                        partner = topPlayer,
+                        cards = cards,
+                        style = preferences.cardBackStyle,
+                        emotes = activeEmotes,
+                        viewerTurn = isBottomPlayersTurn,
+                        enabled = !isPrivacyShieldActive && (!isOnlineTable || isNetworkOnline),
+                        onHighFive = { emoji ->
+                            if (preferences.vibrateEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            viewModel.sendEmote(emoji, "High five")
+                        },
+                        seat = topSeat
                     )
-                    EmoteBubble(
-                        emote = activeEmotes[topPlayer.id],
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .offset(x = 92.dp)
-                    )
+                } else {
+                    SharedCardStack(cardCount = cards, style = preferences.cardBackStyle)
+                    topSeat()
                 }
             }
 
@@ -555,7 +577,8 @@ fun GameTableScreen(
                             tricksWon = currentState.tricksWon[bottomPlayer.id] ?: 0,
                             totalScore = currentState.scores[bottomPlayer.id] ?: 0,
                             isActiveTurn = hasActiveTurn && currentState.activePlayerId == bottomPlayer.id,
-                            dimInactive = hasActiveTurn,
+                            dimInactive = hasActiveTurn && !currentState.config.teamMode,
+                            onMyTeam = currentState.config.teamMode,
                             isTrickLeader = currentState.roundStarterId == bottomPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                             timerSecondsRemaining = activeTimerRemaining,
@@ -1008,11 +1031,11 @@ private fun TopTableBar(
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (state.config.teamMode) {
-                        val ready = state.sideOf(viewerId).all { it.id in state.bids }
-                        val target = if (ready) state.sideBid(viewerId).toString() else "?"
-                        val won = state.sideWon(viewerId)
-                        Text("2v2 · Us $won/$target", fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            color = if (ready && won > state.sideBid(viewerId)) tc.danger else tc.textPrimary)
+                        val opponent = state.players.first { it !in state.sideOf(viewerId) }
+                        Text(
+                            stringResource(R.string.team_score_line, state.scores[viewerId] ?: 0, state.scores[opponent.id] ?: 0),
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tc.textPrimary
+                        )
                     } else if (hasBids) {
                         Text("•", color = tc.textSecondary, fontSize = 10.sp)
                         val bidTotalColor = when {
@@ -1556,7 +1579,7 @@ private fun LiveScoreSheetDialog(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "${index + 1}. ${displayNameWithoutBotMarker(player.name)}" + if (isMe && state.config.teamMode) " (Us)" else if (isMe) " (You)" else "",
+                                    text = (if (state.teamsTied) "" else "${index + 1}. ") + displayNameWithoutBotMarker(player.name) + if (isMe && state.config.teamMode) " (Us)" else if (isMe) " (You)" else "",
                                     color = tc.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = if (isMe) FontWeight.ExtraBold else FontWeight.SemiBold,

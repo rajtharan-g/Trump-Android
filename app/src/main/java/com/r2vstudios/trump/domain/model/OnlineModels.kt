@@ -31,6 +31,20 @@ data class TableEmote(
 )
 
 @Serializable
+enum class QuickMode {
+    INDIVIDUAL, TEAM;
+
+    val teams get() = this != INDIVIDUAL
+}
+
+internal data class QuickQueue(val rounds: Int, val mode: QuickMode) {
+    val key get() = if (mode.teams) "${mode.name}_$rounds" else rounds.toString()
+
+    fun accepts(room: OnlineRoom) = room.isPublicMatchmaking && room.totalRounds == rounds &&
+        room.quickMode == mode && room.status == RoomStatus.WAITING
+}
+
+@Serializable
 data class OnlineRoom(
     val roomCode: String = "",
     val hostId: String = "",
@@ -39,5 +53,11 @@ data class OnlineRoom(
     val status: RoomStatus = RoomStatus.WAITING,
     val seats: List<OnlineSeat> = emptyList(),
     val createdAtMs: Long = 0L,
-    val expiresAtMs: Long = 0L
-)
+    val expiresAtMs: Long = 0L,
+    val quickMode: QuickMode = QuickMode.INDIVIDUAL
+) {
+    internal val queue get() = QuickQueue(totalRounds, quickMode)
+
+    val waitingForReady: Int
+        get() = if (isPublicMatchmaking) 0 else seats.count { !it.isBot && it.playerId != hostId && !it.isReady }
+}

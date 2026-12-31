@@ -23,7 +23,9 @@ interface AuthRepository {
     suspend fun unlinkAuthProvider(providerId: String): Result<UserProfile>
     suspend fun signOut()
     suspend fun deleteAccount(
-        reauthenticate: suspend (Set<String>) -> ProviderReauthentication
+        expectedUid: String,
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication,
+        removeData: suspend () -> Unit
     ): Result<Unit>
 }
 

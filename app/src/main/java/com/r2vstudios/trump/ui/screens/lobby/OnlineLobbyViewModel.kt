@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.lobby
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -79,7 +80,7 @@ class OnlineLobbyViewModel(
         }
     }
 
-    fun startQuickMatch(totalRounds: Int = 3) {
+    fun startQuickMatch(totalRounds: Int = 3, mode: QuickMode = QuickMode.INDIVIDUAL) {
         if (_currentRoom.value != null || _isBusy.value) return
         quickMatchJob?.cancel()
         quickMatchJob = viewModelScope.launch {
@@ -90,7 +91,7 @@ class OnlineLobbyViewModel(
                 _isBusy.value = false
                 return@launch
             }
-            onlineMatchRepository.findOrJoinQuickMatch(user, totalRounds)
+            onlineMatchRepository.findOrJoinQuickMatch(user, totalRounds, mode)
                 .onSuccess { room ->
                     FirebaseAnalyticsEvents.log(appContext, "matchmaking_completed") {
                         putInt("round_count", totalRounds)
@@ -170,7 +171,7 @@ class OnlineLobbyViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
-            onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode, teamMode, partnerId)
+            onlineMatchRepository.fillEmptySeatsWithBotsAndStart(room.roomCode, if (room.isPublicMatchmaking) room.quickMode.teams else teamMode, partnerId)
                 .onFailure {
                     _errorMessage.value = errorText("start_room", it)
                     startingRoomCode = null
@@ -320,7 +321,7 @@ class OnlineLobbyViewModel(
                     }
                 } else if (room != null &&
                     room.isPublicMatchmaking &&
-                    room.seats.size >= 4 &&
+                    (room.seats.size >= 4 || previous?.hostId != room.hostId && countdownJob?.isActive != true) &&
                     room.hostId == _currentUser.value?.uid
                 ) {
                     startMatchWithBotFill()

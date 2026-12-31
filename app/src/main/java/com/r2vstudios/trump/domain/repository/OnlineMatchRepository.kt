@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.domain.repository
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import com.r2vstudios.trump.domain.model.Card
 import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.OnlineRoom
@@ -11,7 +12,7 @@ interface OnlineMatchRepository {
     val isOnlineBackendAvailable: Boolean
     val hasRealtimeDatabaseConfigured: Boolean
 
-    suspend fun findOrJoinQuickMatch(user: UserProfile, totalRounds: Int = 3): Result<OnlineRoom>
+    suspend fun findOrJoinQuickMatch(user: UserProfile, totalRounds: Int = 3, mode: QuickMode = QuickMode.INDIVIDUAL): Result<OnlineRoom>
     suspend fun createRoom(host: UserProfile, totalRounds: Int = 3): Result<OnlineRoom>
     suspend fun joinRoom(roomCode: String, user: UserProfile): Result<OnlineRoom>
     suspend fun toggleReady(roomCode: String, playerId: String, ready: Boolean): Result<Unit>
@@ -20,6 +21,7 @@ interface OnlineMatchRepository {
     suspend fun closeRoom(roomCode: String, playerId: String)
 
     fun observeRoom(roomCode: String): Flow<OnlineRoom?>
+    fun observeHostId(roomCode: String): Flow<String?>
     fun observeMatchState(roomCode: String): Flow<MatchState?>
     fun observeOnlinePlayersCount(uid: String?): Flow<Int>
     suspend fun hasOtherOnlinePlayers(uid: String): Boolean?

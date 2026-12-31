@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -202,29 +201,32 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun deleteAccount(
-        reauthenticate: suspend (Set<String>) -> ProviderReauthentication
+        expectedUid: String,
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication,
+        removeData: suspend () -> Unit
     ): Result<Unit> {
         if (!isFirebaseConfigured) {
-            return localFallback.deleteAccount(reauthenticate)
+            return localFallback.deleteAccount(expectedUid, reauthenticate, removeData)
         }
         return runCatching {
             val auth = FirebaseAuth.getInstance()
             val user = auth.currentUser
                 ?: error("No signed-in user to delete.")
-            try {
-                user.delete().await()
-            } catch (e: FirebaseAuthRecentLoginRequiredException) {
-                val linkedProviderIds = user.providerData.mapNotNull { it.providerId.takeIf(String::isNotBlank) }.toSet()
-                val credential = reauthenticate(linkedProviderIds)
+            check(user.uid == expectedUid) { "Account changed. Please try again." }
+            if (!user.isAnonymous || user.hasExternalSignInProvider()) {
+                val providers = user.providerData.map { it.providerId }.toSet()
+                val credential = reauthenticate(providers)
                 val authCredential = when (credential.providerId) {
                     GoogleAuthProvider.PROVIDER_ID -> GoogleAuthProvider.getCredential(credential.token, null)
                     PlayGamesAuthProvider.PROVIDER_ID -> PlayGamesAuthProvider.getCredential(credential.token)
-                    else -> throw IllegalStateException("Reconnect a linked sign-in method and try again.", e)
+                    else -> error("Reconnect a linked sign-in method and try again.")
                 }
                 user.reauthenticate(authCredential).await()
-                user.delete().await()
             }
-            auth.signOut()
+            check(auth.currentUser?.uid == expectedUid) { "Account changed. Please try again." }
+            removeData()
+            user.delete().await()
+            if (auth.currentUser?.uid == expectedUid) auth.signOut()
             Unit
         }
     }

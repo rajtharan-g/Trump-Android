@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.home
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -120,7 +121,7 @@ fun HomeHubScreen(
     onResumeLocalMatch: () -> Unit,
     onDiscardLocalMatch: () -> Unit,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
-    onQuickMatch: (Int) -> Unit,
+    onQuickMatch: (Int, QuickMode) -> Unit,
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit,
     onSoloMatch: (Int, BotDifficulty, Boolean) -> Unit,

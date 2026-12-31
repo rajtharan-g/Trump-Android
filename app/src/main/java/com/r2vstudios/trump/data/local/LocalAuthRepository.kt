@@ -97,9 +97,12 @@ class LocalAuthRepository(
     }
 
     override suspend fun deleteAccount(
-        reauthenticate: suspend (Set<String>) -> ProviderReauthentication
-    ): Result<Unit> {
+        expectedUid: String,
+        reauthenticate: suspend (Set<String>) -> ProviderReauthentication,
+        removeData: suspend () -> Unit
+    ): Result<Unit> = runCatching {
+        check(_currentUser.value.uid == expectedUid) { "Account changed. Please try again." }
+        removeData()
         signOut()
-        return Result.success(Unit)
     }
 }

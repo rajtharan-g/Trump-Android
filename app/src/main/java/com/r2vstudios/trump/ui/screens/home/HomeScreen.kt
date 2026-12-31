@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.home
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -180,7 +181,7 @@ fun HomeScreen(
     onResumeLocalMatch: () -> Unit = {},
     onDiscardLocalMatch: () -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
-    onQuickMatch: (Int) -> Unit,
+    onQuickMatch: (Int, QuickMode) -> Unit,
     onPrivateRoom: (Int) -> Unit,
     onJoinRoomCode: (String) -> Unit = {},
     onSoloMatch: (Int, BotDifficulty, Boolean) -> Unit,
@@ -856,7 +857,7 @@ fun HomeScreen(
             onSelectRounds = { selectedRounds = it },
             onPlay = {
                 showOnlineSetupDialog = false
-                onQuickMatch(selectedRounds)
+                onQuickMatch(selectedRounds, it)
             },
             onPracticeOffline = {
                 showOnlineSetupDialog = false

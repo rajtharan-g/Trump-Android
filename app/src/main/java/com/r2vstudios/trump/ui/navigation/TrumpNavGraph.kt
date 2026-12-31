@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.navigation
 
+import com.r2vstudios.trump.domain.model.QuickMode
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -82,7 +83,7 @@ private object Routes {
     const val WELCOME_AUTH = "welcome_auth"
     const val FIRST_PLAY = "first_play"
     const val HOME = "home"
-    const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}"
+    const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}&quickMode={quickMode}"
     const val ONLINE_GAME = "online_game/{roomCode}"
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
@@ -97,8 +98,9 @@ private object Routes {
         quick: Boolean,
         inviteCode: String = "",
         deals: Int = 3,
-        create: Boolean = false
-    ) = "online_lobby/$quick?inviteCode=$inviteCode&deals=$deals&create=$create"
+        create: Boolean = false,
+        mode: QuickMode = QuickMode.INDIVIDUAL
+    ) = "online_lobby/$quick?inviteCode=$inviteCode&deals=$deals&create=$create&quickMode=${mode.name}"
 
     fun onlineGame(roomCode: String) = "online_game/$roomCode"
 }
@@ -413,9 +415,9 @@ fun TrumpNavGraph(
                 },
                 onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
                 onUpdatePreferences = { container.updatePreferences(it) },
-                onQuickMatch = { rounds ->
+                onQuickMatch = { rounds, mode ->
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "quick_match"); putInt("round_count", rounds) }
-                    navController.navigate(Routes.onlineLobby(quick = true, deals = rounds))
+                    navController.navigate(Routes.onlineLobby(quick = true, deals = rounds, mode = mode))
                 },
                 onPrivateRoom = { rounds ->
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "private_room"); putInt("round_count", rounds) }
@@ -485,6 +487,7 @@ fun TrumpNavGraph(
         composable(
             route = Routes.ONLINE_LOBBY,
             arguments = listOf(
+                navArgument("quickMode") { type = NavType.StringType; defaultValue = QuickMode.INDIVIDUAL.name },
                 navArgument("quick") { type = NavType.BoolType },
                 navArgument("inviteCode") {
                     type = NavType.StringType
@@ -516,6 +519,7 @@ fun TrumpNavGraph(
             OnlineLobbyScreen(
                 viewModel = lobbyViewModel,
                 autoQuickMatch = quick,
+                quickMode = QuickMode.valueOf(backStackEntry.arguments?.getString("quickMode") ?: QuickMode.INDIVIDUAL.name),
                 autoCreateRoom = create,
                 autoJoinCode = inviteCode,
                 initialDeals = rounds,

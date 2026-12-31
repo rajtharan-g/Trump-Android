@@ -176,12 +176,9 @@ class LocalStatsRepository(
             return MatchXpBreakdown(0, 0, 0, 0, 0, noRewardMessage = "No rewards: a bot finished this seat after you left.")
         }
 
-        val sortedStandings = finalState.standings(localPlayerId)
-        val rankPosition = if (finalState.config.teamMode && finalState.scores.values.distinct().size == 1) 1
-            else sortedStandings.indexOfFirst { it.id == localPlayerId } + 1
+        val rankPosition = finalState.historyRank(localPlayerId)
         val myScore = finalState.scores[localPlayerId] ?: 0
-        val wonMatch = rankPosition == 1 && (!finalState.config.teamMode ||
-            sortedStandings.drop(1).all { (finalState.scores[it.id] ?: 0) < myScore })
+        val wonMatch = rankPosition == 1
 
         var exactHits = 0
         var zeroHits = 0
@@ -235,7 +232,11 @@ class LocalStatsRepository(
             if (exactBidCoins > 0) put("match_${finalState.matchId}_exact", exactBidCoins)
             if (dailyQuestCoins > 0) put("daily_quest_${dailyQuest?.id}_$todayEpochDay", dailyQuestCoins)
         }
-        val newWinStreak = if (wonMatch) current.currentWinStreak + 1 else 0
+        val newWinStreak = when {
+            wonMatch -> current.currentWinStreak + 1
+            finalState.teamsTied -> current.currentWinStreak
+            else -> 0
+        }
         val newGamesWon = current.gamesWon + if (wonMatch) 1 else 0
         val xpAwards = buildMap {
             put("match_${finalState.matchId}", xpBreakdown.totalXp - xpBreakdown.dailyStreakXp)

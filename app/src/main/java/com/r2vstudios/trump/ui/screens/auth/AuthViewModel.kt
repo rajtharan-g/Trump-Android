@@ -198,11 +198,14 @@ class AuthViewModel(
             var dataRemoved = false
             var deletionCompleted = false
             runCatching {
-                if (statsRepository != null) {
-                    statsRepository.deleteUserData(uid)
-                    dataRemoved = true
+                val removeData: suspend () -> Unit = {
+                    if (statsRepository != null) {
+                        statsRepository.deleteUserData(uid)
+                        dataRemoved = true
+                    }
                 }
-                if (current != null) authRepository.deleteAccount(reauthenticate).getOrThrow()
+                if (current == null) removeData()
+                else authRepository.deleteAccount(uid, reauthenticate, removeData).getOrThrow()
                 appContext?.let { context ->
                     if (authRepository.isFirebaseConfigured) {
                         LocalStorage(context).saveCurrentProfile(null)

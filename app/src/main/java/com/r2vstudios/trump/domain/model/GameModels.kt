@@ -107,7 +107,7 @@ data class MatchConfig(
             botDifficulty = BotDifficulty.HARD,
             onlineRoomCode = roomCode,
             localPlayerId = hostId,
-            teamMode = teamMode && !isPublic
+            teamMode = teamMode
         )
     }
 }
@@ -139,6 +139,11 @@ data class MatchState(
 
     fun playerById(id: String): Player? = players.firstOrNull { it.id == id }
 
+    fun hasOnlineSeat(roomCode: String, uid: String): Boolean =
+        config.mode == GameMode.ONLINE_MULTIPLAYER &&
+            roomCode.equals(config.onlineRoomCode, ignoreCase = true) &&
+            players.count { it.id == uid } == 1
+
     // Opposite seats form one side. Keep a score entry per player for existing stats consumers.
     fun sideOf(id: String): List<Player> {
         val player = requireNotNull(playerById(id))
@@ -152,6 +157,16 @@ data class MatchState(
 
     fun sideBid(id: String) = sideOf(id).sumOf { bids[it.id] ?: 0 }
     fun sideWon(id: String, wins: Map<String, Int> = tricksWon) = sideOf(id).sumOf { wins[it.id] ?: 0 }
+
+    val teamsTied: Boolean
+        get() = config.teamMode && scores.values.distinct().size == 1
+
+    // History stores positive ranks. Zero denotes a team draw without a winner.
+    fun historyRank(playerId: String): Int {
+        val index = standings(playerId).indexOfFirst { it.id == playerId }
+        require(index >= 0)
+        return if (teamsTied) 0 else index + 1
+    }
 
     fun standings(viewerId: String): List<Player> {
         val entries = if (config.teamMode) {

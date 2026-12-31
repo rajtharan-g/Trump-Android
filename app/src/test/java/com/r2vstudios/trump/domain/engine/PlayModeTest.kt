@@ -37,14 +37,14 @@ class PlayModeTest {
         }
     }
 
-    @Test fun defaultsAndOtherPathsStayIndividual() {
+    @Test fun practiceStaysIndividualAndPublicTeamsAreSupported() {
         assertFalse(Json.decodeFromString(MatchConfig.serializer(), "{}").teamMode)
         assertFalse(MatchConfig.withBots(3, "Alex", BotDifficulty.MEDIUM).teamMode)
         val practice = MatchConfig.withBots(3, "", BotDifficulty.EASY, guidedPractice = true)
         assertTrue(practice.isGuidedPractice)
         assertFalse(practice.teamMode)
         assertEquals(BotDifficulty.EASY, practice.botDifficulty)
-        assertFalse(MatchConfig.online(5, "PUBLIC", "uid", isPublic = true, teamMode = true).teamMode)
+        assertTrue(MatchConfig.online(5, "PUBLIC", "uid", isPublic = true, teamMode = true).teamMode)
     }
 
     private fun checkMatch(config: MatchConfig, seats: List<Player>, teams: Boolean, rounds: Int, level: BotDifficulty) {

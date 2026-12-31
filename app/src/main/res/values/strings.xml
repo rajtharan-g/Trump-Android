@@ -467,4 +467,23 @@
         <item quantity="one">%1$d unread inbox item</item>
         <item quantity="other">%1$d unread inbox items</item>
     </plurals>
+    <string name="team_your_bid">Your bid</string>
+    <string name="team_your_turn">Your turn</string>
+    <string name="team_partner">Your partner</string>
+    <string name="team_partner_turn">Partner’s turn</string>
+    <string name="team_partner_bids">Partner bidding</string>
+    <string name="team_partner_win">★ Partner wins!</string>
+    <string name="team_partner_took_trick">Partner took it</string>
+    <string name="team_high_five">High five</string>
+    <string name="team_high_five_incoming">High five?</string>
+    <string name="team_return_five">High five back</string>
+    <string name="team_cheering">Cheering!</string>
+    <string name="team_high_five_pair">In sync!</string>
+    <string name="team_bids">Our bids</string>
+    <string name="team_tricks">Our tricks</string>
+    <string name="team_bid_order">You + partner</string>
+    <string name="team_over">%1$d over</string>
+    <string name="team_exact">On target</string>
+    <string name="team_needed">%1$d to go</string>
+    <string name="team_score_line">Us %1$d · Them %2$d</string>
 </resources>

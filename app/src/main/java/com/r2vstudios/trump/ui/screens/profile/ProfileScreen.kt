@@ -1124,9 +1124,13 @@ private fun RecentMatchRow(entry: MatchHistoryEntry) {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (isFirst) "🏆" else "#${entry.rankPosition}",
+                        text = when (entry.rankPosition) {
+                            0 -> "Draw"
+                            1 -> "🏆"
+                            else -> "#${entry.rankPosition}"
+                        },
                         color = if (isFirst) tc.goldAccent else tc.textSecondary,
-                        fontSize = if (isFirst) 15.sp else 12.sp,
+                        fontSize = if (isFirst) 15.sp else if (entry.rankPosition == 0) 10.sp else 12.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }

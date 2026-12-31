@@ -409,10 +409,10 @@ class GameViewModel(
             updateAttachedRoomPresence(isAway = !isAppInForeground)
 
             launch {
-                onlineMatchRepository.observeRoom(roomCode)
+                onlineMatchRepository.observeHostId(roomCode)
                     .catch { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "observe_room", it) }
-                    .collectLatest { room ->
-                    val amHost = room?.hostId == uid
+                    .collectLatest { hostId ->
+                    val amHost = uid != null && hostId == uid
                     val becameHost = amHost && !_isOnlineHost.value
                     _isOnlineHost.value = amHost
                     if (becameHost) {
@@ -1151,18 +1151,19 @@ class GameViewModel(
 
     private suspend fun maybeRecordCompletedMatch(state: MatchState) {
         if (state.phase != GamePhase.MATCH_OVER) return
-        if (!recordedMatchIds.add(state.matchId)) return
-        GameplayFunnelAnalytics.log(localStorage.appContext, "match_completed", state)
 
         val user = authRepository.currentUser.firstOrNull()
         val uid = user?.uid ?: "local_guest"
         val displayName = localStorage.getAppPreferences().activePlayerHandle(user)
             .ifBlank { state.players.firstOrNull()?.name ?: "Player" }
         val localPlayerId = if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
-            _localOnlinePlayerId.value ?: state.config.localPlayerId
+            _localOnlinePlayerId.value ?: return
         } else {
             "p0"
         }
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && uid != localPlayerId) return
+        if (!recordedMatchIds.add(state.matchId)) return
+        GameplayFunnelAnalytics.log(localStorage.appContext, "match_completed", state)
         _showGuestSavePrompt.value = false
         _lastMatchXpBreakdown.value = statsRepository.recordCompletedMatch(
             uid = uid,
@@ -1181,7 +1182,7 @@ class GameViewModel(
     private suspend fun maybeRecordCompletedRounds(state: MatchState) {
         if (state.roundHistory.isEmpty()) return
         val localPlayerId = if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
-            _localOnlinePlayerId.value ?: state.config.localPlayerId
+            _localOnlinePlayerId.value ?: return
         } else {
             "p0"
         }
@@ -1194,6 +1195,7 @@ class GameViewModel(
         val uid = user?.uid ?: "local_guest"
         val displayName = localStorage.getAppPreferences().activePlayerHandle(user)
             .ifBlank { player.name.ifBlank { "Player" } }
+        if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && uid != localPlayerId) return
         state.roundHistory.forEach { round ->
             val score = round.results.firstOrNull { it.playerId == localPlayerId }?.roundDelta ?: return@forEach
             statsRepository.recordRoundPoints(
