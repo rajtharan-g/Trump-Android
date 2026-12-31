@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -89,10 +89,7 @@ fun SettingsModalDialog(
     onOpenStore: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val activeAppearance = when (AppAppearanceMode.fromKey(preferences.appearanceMode)) {
-        AppAppearanceMode.SYSTEM -> if (isSystemInDarkTheme()) AppAppearanceMode.DARK else AppAppearanceMode.LIGHT
-        else -> AppAppearanceMode.fromKey(preferences.appearanceMode)
-    }
+    val activeAppearance = AppAppearanceMode.fromKey(preferences.appearanceMode)
     val tc = TrumpTheme.colors
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -139,19 +136,19 @@ fun SettingsModalDialog(
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = "♠", color = tc.goldAccent, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Text(text = "♠", color = tc.antiqueGoldLabel, fontSize = 20.sp, fontWeight = FontWeight.Black)
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = stringResource(R.string.settings_save_your_progress),
                                 color = tc.textPrimary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.7.sp
                             )
                             Text(
                                 text = stringResource(R.string.settings_back_up_badges_and_points_unlock_the),
                                 color = tc.textSecondary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 15.sp
                             )
                         }
@@ -178,22 +175,22 @@ fun SettingsModalDialog(
                             )
                         }
                         if (isRequestingGoogle || isAccountBusy) {
-                            Text(stringResource(R.string.settings_connecting_to_google), color = tc.textSecondary, fontSize = 10.sp)
+                            Text(stringResource(R.string.settings_connecting_to_google), color = tc.textSecondary, fontSize = 12.sp)
                         }
                         if (!isFirebaseConfigured) {
                             Text(
                                 stringResource(R.string.settings_google_sign_in_isn_t_available_in),
                                 color = tc.textSecondary,
-                                fontSize = 10.sp,
-                                lineHeight = 14.sp
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp
                             )
                         }
                     }
                     accountStatusMessage?.takeIf { it.isNotBlank() }?.let { message ->
-                        Text(message, color = tc.textPrimary, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text(message, color = tc.textPrimary, fontSize = 12.sp, lineHeight = 15.sp)
                     }
                     googleError?.let { message ->
-                        Text(message, color = tc.danger, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text(message, color = tc.danger, fontSize = 12.sp, lineHeight = 15.sp)
                     }
                 }
             }
@@ -205,6 +202,13 @@ fun SettingsModalDialog(
                 subtitle = stringResource(R.string.settings_light_taps_for_cards_bids_and_wins),
                 checked = preferences.vibrateEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(vibrateEnabled = checked) } }
+            )
+            SettingToggleRow(
+                icon = Icons.Filled.TouchApp,
+                title = stringResource(R.string.settings_one_tap_play),
+                subtitle = stringResource(R.string.settings_one_tap_play_detail),
+                checked = preferences.oneTapPlay,
+                onCheckedChange = { checked -> onUpdatePreferences { it.copy(oneTapPlay = checked) } }
             )
             SettingToggleRow(
                 icon = Icons.Filled.Notifications,
@@ -225,8 +229,8 @@ fun SettingsModalDialog(
             if (false) {
                 SettingToggleRow(
                     icon = Icons.Filled.RecordVoiceOver,
-                    title = "Live Commentary",
-                    subtitle = "Voice callouts on big plays & match wins",
+                    title = stringResource(R.string.settings_live_commentary),
+                    subtitle = stringResource(R.string.settings_voice_callouts_on_big_plays_match),
                     checked = preferences.commentaryEnabled,
                     onCheckedChange = { checked -> onUpdatePreferences { it.copy(commentaryEnabled = checked) } }
                 )
@@ -264,7 +268,7 @@ fun SettingsModalDialog(
                             Text(
                                 text = label,
                                 color = if (selected) tc.primaryBtnText else tc.textPrimary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
@@ -289,17 +293,17 @@ fun SettingsModalDialog(
                         border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable {
+                            .clickable(role = Role.RadioButton) {
                                 onUpdatePreferences { it.copy(appearanceMode = mode.name, appearanceChosenByUser = true) }
                             }
                     ) {
-                        Row(
-                            modifier = Modifier.heightIn(min = 46.dp).padding(horizontal = 5.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                        Column(
+                            modifier = Modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                         ) {
-                            Icon(modeIcon, contentDescription = mode.displayName, tint = if (selected) tc.primaryBtnText else tc.goldAccent, modifier = Modifier.size(14.dp))
-                            Text(mode.displayName, color = if (selected) tc.primaryBtnText else tc.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Icon(modeIcon, contentDescription = null, tint = if (selected) tc.primaryBtnText else tc.goldAccent, modifier = Modifier.size(18.dp))
+                            Text(mode.displayName, color = if (selected) tc.primaryBtnText else tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }
@@ -318,7 +322,7 @@ fun SettingsModalDialog(
         SettingsLinkRow(
             title = stringResource(R.string.settings_account_data),
             subtitle = if (isGuest) {
-                "Guest account · Data saved on this device"
+                stringResource(R.string.settings_guest_account_data_saved_on_this)
             } else {
                 "${userProfile?.email ?: "Google account"} · Progress synced"
             },
@@ -331,7 +335,7 @@ fun SettingsModalDialog(
         Text(
             text = stringResource(R.string.settings_animated_avatars_by_google_noto_emoji_cc),
             color = tc.textSecondary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable {
                 uriHandler.openUri("https://googlefonts.github.io/noto-emoji-animation/")
             }.padding(vertical = 3.dp)
@@ -341,8 +345,8 @@ fun SettingsModalDialog(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("R2V Studios", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.settings_version, BuildConfig.DISPLAY_VERSION_NAME), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("R2V Studios", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_version, BuildConfig.DISPLAY_VERSION_NAME), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -362,7 +366,7 @@ private fun SettingsLinkRow(title: String, subtitle: String? = null, onClick: ()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                subtitle?.let { Text(it, color = tc.textSecondary, fontSize = 11.sp) }
+                subtitle?.let { Text(it, color = tc.textSecondary, fontSize = 12.sp) }
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = tc.textSecondary)
         }
@@ -412,7 +416,7 @@ private fun SettingToggleRow(
                     fontWeight = FontWeight.SemiBold
                 )
                 subtitle?.let {
-                    Text(text = it, color = tc.textSecondary, fontSize = 10.5.sp, lineHeight = 14.sp)
+                    Text(text = it, color = tc.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
                 }
             }
         }

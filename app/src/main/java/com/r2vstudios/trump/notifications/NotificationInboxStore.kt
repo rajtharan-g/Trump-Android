@@ -18,6 +18,9 @@ enum class NotificationCategory {
 }
 
 @Serializable
+enum class InviteStatus { PENDING, JOINED, DECLINED, MISSED }
+
+@Serializable
 data class AppNotification(
     val id: String = UUID.randomUUID().toString(),
     val sourceMessageId: String? = null,
@@ -26,8 +29,44 @@ data class AppNotification(
     val category: NotificationCategory = NotificationCategory.ANNOUNCEMENT,
     val roomCode: String? = null,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
-    val isRead: Boolean = false
-)
+    val isRead: Boolean = false,
+    /** Set only on friend invites, with the sender's uid. */
+    val inviteFrom: String? = null,
+    val inviteUntilMs: Long = 0,
+    val inviteStatus: InviteStatus = InviteStatus.PENDING
+) {
+    /** A friend invite's status, or null for anything else. An unanswered invite becomes missed when it expires. */
+    fun friendInviteStatus(now: Long): InviteStatus? = when {
+        inviteFrom == null -> null
+        inviteStatus == InviteStatus.PENDING && inviteUntilMs <= now -> InviteStatus.MISSED
+        else -> inviteStatus
+    }
+
+    fun canJoin(now: Long): Boolean =
+        roomCode != null && (inviteFrom == null || friendInviteStatus(now) == InviteStatus.PENDING)
+}
+
+/**
+ * Adds a friend invite and replaces that friend's older unanswered one. A live invite starts as read,
+ * because the Friends tab already counts it.
+ */
+internal fun List<AppNotification>.withFriendInvite(invite: AppNotification, now: Long): List<AppNotification> =
+    (listOf(invite.copy(isRead = true)) + filterNot {
+        it.inviteFrom == invite.inviteFrom && it.friendInviteStatus(now) == InviteStatus.PENDING
+    }).sortedByDescending { it.createdAtEpochMs }.withMissedInvites(now)
+
+/** Marks expired invites as missed and unread. */
+internal fun List<AppNotification>.withMissedInvites(now: Long): List<AppNotification> = map {
+    if (it.inviteStatus == InviteStatus.PENDING && it.friendInviteStatus(now) == InviteStatus.MISSED) {
+        it.copy(inviteStatus = InviteStatus.MISSED, isRead = false)
+    } else it
+}
+
+/** Records the answer to the newest friend invite for [roomCode]. */
+internal fun List<AppNotification>.withInviteAnswer(roomCode: String, status: InviteStatus): List<AppNotification> {
+    val index = indexOfFirst { it.inviteFrom != null && it.roomCode == roomCode }
+    return mapIndexed { i, item -> if (i == index) item.copy(inviteStatus = status, isRead = true) else item }
+}
 
 class NotificationInboxStore private constructor(
     private val storage: LocalStorage
@@ -103,6 +142,32 @@ class NotificationInboxStore private constructor(
         )
     }
 
+    /** False once an invite was saved, even if the player has since removed it from Inbox. */
+    fun isNewFriendInvite(sender: String, untilMs: Long): Boolean = untilMs > storage.getLastInviteSeenMs(sender)
+
+    fun recordFriendInvite(title: String, body: String, sender: String, roomCode: String, sentAtMs: Long, untilMs: Long) {
+        synchronized(LOCK) {
+            if (!isNewFriendInvite(sender, untilMs)) return
+            storage.markInviteSeen(sender, untilMs)
+            val now = System.currentTimeMillis()
+            if (now - sentAtMs > OLDEST_INVITE_MS) return
+            val invite = AppNotification(
+                title = title,
+                body = body,
+                category = NotificationCategory.TABLE_INVITE,
+                roomCode = roomCode,
+                createdAtEpochMs = sentAtMs,
+                inviteFrom = sender,
+                inviteUntilMs = untilMs
+            )
+            persist(storage.getNotifications().withFriendInvite(invite, now).take(MAX_NOTIFICATIONS))
+        }
+    }
+
+    fun markMissedInvites() = updateIfChanged { it.withMissedInvites(System.currentTimeMillis()) }
+
+    fun answerInvite(roomCode: String, status: InviteStatus) = updateIfChanged { it.withInviteAnswer(roomCode, status) }
+
     fun markAsRead(id: String) {
         update { items ->
             items.map { if (it.id == id && !it.isRead) it.copy(isRead = true) else it }
@@ -144,6 +209,14 @@ class NotificationInboxStore private constructor(
         }
     }
 
+    private fun updateIfChanged(transform: (List<AppNotification>) -> List<AppNotification>) {
+        synchronized(LOCK) {
+            val current = storage.getNotifications()
+            val updated = transform(current)
+            if (updated != current) persist(updated)
+        }
+    }
+
     private fun update(transform: (List<AppNotification>) -> List<AppNotification>) {
         synchronized(LOCK) {
             val current = storage.getNotifications()
@@ -158,6 +231,7 @@ class NotificationInboxStore private constructor(
 
     companion object {
         private const val MAX_NOTIFICATIONS = 50
+        private const val OLDEST_INVITE_MS = 7 * 24 * 60 * 60_000L
         private val LOCK = Any()
 
         @Volatile

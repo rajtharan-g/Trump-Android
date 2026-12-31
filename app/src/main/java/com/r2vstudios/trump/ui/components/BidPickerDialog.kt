@@ -1,5 +1,14 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -156,9 +165,9 @@ fun BidPickerOverlay(
     val preview = teamTableTotal?.let { TeamBidPreview(it, partnerBid, selectedBid) }
     val exactPayout = if (selectedBid == 0) "+2 pts" else "+${selectedBid * 2} pts"
     val missRuleText = if (selectedBid == 0) {
-        "Miss → −2 pts per trick won"
+        stringResource(R.string.bid_picker_miss_2_pts_per_trick_won)
     } else {
-        "Miss → −1 pt per trick off"
+        stringResource(R.string.bid_picker_miss_1_pt_per_trick_off)
     }
 
     val maxPickerHeight = (LocalConfiguration.current.screenHeightDp * 0.68f).dp
@@ -195,7 +204,7 @@ fun BidPickerOverlay(
                         Text(
                             text = "🎓 $guidedReason",
                             color = tc.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2
                         )
@@ -209,8 +218,8 @@ fun BidPickerOverlay(
                         Text(
                             text = existingBidsSummary,
                             color = tc.textSecondary,
-                            fontSize = 11.sp,
-                            maxLines = 1
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp
                         )
                     }
                 }
@@ -232,7 +241,7 @@ fun BidPickerOverlay(
                             Text(
                                 text = stringResource(R.string.bid_picker_hint_try, suggestedBid),
                                 color = tc.textPrimary,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
@@ -247,7 +256,7 @@ fun BidPickerOverlay(
                             Text(
                                 text = "${secondsRemaining}s",
                                 color = lerp(tc.textPrimary, Color.White, timerUrgency),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
@@ -312,10 +321,11 @@ fun BidPickerOverlay(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(BidStepperGap)
                 ) {
                     BidStepperChip(
                         icon = Icons.Filled.Remove,
+                        description = stringResource(R.string.bid_picker_lower),
                         enabled = selectedBid > 0,
                         onClick = { if (selectedBid > 0) selectedBid-- }
                     )
@@ -331,39 +341,37 @@ fun BidPickerOverlay(
 
                     BidStepperChip(
                         icon = Icons.Filled.Add,
+                        description = stringResource(R.string.bid_picker_raise),
                         enabled = selectedBid < maxBid,
                         onClick = { if (selectedBid < maxBid) selectedBid++ }
                     )
                 }
 
                 if (!isPracticeMode) {
-                    // Scale markers under track (0, midpoint, maxBid)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 44.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "0",
-                            color = tc.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (maxBid >= 4) {
-                            Text(
-                                text = "${maxBid / 2}",
-                                color = tc.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                    // Centre each label under its own mark on the track.
+                    val marks = listOf(0, maxBid / 2, maxBid).distinct()
+                    Layout(
+                        content = {
+                            marks.forEach { mark ->
+                                Text(
+                                    text = "$mark",
+                                    color = tc.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().clearAndSetSemantics {}
+                    ) { measurables, constraints ->
+                        val labels = measurables.map { it.measure(Constraints()) }
+                        val inset = (BidStepperSize + BidStepperGap + BidThumbSize / 2).toPx()
+                        val usable = constraints.maxWidth - inset * 2
+                        layout(constraints.maxWidth, labels.maxOf { it.height }) {
+                            labels.forEachIndexed { index, label ->
+                                val x = inset + usable * marks[index] / maxBid.coerceAtLeast(1)
+                                label.place((x - label.width / 2f).roundToInt(), 0)
+                            }
                         }
-                        Text(
-                            text = "$maxBid",
-                            color = tc.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }
@@ -396,15 +404,15 @@ fun BidPickerOverlay(
                         border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = when {
-                                    isForbiddenSelected -> "Can't bid $forbiddenBid (total ≠ $maxBid)"
+                                    isForbiddenSelected -> stringResource(R.string.bid_picker_can_t_bid_total, forbiddenBid, maxBid)
                                     preview == null -> stringResource(R.string.bid_picker_exact, selectedBid, exactPayout)
                                     preview.target == null -> stringResource(R.string.team_bid_pending)
                                     preview.target > maxBid -> stringResource(R.string.team_unreachable, preview.target)
@@ -419,21 +427,20 @@ fun BidPickerOverlay(
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
+                                lineHeight = 15.sp
                             )
                             Text(
                                 text = if (isForbiddenSelected) {
-                                    "Last bidder cannot make total $maxBid"
+                                    stringResource(R.string.bid_picker_last_bidder_cannot_make_total, maxBid)
                                 } else if (preview != null) {
                                     stringResource(R.string.team_miss_rule)
                                 } else {
                                     missRuleText
                                 },
                                 color = tc.textSecondary,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                lineHeight = 15.sp
                             )
                         }
                     }
@@ -451,6 +458,10 @@ fun BidPickerOverlay(
         }
     }
 }
+
+private val BidStepperSize = 48.dp
+private val BidStepperGap = 8.dp
+private val BidThumbSize = 32.dp
 
 private data class BidRiskAssessment(
     val level: Int,
@@ -501,7 +512,7 @@ private fun BidRiskIndicatorStrip(
                 Text(
                     text = assessment.label,
                     color = tc.textPrimary,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -516,7 +527,7 @@ private fun BidRiskIndicatorStrip(
                     Text(
                         text = assessment.deltaBadge,
                         color = animatedColor,
-                        fontSize = 9.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -538,10 +549,11 @@ private fun TactileBidSliderTrack(
 ) {
     val tc = TrumpTheme.colors
     val density = LocalDensity.current
-    val thumbSize = 32.dp
+    val thumbSize = BidThumbSize
     val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val latestOnChange by rememberUpdatedState(onValueChange)
+    val sliderDescription = stringResource(R.string.bid_picker_slider)
 
     val safeMax = maxBid.coerceAtLeast(1)
     val animatedFraction by animateFloatAsState(
@@ -569,6 +581,14 @@ private fun TactileBidSliderTrack(
     Box(
         modifier = modifier
             .height(44.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = sliderDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..safeMax.toFloat(), safeMax - 1)
+                setProgress { target ->
+                    val bid = target.roundToInt().coerceIn(0, maxBid)
+                    if (bid == value) false else { latestOnChange(bid); true }
+                }
+            }
             .onSizeChanged { trackWidthPx = it.width }
             .pointerInput(maxBid) {
                 awaitEachGesture {
@@ -693,27 +713,28 @@ private fun TactileBidSliderTrack(
 @Composable
 private fun BidStepperChip(
     icon: ImageVector,
+    description: String,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
     val tc = TrumpTheme.colors
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(BidStepperSize)
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = CircleShape,
             color = if (enabled) tc.elevatedSurface else tc.bgWarmEnd.copy(alpha = 0.55f),
             border = BorderStroke(1.2.dp, if (enabled) tc.border else tc.border.copy(alpha = 0.35f)),
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(40.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = null,
+                    contentDescription = description,
                     tint = if (enabled) tc.textPrimary else tc.textSecondary.copy(alpha = 0.4f),
                     modifier = Modifier.size(17.dp)
                 )

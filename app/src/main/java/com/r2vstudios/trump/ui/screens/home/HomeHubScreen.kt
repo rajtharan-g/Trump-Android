@@ -26,10 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Badge
@@ -71,10 +70,11 @@ import com.r2vstudios.trump.domain.model.MatchState
 import com.r2vstudios.trump.domain.model.PlayerStats
 import com.r2vstudios.trump.domain.model.ProfileCatalog
 import com.r2vstudios.trump.domain.model.StoreCatalogState
-import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.notifications.AppNotification
 import com.r2vstudios.trump.ui.screens.auth.GoogleSignInResult
+import com.r2vstudios.trump.ui.screens.friends.FriendsScreen
+import com.r2vstudios.trump.ui.screens.friends.FriendsSignIn
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardScreen
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
@@ -86,6 +86,7 @@ import com.r2vstudios.trump.ui.theme.TrumpTheme
 
 private enum class HomeHubDestination {
     PLAY,
+    FRIENDS,
     RANKS,
     LEARN,
     PROGRESS,
@@ -109,7 +110,7 @@ fun HomeHubScreen(
     profileHistory: List<MatchHistoryEntry>,
     onlinePlayersCount: Int,
     isNetworkOnline: Boolean,
-    pendingLocalMatch: MatchState?,
+    pendingMatch: MatchState?,
     notifications: List<AppNotification>,
     notificationsEnabled: Boolean,
     leaderboardViewModel: LeaderboardViewModel,
@@ -118,8 +119,8 @@ fun HomeHubScreen(
     isAccountBusy: Boolean,
     accountStatusMessage: String?,
     onGoogleSignIn: (GoogleSignInResult) -> Unit,
-    onResumeLocalMatch: () -> Unit,
-    onDiscardLocalMatch: () -> Unit,
+    onResumeMatch: () -> Unit,
+    onDiscardMatch: () -> Unit,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onQuickMatch: (Int, QuickMode) -> Unit,
     onPrivateRoom: (Int) -> Unit,
@@ -134,9 +135,10 @@ fun HomeHubScreen(
     onMarkAllNotificationsRead: () -> Unit,
     onDismissNotification: (String) -> Unit,
     onClearNotifications: () -> Unit,
-    onOpenInviteRoom: (String) -> Unit,
+    onOpenInviteRoom: (String, String) -> Unit,
     onOpenAccount: () -> Unit,
-    onOpenFriends: () -> Unit,
+    onInviteFriend: (String) -> Unit,
+    onJoinRoom: (String, String) -> Unit,
     friendUpdates: Int,
     hasDismissedFirstRoundSpotlight: Boolean,
     firstRoundSpotlightEnabled: Boolean = true,
@@ -159,15 +161,16 @@ fun HomeHubScreen(
         if (destination == HomeHubDestination.PROGRESS) onRefreshBadgeCatalog(false)
     }
     var storeReturnDestination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
+    var learnReturnDestination by rememberSaveable { mutableStateOf(HomeHubDestination.PLAY) }
     var showProfilePopup by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showProfilePopup || destination != HomeHubDestination.PLAY) {
         if (showProfilePopup) {
             showProfilePopup = false
         } else {
-            destination = if (destination == HomeHubDestination.STORE) {
-                storeReturnDestination
-            } else {
-                HomeHubDestination.PLAY
+            destination = when (destination) {
+                HomeHubDestination.STORE -> storeReturnDestination
+                HomeHubDestination.LEARN -> learnReturnDestination
+                else -> HomeHubDestination.PLAY
             }
         }
     }
@@ -175,7 +178,10 @@ fun HomeHubScreen(
     val coinBalance = profileStats.coins
     val displayedCoinBalance by animateIntAsState(coinBalance, tween(700), label = "hubCoinBalance")
     val unreadCount = notifications.count { !it.isRead }
-    val trickSchoolComplete = TrickSchoolLesson.areAllCompleted(completedLessons)
+    val openLessons = {
+        learnReturnDestination = destination
+        destination = HomeHubDestination.LEARN
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Crossfade(
@@ -194,9 +200,9 @@ fun HomeHubScreen(
                     dailyQuestState = dailyQuestState,
                     onlinePlayersCount = onlinePlayersCount,
                     isNetworkOnline = isNetworkOnline,
-                    pendingLocalMatch = pendingLocalMatch,
-                    onResumeLocalMatch = onResumeLocalMatch,
-                    onDiscardLocalMatch = onDiscardLocalMatch,
+                    pendingMatch = pendingMatch,
+                    onResumeMatch = onResumeMatch,
+                    onDiscardMatch = onDiscardMatch,
                     onUpdatePreferences = onUpdatePreferences,
                     onQuickMatch = onQuickMatch,
                     onSoloMatch = onSoloMatch,
@@ -204,7 +210,7 @@ fun HomeHubScreen(
                     onOpenFullProfile = { showProfilePopup = true },
                     onOpenStats = { destination = HomeHubDestination.PROGRESS },
                     onOpenRules = onOpenRules,
-                    onOpenTrickSchool = { destination = HomeHubDestination.LEARN },
+                    onOpenTrickSchool = openLessons,
                     onPlayPracticeMatch = onPlayPracticeMatch,
                     onPracticeOffline = onPracticeOffline,
                     unreadNotificationsCount = unreadCount,
@@ -214,8 +220,9 @@ fun HomeHubScreen(
                     onDismissFirstRoundSpotlight = onDismissFirstRoundSpotlight,
                     onOpenNotifications = { destination = HomeHubDestination.NOTIFICATIONS },
                     onOpenAccount = onOpenAccount,
-                    onOpenFriends = onOpenFriends,
-                    friendUpdates = friendUpdates,
+                    onOpenFriends = { destination = HomeHubDestination.FRIENDS },
+                    onPrivateRoom = onPrivateRoom,
+                    onJoinRoom = { onJoinRoom(it, "") },
                     isFirebaseConfigured = isFirebaseConfigured,
                     isAccountBusy = isAccountBusy,
                     accountStatusMessage = accountStatusMessage,
@@ -229,6 +236,23 @@ fun HomeHubScreen(
                     }
                 )
 
+                HomeHubDestination.FRIENDS -> FriendsScreen(
+                    user = userProfile,
+                    preferences = preferences,
+                    signIn = FriendsSignIn(
+                        googleAvailable = isFirebaseConfigured && googleSignInEnabled,
+                        busy = isAccountBusy,
+                        statusMessage = accountStatusMessage,
+                        onGoogle = onGoogleSignIn,
+                        onOpenAccount = onOpenAccount
+                    ),
+                    showRecent = false,
+                    onInvite = onInviteFriend,
+                    onJoin = onJoinRoom,
+                    onCreateRoom = onPrivateRoom,
+                    onBack = null
+                )
+
                 HomeHubDestination.RANKS -> LeaderboardScreen(
                     viewModel = leaderboardViewModel,
                     isFirebaseConfigured = isFirebaseConfigured,
@@ -239,20 +263,23 @@ fun HomeHubScreen(
                     currentUseCustomAvatar = preferences.useCustomAvatar,
                     showBackButton = false,
                     applyNavigationBarPadding = false,
+                    onSignIn = onOpenAccount.takeIf { userProfile == null || userProfile.isGuest || !userProfile.isCloudBacked },
                     onBack = { destination = HomeHubDestination.PLAY }
                 )
 
                 HomeHubDestination.LEARN -> TrickSchoolScreen(
                     completedLessons = completedLessons,
                     onCompleteLesson = onCompleteLesson,
-                    onBack = { destination = HomeHubDestination.PLAY },
+                    onBack = { destination = learnReturnDestination },
+                    onGoToPlay = { destination = HomeHubDestination.PLAY },
                     applyNavigationBarPadding = false,
-                    showBackButton = false,
                     vibrateEnabled = preferences.vibrateEnabled,
                     soundEffectsManager = soundEffectsManager
                 )
 
                 HomeHubDestination.PROGRESS -> ProgressScreen(
+                    completedLessons = completedLessons.size,
+                    onOpenLessons = openLessons,
                     stats = profileStats,
                     displayedCoinBalance = displayedCoinBalance,
                     onOpenClubStore = {
@@ -306,7 +333,7 @@ fun HomeHubScreen(
                     } },
                     onDismiss = { destination = storeReturnDestination },
                     onOpenProgress = { destination = HomeHubDestination.PROGRESS },
-                    onOpenLearn = { destination = HomeHubDestination.LEARN },
+                    onOpenLearn = openLessons,
                     onPurchase = onPurchaseCosmetic
                 )
 
@@ -322,16 +349,26 @@ fun HomeHubScreen(
                     containerColor = tc.surface,
                     tonalElevation = 0.dp
                 ) {
+                    // Lessons and the store have no tab, so keep the tab they were opened from selected.
+                    val selectedTab = when {
+                        destination != HomeHubDestination.LEARN -> destination
+                        learnReturnDestination == HomeHubDestination.STORE -> storeReturnDestination
+                        else -> learnReturnDestination
+                    }
                     HubNavigationItem(
-                        destination == HomeHubDestination.LEARN,
-                        "Learn",
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        showCompletionCheck = trickSchoolComplete
-                    ) { destination = HomeHubDestination.LEARN }
-                    HubNavigationItem(destination == HomeHubDestination.RANKS, "Ranks", Icons.Filled.EmojiEvents) { destination = HomeHubDestination.RANKS }
-                    HubNavigationItem(destination == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
-                    HubNavigationItem(destination == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
-                    HubNavigationItem(destination == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
+                        selectedTab == HomeHubDestination.RANKS,
+                        stringResource(R.string.home_hub_ranks),
+                        Icons.Filled.EmojiEvents
+                    ) { destination = HomeHubDestination.RANKS }
+                    HubNavigationItem(
+                        selectedTab == HomeHubDestination.FRIENDS,
+                        stringResource(R.string.friends_title),
+                        Icons.Filled.Groups,
+                        friendUpdates
+                    ) { destination = HomeHubDestination.FRIENDS }
+                    HubNavigationItem(selectedTab == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
+                    HubNavigationItem(selectedTab == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
+                    HubNavigationItem(selectedTab == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
                         destination = HomeHubDestination.NOTIFICATIONS
                     }
                 }
@@ -436,7 +473,6 @@ private fun RowScope.HubNavigationItem(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     badgeCount: Int = 0,
-    showCompletionCheck: Boolean = false,
     onClick: () -> Unit
 ) {
     val tc = TrumpTheme.colors
@@ -454,11 +490,6 @@ private fun RowScope.HubNavigationItem(
                     containerColor = Color(0xFFC83D34),
                     contentColor = Color.White
                 ) { Text(if (badgeCount > 99) "99+" else badgeCount.toString(), fontWeight = FontWeight.Bold) }
-                else if (showCompletionCheck) Badge(
-                    modifier = Modifier.size(14.dp).border(1.dp, Color.White, CircleShape),
-                    containerColor = Color(0xFF1E8E5A),
-                    contentColor = Color.White
-                ) { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.home_hub_trick_school_complete), modifier = Modifier.size(9.dp)) }
             }) {
                 AnimatedNavigationIcon(selected, tapAnimation) {
                     if (label == "Play") {

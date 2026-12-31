@@ -36,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -49,6 +50,7 @@ import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
 import com.r2vstudios.trump.data.firebase.FriendsRepository
 import com.r2vstudios.trump.data.firebase.FriendState
+import com.r2vstudios.trump.data.firebase.INVITE_TTL_MS
 import com.r2vstudios.trump.data.firebase.FriendPlayer
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
@@ -72,6 +74,7 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
 import com.r2vstudios.trump.ui.screens.friends.FriendsScreen
+import com.r2vstudios.trump.ui.screens.friends.FriendsSignIn
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.notifications.NotificationInboxViewModel
 import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
@@ -92,7 +95,7 @@ private object Routes {
     const val FIRST_PLAY = "first_play"
     const val HOME = "home"
     const val FRIENDS = "friends/{recent}"
-    const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}&quickMode={quickMode}&inviteFriend={inviteFriend}&inviteHost={inviteHost}"
+    const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}&quickMode={quickMode}&inviteFriend={inviteFriend}&inviteHost={inviteHost}&rematch={rematch}"
     const val ONLINE_GAME = "online_game/{roomCode}"
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
@@ -110,8 +113,9 @@ private object Routes {
         create: Boolean = false,
         mode: QuickMode = QuickMode.INDIVIDUAL,
         inviteFriend: String = "",
-        inviteHost: String = ""
-    ) = "online_lobby/$quick?inviteCode=$inviteCode&deals=$deals&create=$create&quickMode=${mode.name}&inviteFriend=${android.net.Uri.encode(inviteFriend)}&inviteHost=${android.net.Uri.encode(inviteHost)}"
+        inviteHost: String = "",
+        rematch: Boolean = false
+    ) = "online_lobby/$quick?inviteCode=$inviteCode&deals=$deals&create=$create&quickMode=${mode.name}&inviteFriend=${android.net.Uri.encode(inviteFriend)}&inviteHost=${android.net.Uri.encode(inviteHost)}&rematch=$rematch"
 
     fun onlineGame(roomCode: String) = "online_game/$roomCode"
 }
@@ -128,7 +132,27 @@ fun TrumpNavGraph(
     val currentUser by container.authRepository.currentUser.collectAsStateWithLifecycle(initialValue = null)
     val preferences by container.appPreferences.collectAsStateWithLifecycle()
     val pushSnackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(currentUser?.uid, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            container.onlineMatchRepository.keepPresence(currentUser?.uid)
+        }
+    }
     val friendUid = currentUser?.takeIf { !it.isGuest && it.isCloudBacked }?.uid
+    LaunchedEffect(friendUid) {
+        val uid = friendUid ?: return@LaunchedEffect
+        // Friends asks for a username instead if this fails, for example while offline.
+        try {
+            FriendsRepository(uid).ensureUsername(preferences.activePlayerHandle(currentUser))
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            com.r2vstudios.trump.data.firebase.AppErrorHandler.reportUnexpected(context, "default_username", error)
+        }
+    }
+    LaunchedEffect(friendUid, preferences.countryCode, preferences.showCountryInOnline) {
+        friendUid?.let { container.statsRepository.syncCountry(it) }
+    }
     val friendFeed = remember(friendUid) {
         if (friendUid == null) flowOf(emptyList<FriendPlayer>())
         else FriendsRepository(friendUid).observePeople().catch { emit(emptyList()) }
@@ -143,6 +167,24 @@ fun TrumpNavGraph(
             now = System.currentTimeMillis()
         }
     }
+    // Keeps friend invites in Inbox after they are answered or expire.
+    LaunchedEffect(friendUid, friendLinks, now) {
+        val inbox = container.notificationInbox
+        inbox.markMissedInvites()
+        val uid = friendUid ?: return@LaunchedEffect
+        for (friend in friendLinks) {
+            val code = friend.inviteCode ?: continue
+            if (friend.state != FriendState.FRIEND || !inbox.isNewFriendInvite(friend.uid, friend.inviteUntilMs)) continue
+            inbox.recordFriendInvite(
+                title = context.getString(R.string.friends_invite_notification_title),
+                body = context.getString(R.string.friends_invited_you, FriendsRepository(uid).inviteSender(friend)),
+                sender = friend.uid,
+                roomCode = code,
+                sentAtMs = friend.inviteUntilMs - INVITE_TTL_MS,
+                untilMs = friend.inviteUntilMs
+            )
+        }
+    }
     val incomingInvite = friendLinks.filter { it.hasInvite(now) }.maxByOrNull { it.inviteUntilMs }
     val friendUpdates = friendLinks.count { it.state == FriendState.INCOMING || it.hasInvite(now) }
     LaunchedEffect(incomingInvite, preferences.friendInvitesEnabled, preferences.notificationsEnabled) {
@@ -150,8 +192,9 @@ fun TrumpNavGraph(
         if (!preferences.friendInvitesEnabled || !preferences.notificationsEnabled ||
             navController.currentDestination?.route != Routes.HOME
         ) return@LaunchedEffect
+        val sender = friendUid?.let { FriendsRepository(it).inviteSender(invite) } ?: invite.name
         val outcome = pushSnackbarHostState.showSnackbar(
-            message = context.getString(R.string.friends_invited_you, invite.name),
+            message = context.getString(R.string.friends_invited_you, sender),
             actionLabel = context.getString(R.string.friends_join),
             withDismissAction = true,
             duration = SnackbarDuration.Long
@@ -273,7 +316,6 @@ fun TrumpNavGraph(
         }
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
     val latestUid by rememberUpdatedState(currentUser?.uid ?: "local_guest")
     DisposableEffect(lifecycleOwner, gameViewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -428,6 +470,8 @@ fun TrumpNavGraph(
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
             val pendingLocalMatch by gameViewModel.pendingLocalMatch.collectAsStateWithLifecycle()
+            val pendingOnlineMatch by gameViewModel.pendingOnlineMatch.collectAsStateWithLifecycle()
+            LaunchedEffect(isNetworkOnline) { gameViewModel.refreshPendingOnlineMatch() }
 
             HomeHubScreen(
                 userProfile = currentUser,
@@ -444,7 +488,8 @@ fun TrumpNavGraph(
                 profileHistory = profileUiState.history,
                 onlinePlayersCount = homeUiState.onlinePlayersCount,
                 isNetworkOnline = isNetworkOnline,
-                pendingLocalMatch = pendingLocalMatch,
+                // A live online match is time-limited, so it comes before a saved computer match.
+                pendingMatch = pendingOnlineMatch ?: pendingLocalMatch,
                 notifications = notifications,
                 notificationsEnabled = preferences.notificationsEnabled,
                 leaderboardViewModel = leaderboardViewModel,
@@ -453,12 +498,18 @@ fun TrumpNavGraph(
                 accountStatusMessage = authStatusMessage,
                 onGoogleSignIn = authViewModel::signInWithGoogle,
                 googleSignInEnabled = googleSignInEnabled,
-                onResumeLocalMatch = {
-                    if (gameViewModel.resumeSavedLocalMatch()) {
+                onResumeMatch = {
+                    val roomCode = pendingOnlineMatch?.config?.onlineRoomCode
+                    if (roomCode != null) {
+                        navController.navigate(Routes.onlineGame(roomCode))
+                    } else if (gameViewModel.resumeSavedLocalMatch()) {
                         navController.navigate(Routes.SOLO_GAME)
                     }
                 },
-                onDiscardLocalMatch = { gameViewModel.discardSavedLocalMatch() },
+                onDiscardMatch = {
+                    if (pendingOnlineMatch != null) gameViewModel.leavePendingOnlineMatch()
+                    else gameViewModel.discardSavedLocalMatch()
+                },
                 onUpdatePreferences = { container.updatePreferences(it) },
                 onQuickMatch = { rounds, mode ->
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "quick_match"); putInt("round_count", rounds) }
@@ -479,7 +530,12 @@ fun TrumpNavGraph(
                     gameViewModel.startSoloMatch(rounds, preferences.activePlayerHandle(currentUser), difficulty, teamMode = teams)
                     navController.navigate(Routes.SOLO_GAME)
                 },
-                onOpenFriends = { navController.navigate("friends/false") },
+                onInviteFriend = { uid ->
+                    navController.navigate(Routes.onlineLobby(quick = false, create = true, inviteFriend = uid))
+                },
+                onJoinRoom = { code, host ->
+                    navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code, inviteHost = host))
+                },
                 friendUpdates = friendUpdates,
                 onOpenRules = { navController.navigate(Routes.RULES) },
                 openPlayRequested = openPlayRequested,
@@ -507,7 +563,7 @@ fun TrumpNavGraph(
                 onMarkAllNotificationsRead = notificationViewModel::markAllRead,
                 onDismissNotification = notificationViewModel::dismiss,
                 onClearNotifications = notificationViewModel::clearAll,
-                onOpenInviteRoom = { roomCode -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode)) },
+                onOpenInviteRoom = { roomCode, host -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode, inviteHost = host)) },
                 onOpenAccount = {
                     if (!navController.popBackStack(Routes.AUTH, inclusive = false)) {
                         navController.navigate(Routes.AUTH)
@@ -537,7 +593,14 @@ fun TrumpNavGraph(
             FriendsScreen(
                 user = currentUser,
                 showRecent = entry.arguments?.getBoolean("recent") == true,
-                onSignIn = { navController.navigate(Routes.AUTH) },
+                preferences = preferences,
+                signIn = FriendsSignIn(
+                    googleAvailable = authViewModel.isFirebaseConfigured && googleSignInEnabled,
+                    busy = authIsBusy,
+                    statusMessage = authStatusMessage,
+                    onGoogle = authViewModel::signInWithGoogle,
+                    onOpenAccount = { navController.navigate(Routes.AUTH) }
+                ),
                 onCreateRoom = { rounds ->
                     navController.navigate(Routes.onlineLobby(quick = false, create = true, deals = rounds))
                 },
@@ -558,6 +621,7 @@ fun TrumpNavGraph(
                 navArgument("quick") { type = NavType.BoolType },
                 navArgument("inviteFriend") { type = NavType.StringType; defaultValue = "" },
                 navArgument("inviteHost") { type = NavType.StringType; defaultValue = "" },
+                navArgument("rematch") { type = NavType.BoolType; defaultValue = false },
                 navArgument("inviteCode") {
                     type = NavType.StringType
                     defaultValue = ""
@@ -592,6 +656,7 @@ fun TrumpNavGraph(
                 autoCreateRoom = create,
                 inviteFriend = backStackEntry.arguments?.getString("inviteFriend").orEmpty(),
                 inviteHost = backStackEntry.arguments?.getString("inviteHost").orEmpty(),
+                isRematch = backStackEntry.arguments?.getBoolean("rematch") == true,
                 autoJoinCode = inviteCode,
                 initialDeals = rounds,
                 isNetworkOnline = isNetworkOnline,
@@ -640,6 +705,11 @@ fun TrumpNavGraph(
                 onCommentary = { text, bypassCooldown ->
                     container.commentaryManager.speak(text, bypassCooldown, excited = bypassCooldown)
                 },
+                onPlayAgain = gameViewModel::replaySoloMatch,
+                onSaveAndExit = {
+                    gameViewModel.saveLocalMatchAndExit()
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                },
                 onExitToMenu = {
                     gameViewModel.clearLocalMatchOnExit()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -659,12 +729,43 @@ fun TrumpNavGraph(
                     gameViewModel.attachToOnlineRoom(roomCode)
                 }
             }
+            val onlineMatch by gameViewModel.matchState.collectAsStateWithLifecycle()
+            val isPublicTable by gameViewModel.isPublicTable.collectAsStateWithLifecycle()
+            val isOnlineHost by gameViewModel.isOnlineHost.collectAsStateWithLifecycle()
+            val playAgain = {
+                onlineMatch?.let { match ->
+                    val rounds = match.totalRounds
+                    val route = if (isPublicTable) {
+                        Routes.onlineLobby(
+                            quick = true,
+                            deals = rounds,
+                            mode = if (match.config.teamMode) QuickMode.TEAM else QuickMode.INDIVIDUAL
+                        )
+                    } else {
+                        val others = match.players.filter {
+                            it.id != currentUser?.uid && !it.isBot && !it.isKickedForInactivity
+                        }
+                        Routes.onlineLobby(
+                            quick = false,
+                            deals = rounds,
+                            create = true,
+                            inviteFriend = others.joinToString(",") { it.id },
+                            rematch = true
+                        )
+                    }
+                    gameViewModel.leaveCurrentOnlineGame()
+                    navController.navigate(route) { popUpTo(Routes.HOME) }
+                }
+                Unit
+            }
             GameTableScreen(
                 viewModel = gameViewModel,
                 preferences = preferences,
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
                 isOnlineTable = true,
+                // With friends only the host reopens the table, so everyone lands in the same room.
+                onPlayAgain = playAgain.takeIf { isPublicTable || isOnlineHost },
                 onOpenRecentPlayers = {
                     gameViewModel.leaveCurrentOnlineGame()
                     navController.navigate("friends/true") { popUpTo(Routes.HOME) }
@@ -706,6 +807,8 @@ fun TrumpNavGraph(
                 currentAvatarIcon = preferences.avatarIcon,
                 currentPhotoUrl = currentUser?.photoUrl,
                 currentUseCustomAvatar = preferences.useCustomAvatar,
+                onSignIn = { navController.navigate(Routes.AUTH) }
+                    .takeIf { currentUser?.let { it.isGuest || !it.isCloudBacked } ?: true },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -840,8 +943,8 @@ fun TrumpNavGraph(
                 onMarkAllRead = notificationViewModel::markAllRead,
                 onDismissNotification = notificationViewModel::dismiss,
                 onClearAll = notificationViewModel::clearAll,
-                onOpenInviteRoom = { roomCode ->
-                    navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode))
+                onOpenInviteRoom = { roomCode, host ->
+                    navController.navigate(Routes.onlineLobby(quick = false, inviteCode = roomCode, inviteHost = host))
                 },
                 onOpenRewards = { navController.navigate(Routes.PROFILE) },
                 onCreateInviteRoom = {
@@ -861,9 +964,11 @@ fun TrumpNavGraph(
         )
     }
 
-    authLoadingMessage?.let { message ->
-        BlockingLoadingDialog(message = stringResource(message))
-    }
+    authLoadingMessage
+        ?.takeUnless { it == R.string.auth_signing_in || it == R.string.auth_signing_out }
+        ?.let { message ->
+            BlockingLoadingDialog(message = stringResource(message))
+        }
 
     AppUpdateDialog(
         status = updateStatus,

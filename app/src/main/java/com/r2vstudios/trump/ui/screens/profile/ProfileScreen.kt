@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.screens.profile
 
+import androidx.compose.material3.TextButton
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
@@ -35,6 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -86,6 +89,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.data.local.activePlayerHandle
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.model.AvatarCatalog
 import com.r2vstudios.trump.domain.model.BadgeCatalogState
 import com.r2vstudios.trump.domain.model.BadgeDefinition
@@ -176,7 +180,7 @@ fun ProfileScreen(
                         Text(
                             text = if (userProfile?.isGuest != false) stringResource(R.string.profile_guest_profile) else stringResource(R.string.profile_cloud_synced),
                             color = BrassGoldBright,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -212,7 +216,7 @@ fun ProfileScreen(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.Center)) {
                             Text(stringResource(R.string.profile_profile), color = tc.textPrimary, fontFamily = TrumpUiFontFamily, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp, textAlign = TextAlign.Center)
-                            Text(if (userProfile?.isGuest != false) stringResource(R.string.profile_guest_profile) else stringResource(R.string.profile_cloud_synced), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                            Text(if (userProfile?.isGuest != false) stringResource(R.string.profile_guest_profile) else stringResource(R.string.profile_cloud_synced), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                         }
                     }
                     HorizontalDivider(color = tc.border.copy(alpha = 0.55f), thickness = 1.dp)
@@ -246,7 +250,7 @@ fun ProfileScreen(
                         .joinToString(" · ")
                         .ifBlank { "Progress synced to your account" }
                 } else {
-                    "Guest account · progress stays on this device"
+                    stringResource(R.string.profile_guest_account_progress_stays_on_this)
                 },
                 onClick = onOpenAccount
             )
@@ -306,9 +310,9 @@ private fun ProfileHubAction(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                Text(subtitle, color = tc.textSecondary, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = tc.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text("›", color = tc.goldAccent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("›", color = tc.antiqueGoldLabel, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -332,9 +336,9 @@ private fun ProfileProgressStrip(stats: PlayerStats) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.profile_level, level), color = tc.goldAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
-                Text(stringResource(R.string.profile_wins, stats.gamesWon), color = tc.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.profile_exact, stats.bidAccuracyPercent), color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.profile_level, level), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+                Text(stringResource(R.string.profile_wins, stats.gamesWon), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.profile_exact, stats.bidAccuracyPercent), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             LinearProgressIndicator(
                 progress = { levelProgress },
@@ -344,7 +348,7 @@ private fun ProfileProgressStrip(stats: PlayerStats) {
                 color = tc.brightGold,
                 trackColor = tc.parchmentAccent
             )
-            Text(stringResource(R.string.profile_xp_xp_to_level, xp, XpCalculator.XP_PER_LEVEL - xpIntoLevel, level + 1), color = tc.textSecondary, fontSize = 9.sp)
+            Text(stringResource(R.string.profile_xp_xp_to_level, xp, XpCalculator.XP_PER_LEVEL - xpIntoLevel, level + 1), color = tc.textSecondary, fontSize = 12.sp)
         }
     }
 }
@@ -385,13 +389,13 @@ private fun ProfileIdentityCard(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(displayName, color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                selectedCountry?.let { Text("${it.flag} ${it.name}", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                selectedCountry?.let { Text("${it.flag} ${it.name}", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 userProfile?.uid?.let { uid ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.profile_id, uid.takeLast(10).uppercase()),
-                            color = tc.goldAccent,
-                            fontSize = 9.sp,
+                            color = tc.antiqueGoldLabel,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.35.sp,
                             maxLines = 1
@@ -425,6 +429,8 @@ fun ProgressScreen(
     stats: PlayerStats,
     displayedCoinBalance: Int,
     onOpenClubStore: () -> Unit,
+    completedLessons: Int,
+    onOpenLessons: () -> Unit,
     dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     badgeCatalog: BadgeCatalogState,
     onRefreshBadgeCatalog: () -> Unit,
@@ -485,6 +491,7 @@ fun ProgressScreen(
             RewardsProgressCard(stats, dailyQuestState, onPlayFirstMatch)
             PerformanceStatsSection(stats = stats, onPlayFirstMatch = onPlayFirstMatch)
             ProfileBadgeShelf(stats = stats, catalog = badgeCatalog, onRefresh = onRefreshBadgeCatalog, onPlayMatch = onPlayBadgeMatch)
+            LessonsLinkCard(completedLessons, onOpenLessons)
         }
     }
 }
@@ -560,6 +567,45 @@ private fun ProgressCoinPill(
 }
 
 @Composable
+private fun LessonsLinkCard(completed: Int, onClick: () -> Unit) {
+    val tc = TrumpTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = tc.warmPanel,
+        border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.62f)),
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = tc.parchmentAccent,
+                border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = tc.brightGold, modifier = Modifier.size(23.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.trump_club_store_trick_school), color = tc.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (completed >= TrickSchoolLesson.entries.size) stringResource(R.string.lessons_review)
+                    else stringResource(R.string.lessons_progress, completed, TrickSchoolLesson.entries.size),
+                    color = tc.textSecondary, fontSize = 12.sp
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = tc.bronzeLabel)
+        }
+    }
+}
+
+@Composable
 private fun AllTimePointsCard(totalPoints: Int) {
     val tc = TrumpTheme.colors
     val animatedPoints = remember { Animatable(0f) }
@@ -593,9 +639,9 @@ private fun AllTimePointsCard(totalPoints: Int) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "ALL-TIME POINTS",
+                    text = stringResource(R.string.profile_all_time_points),
                     color = tc.antiqueGoldLabel,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.1.sp
                 )
@@ -607,12 +653,12 @@ private fun AllTimePointsCard(totalPoints: Int) {
                 )
                 Text(
                     text = if (totalPoints > 0) {
-                        "Your round scores are added as each round ends."
+                        stringResource(R.string.profile_your_round_scores_are_added_as)
                     } else {
-                        "Finish your first round to start your points total."
+                        stringResource(R.string.profile_finish_your_first_round_to_start)
                     },
                     color = tc.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -637,9 +683,9 @@ private fun RewardsProgressCard(
         ) {
             Text(
                 text = if (dailyQuestState == DailyQuestLoadState.Loading) {
-                    "Loading daily quest…"
+                    stringResource(R.string.profile_loading_daily_quest)
                 } else {
-                    "The daily quest is unavailable right now."
+                    stringResource(R.string.profile_the_daily_quest_is_unavailable_right)
                 },
                 color = tc.textSecondary,
                 fontSize = 13.sp,
@@ -680,8 +726,8 @@ private fun RewardsProgressCard(
                 ) {
                     Text(
                         text = if (questComplete) stringResource(R.string.profile_1_1_done) else "0 / 1",
-                        color = if (questComplete) tc.success else tc.goldAccent,
-                        fontSize = 11.sp,
+                        color = if (questComplete) tc.success else tc.antiqueGoldLabel,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -743,9 +789,9 @@ private fun RewardsProgressCard(
                             shape = CircleShape
                         )
                     }
-                    Text(stringResource(R.string.profile_coins, quest.rewardCoins), color = tc.goldAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.profile_coins, quest.rewardCoins), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(resetText, color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(resetText, color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -836,15 +882,15 @@ private fun StatsAndHistorySection(
         Text(
             text = stringResource(R.string.profile_recent_matches),
             color = tc.textSecondary,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 1.sp
         )
         if (history.size > 5) {
             Text(
                 text = if (showAllHistory) stringResource(R.string.profile_show_fewer) else stringResource(R.string.profile_show_all, history.size),
-                color = tc.goldAccent,
-                fontSize = 11.5.sp,
+                color = tc.antiqueGoldLabel,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(7.dp))
@@ -915,7 +961,7 @@ private fun PerformanceStatsSection(stats: PlayerStats, onPlayFirstMatch: () -> 
                 Text(
                     text = stringResource(R.string.profile_your_win_rate_exact_bids_streaks_and),
                     color = tc.textSecondary,
-                    fontSize = 12.5.sp
+                    fontSize = 13.sp
                 )
                 TactileGameButton(
                     text = stringResource(R.string.profile_play_guided_match),
@@ -996,7 +1042,7 @@ private fun UnifiedPerformanceCard(stats: PlayerStats) {
                         Text(
                             text = stringResource(R.string.profile_win_rate),
                             color = tc.textSecondary,
-                            fontSize = 7.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.4.sp
                         )
@@ -1068,9 +1114,9 @@ private fun CompactMetric(
         Text(
             text = label,
             color = tc.textSecondary,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
@@ -1086,7 +1132,7 @@ private fun CompactMetric(
             Text(
                 text = it,
                 color = tc.textSecondary,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1099,9 +1145,9 @@ private fun CompactMetric(
 private fun RecentMatchRow(entry: MatchHistoryEntry) {
     val tc = TrumpTheme.colors
     val modeTitle = when (entry.mode) {
-        GameMode.ONLINE_MULTIPLAYER -> "Online"
-        GameMode.SINGLE_PLAYER -> "Vs Bots"
-        GameMode.PASS_AND_PLAY -> "Pass & Play"
+        GameMode.ONLINE_MULTIPLAYER -> stringResource(R.string.friends_online)
+        GameMode.SINGLE_PLAYER -> stringResource(R.string.profile_vs_bots)
+        GameMode.PASS_AND_PLAY -> stringResource(R.string.profile_pass_play)
     }
     val isFirst = entry.rankPosition == 1
 
@@ -1125,12 +1171,12 @@ private fun RecentMatchRow(entry: MatchHistoryEntry) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = when (entry.rankPosition) {
-                            0 -> "Draw"
+                            0 -> stringResource(R.string.profile_draw)
                             1 -> "🏆"
                             else -> "#${entry.rankPosition}"
                         },
-                        color = if (isFirst) tc.goldAccent else tc.textSecondary,
-                        fontSize = if (isFirst) 15.sp else if (entry.rankPosition == 0) 10.sp else 12.sp,
+                        color = if (isFirst) tc.antiqueGoldLabel else tc.textSecondary,
+                        fontSize = if (isFirst) 15.sp else 12.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -1139,13 +1185,13 @@ private fun RecentMatchRow(entry: MatchHistoryEntry) {
                 Text(
                     text = stringResource(R.string.profile_rounds, modeTitle, entry.roundsPlayed),
                     color = tc.textPrimary,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "${entry.exactBidsInMatch} exact bid${if (entry.exactBidsInMatch == 1) "" else "s"}",
                     color = tc.textSecondary,
-                    fontSize = 11.5.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -1179,35 +1225,42 @@ private fun ProfileBadgeShelf(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(stringResource(R.string.profile_badge_collection), color = tc.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (earnedCount > 0) tc.softGoldTint else tc.elevatedSurface,
-                border = BorderStroke(1.dp, if (earnedCount > 0) tc.goldAccent.copy(alpha = 0.55f) else tc.border)
-            ) {
-                Text(
-                    stringResource(R.string.profile_earned, earnedCount, earnableBadges.size),
-                    color = if (earnedCount > 0) tc.goldAccent else tc.textSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                )
+            if (earnableBadges.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (earnedCount > 0) tc.softGoldTint else tc.elevatedSurface,
+                    border = BorderStroke(1.dp, if (earnedCount > 0) tc.goldAccent.copy(alpha = 0.55f) else tc.border)
+                ) {
+                    Text(
+                        stringResource(R.string.profile_earned, earnedCount, earnableBadges.size),
+                        color = if (earnedCount > 0) tc.antiqueGoldLabel else tc.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
-        if (catalog.error != null) {
-            Text(catalog.error, color = tc.textSecondary, fontSize = 11.sp)
-        }
-        if (catalog.hasSnapshot && catalog.badges.isEmpty() && catalog.error == null && !catalog.isLoading) {
-            Text(stringResource(R.string.profile_no_badges_are_available_right_now), color = tc.textSecondary, fontSize = 11.sp)
-        }
-        if (!catalog.hasSnapshot || catalog.error != null || catalog.badges.isEmpty()) {
-            TactileGameButton(
-                text = if (catalog.isLoading) stringResource(R.string.profile_loading_badges) else stringResource(R.string.profile_refresh_badges),
-                tone = TactileButtonTone.PRIMARY,
-                height = 42.dp,
-                onClick = onRefresh,
-                enabled = !catalog.isLoading,
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (catalog.isLoading && catalog.badges.isEmpty()) {
+            Text(stringResource(R.string.profile_loading_badges), color = tc.textSecondary, fontSize = 13.sp)
+        } else if (!catalog.hasSnapshot || catalog.error != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    stringResource(R.string.profile_badges_not_loaded),
+                    color = tc.textSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onRefresh, enabled = !catalog.isLoading) {
+                    Text(stringResource(R.string.leaderboard_try_again), color = tc.antiqueGoldLabel, fontWeight = FontWeight.Bold)
+                }
+            }
+        } else if (catalog.badges.isEmpty()) {
+            Text(stringResource(R.string.profile_no_badges_are_available_right_now), color = tc.textSecondary, fontSize = 13.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             earnableBadges.chunked(2).forEach { rowBadges ->
@@ -1258,8 +1311,8 @@ private fun ProfileBadgeShelf(
                                 Text(
                                     if (badge.earned) badge.earnedMessage else badge.requirement,
                                     color = badgeSecondaryText,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 14.sp,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center
@@ -1284,7 +1337,7 @@ private fun ProfileBadgeShelf(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Text("${badge.progress} / ${badge.goal} ${badge.progressUnit}", color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("${badge.progress} / ${badge.goal} ${badge.progressUnit}", color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             LinearProgressIndicator(
                                                 progress = { progress },
                                                 color = tc.goldAccent,
@@ -1358,7 +1411,7 @@ private fun BadgeInspectionDialog(
                             Text(
                                 stringResource(R.string.profile_club_milestone),
                                 color = if (tc.isDark) tc.brightGold else Color(0xFFE5B94C),
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.2.sp
                             )
@@ -1451,7 +1504,7 @@ private fun BadgeInspectionDialog(
                                     Text(
                                         rewardLabel,
                                         color = tc.controlText,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1485,7 +1538,7 @@ private fun BadgeInspectionDialog(
                                 Text(
                                     stringResource(R.string.profile_table_tip),
                                     color = tc.antiqueGoldLabel,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.1.sp
                                 )
@@ -1571,7 +1624,7 @@ private fun BadgeRarityChip(rarity: String, compact: Boolean = false, modifier: 
         Text(
             rarity.uppercase(),
             color = colors.third,
-            fontSize = if (compact) 10.sp else 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
             maxLines = 1,
@@ -1656,8 +1709,8 @@ private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
             Text(
                 stringResource(R.string.profile_more_badges_on_the_way),
                 color = tc.textSecondary,
-                fontSize = 11.5.sp,
-                lineHeight = 14.sp,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
@@ -1667,7 +1720,7 @@ private fun ComingSoonBadgeCard(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().height(26.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                Text(stringResource(R.string.trump_club_store_stay_tuned), color = tc.goldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(stringResource(R.string.trump_club_store_stay_tuned), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

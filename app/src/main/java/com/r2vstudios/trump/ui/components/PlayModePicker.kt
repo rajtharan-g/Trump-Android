@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.components
 
+import com.r2vstudios.trump.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -46,7 +48,7 @@ internal fun PlayModePicker(
         listOf(false, true).forEach { teams ->
             val selected = teamMode == teams
             val icon = if (teams) Icons.Rounded.Groups else Icons.Rounded.Person
-            val title = if (teams) teamLabel else "Individual"
+            val title = if (teams) teamLabel else stringResource(R.string.play_mode_picker_individual)
             val subtitle = if (teams) "2 vs 2 · Partner" else "4-way solo"
             val containerColor by animateColorAsState(
                 targetValue = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
@@ -83,22 +85,22 @@ internal fun PlayModePicker(
                     )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         shape = CircleShape,
                         color = badgeColor,
                         border = BorderStroke(1.dp, if (selected) tc.goldAccent.copy(alpha = 0.55f) else tc.border.copy(alpha = 0.5f)),
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
@@ -108,14 +110,14 @@ internal fun PlayModePicker(
                             color = if (selected) tc.setupSelectionText else tc.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = subtitle,
                             color = if (selected) tc.setupSelectionText.copy(alpha = 0.78f) else tc.textSecondary,
-                            fontSize = 11.sp,
-                            maxLines = 1,
+                            fontSize = 12.sp,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -123,14 +125,14 @@ internal fun PlayModePicker(
                         Surface(
                             shape = CircleShape,
                             color = tc.actionSurface,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
                                     tint = tc.onActionSurface,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(11.dp)
                                 )
                             }
                         }

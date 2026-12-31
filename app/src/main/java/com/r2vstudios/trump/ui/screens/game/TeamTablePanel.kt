@@ -351,14 +351,14 @@ private fun OurTricksPanel(
                     Text(
                         text = team.symbol,
                         color = if (isExact) gold else team.progress,
-                        fontSize = 8.sp,
+                        fontSize = 11.sp,
                         lineHeight = 10.sp
                     )
                     Text(
-                        text = "OURS",
+                        text = stringResource(R.string.team_table_panel_ours),
                         color = OurEyebrow,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 8.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.5.sp,
                         lineHeight = 10.sp
                     )
@@ -367,7 +367,7 @@ private fun OurTricksPanel(
                     text = "${teamScore}p",
                     color = if (teamScore < 0) OurOverCoral else gold,
                     fontWeight = FontWeight.Black,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     lineHeight = 10.sp,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
@@ -406,7 +406,7 @@ private fun OurTricksPanel(
                 Text(
                     text = hint,
                     color = pillTextColor,
-                    fontSize = if (bidding) 10.sp else 8.5.sp,
+                    fontSize = 11.sp,
                     lineHeight = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -513,13 +513,13 @@ private fun OpponentTricksPanel(
                     Text(
                         text = team.symbol,
                         color = if (isExact) gold else team.progress,
-                        fontSize = 8.sp,
+                        fontSize = 11.sp,
                         lineHeight = 10.sp
                     )
                     Text(
-                        text = "THEIRS",
+                        text = stringResource(R.string.team_table_panel_theirs),
                         color = RivalEyebrow,
-                        fontSize = 8.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.5.sp,
                         lineHeight = 10.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -529,7 +529,7 @@ private fun OpponentTricksPanel(
                     text = "${teamScore}p",
                     color = if (teamScore < 0) OurOverCoral else gold,
                     fontWeight = FontWeight.Black,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     lineHeight = 10.sp,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
@@ -567,7 +567,7 @@ private fun OpponentTricksPanel(
                 Text(
                     text = hint,
                     color = pillTextColor,
-                    fontSize = if (bidding) 10.sp else 8.5.sp,
+                    fontSize = 11.sp,
                     lineHeight = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

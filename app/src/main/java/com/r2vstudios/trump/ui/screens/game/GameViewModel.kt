@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.screens.game
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -31,9 +33,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val ONLINE_REJOIN_CHECK_MS = 10_000L
 
 class GameViewModel(
     private val authRepository: AuthRepository,
@@ -70,6 +75,13 @@ class GameViewModel(
         localStorage.getPendingLocalMatch()?.takeIf { it.phase != GamePhase.MATCH_OVER }
     )
     val pendingLocalMatch: StateFlow<MatchState?> = _pendingLocalMatch.asStateFlow()
+
+    /** An online match this player was in when the app closed, if their seat is still there. */
+    private val _pendingOnlineMatch = MutableStateFlow<MatchState?>(null)
+    val pendingOnlineMatch: StateFlow<MatchState?> = _pendingOnlineMatch.asStateFlow()
+
+    private val _isPublicTable = MutableStateFlow(false)
+    val isPublicTable: StateFlow<Boolean> = _isPublicTable.asStateFlow()
 
     private val _errorBanner = MutableStateFlow<String?>(null)
     val errorBanner: StateFlow<String?> = _errorBanner.asStateFlow()
@@ -120,6 +132,7 @@ class GameViewModel(
             val uid = _localOnlinePlayerId.value
             if (!roomCode.isNullOrBlank() && !uid.isNullOrBlank()) {
                 handleOnlineReturn(state, roomCode, uid)
+                scheduleHostHandoverIfNeeded()
                 if (_isOnlineHost.value) {
                     scheduleOnlineHostAutomationIfNeeded(roomCode, state)
                 }
@@ -128,7 +141,7 @@ class GameViewModel(
         }
         if (!isSoloPausedInBackground) return
         isSoloPausedInBackground = false
-        scheduleSoloAutomationAndTimers(state, preserveRemainingCountdown = true)
+        scheduleSoloAutomationAndTimers(state)
     }
 
     private fun onNetworkRestored() {
@@ -145,6 +158,7 @@ class GameViewModel(
                 roomCode, state, rescueDelayMs = if (_isOnlineHost.value) null else 4500L
             )
             scheduleInactiveSeatExpiry(roomCode, state)
+            scheduleHostHandoverIfNeeded()
         }
     }
 
@@ -266,6 +280,64 @@ class GameViewModel(
         return true
     }
 
+    /** Looks for an online match to rejoin after a restart. Keeps the saved code while offline. */
+    suspend fun refreshPendingOnlineMatch() {
+        val roomCode = localStorage.getActiveOnlineRoomCode()
+        if (roomCode == null || attachedOnlineRoomCode != null || !isNetworkOnline.value) {
+            _pendingOnlineMatch.value = null
+            return
+        }
+        val uid = withTimeoutOrNull(ONLINE_REJOIN_CHECK_MS) {
+            authRepository.currentUser.filterNotNull().first().uid
+        } ?: return
+        val lookup = withTimeoutOrNull(ONLINE_REJOIN_CHECK_MS) {
+            runCatching { onlineMatchRepository.observeMatchState(roomCode).first() }
+        } ?: return
+        val error = lookup.exceptionOrNull()
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        if (attachedOnlineRoomCode != null) return
+        val match = lookup.getOrNull()
+        val me = match?.playerById(uid)
+        val canRejoin = match != null && match.phase != GamePhase.MATCH_OVER &&
+            me != null && !me.isBot && !me.isKickedForInactivity
+        _pendingOnlineMatch.value = match.takeIf { canRejoin }
+        if (!canRejoin) localStorage.saveActiveOnlineRoomCode(null)
+    }
+
+    fun leavePendingOnlineMatch() {
+        val roomCode = _pendingOnlineMatch.value?.config?.onlineRoomCode ?: localStorage.getActiveOnlineRoomCode()
+        _pendingOnlineMatch.value = null
+        localStorage.saveActiveOnlineRoomCode(null)
+        if (roomCode == null) return
+        viewModelScope.launch {
+            val uid = authRepository.currentUser.firstOrNull()?.uid ?: return@launch
+            onlineMatchRepository.leaveRoom(roomCode, uid)
+        }
+    }
+
+    fun saveLocalMatchAndExit() {
+        startMatchJob?.cancel()
+        cancelAllTurnTimers()
+        // Every move is already saved by publishSoloState, so only the table needs clearing.
+        _matchState.value = null
+        _lastMatchXpBreakdown.value = null
+        _infoBanner.value = null
+        isSoloPausedInBackground = false
+    }
+
+    /** Starts a new local match with the same settings as the one that just ended. */
+    fun replaySoloMatch() {
+        val config = _matchState.value?.config ?: return
+        if (config.mode == GameMode.ONLINE_MULTIPLAYER) return
+        startSoloMatch(
+            totalRounds = config.totalRounds,
+            playerName = config.humanPlayerNames.firstOrNull().orEmpty(),
+            botDifficulty = config.botDifficulty,
+            guidedPractice = config.isGuidedPractice,
+            teamMode = config.teamMode
+        )
+    }
+
     fun discardSavedLocalMatch() {
         localStorage.savePendingLocalMatch(null)
         _pendingLocalMatch.value = null
@@ -309,6 +381,8 @@ class GameViewModel(
     private var inactivityExpiryJob: Job? = null
     private var inactivityExpiryDeadlineMs: Long? = null
     private var onlineRoomObserverJob: Job? = null
+    private var onlineHostId: String? = null
+    private var hostHandoverJob: Job? = null
     private var attachedOnlineRoomCode: String? = null
     private var recordedMatchIds = mutableSetOf<String>()
     private val analyticsStartedMatchIds = mutableSetOf<String>()
@@ -390,6 +464,9 @@ class GameViewModel(
         resetOnlineSession()
         cancelAllTurnTimers()
         attachedOnlineRoomCode = roomCode
+        localStorage.saveActiveOnlineRoomCode(roomCode)
+        _pendingOnlineMatch.value = null
+        _isPublicTable.value = false
         _errorBanner.value = null
         _infoBanner.value = null
         _lastMatchXpBreakdown.value = null
@@ -416,6 +493,8 @@ class GameViewModel(
                     val amHost = uid != null && hostId == uid
                     val becameHost = amHost && !_isOnlineHost.value
                     _isOnlineHost.value = amHost
+                    onlineHostId = hostId
+                    scheduleHostHandoverIfNeeded()
                     if (becameHost) {
                         _matchState.value?.let { current ->
                             scheduleOnlineHostAutomationIfNeeded(roomCode, current)
@@ -425,8 +504,14 @@ class GameViewModel(
             }
 
             launch {
+                val room = runCatching { onlineMatchRepository.observeRoom(roomCode).firstOrNull { it != null } }
+                _isPublicTable.value = room.getOrNull()?.isPublicMatchmaking == true
+            }
+
+            launch {
                 onlineMatchRepository.observeAwayPlayerIds(roomCode).collectLatest { awaySet ->
                     _awayPlayerIds.value = awaySet
+                    scheduleHostHandoverIfNeeded()
                 }
             }
 
@@ -447,6 +532,17 @@ class GameViewModel(
                 }
                 _matchState.value = remoteState
                 if (remoteState != null) {
+                    if (previous == null) {
+                        scheduleHostHandoverIfNeeded()
+                        val mine = uid?.let { remoteState.playerById(it) }
+                        // Coming back after a restart: a bot may be covering this seat.
+                        if (isAppInForeground && mine != null && remoteState.phase != GamePhase.MATCH_OVER &&
+                            (mine.isAutoBot || mine.consecutiveAutoTurns > 0)
+                        ) {
+                            handleOnlineReturn(remoteState, roomCode, mine.id)
+                        }
+                    }
+                    if (remoteState.phase == GamePhase.MATCH_OVER) localStorage.saveActiveOnlineRoomCode(null)
                     scheduleInactiveSeatExpiry(roomCode, remoteState)
                     if (_errorBanner.value?.startsWith("The match is taking too long to load") == true) {
                         _errorBanner.value = null
@@ -653,6 +749,8 @@ class GameViewModel(
             .filter { it != networkObserverJob }.toList()
         sessionJobs.forEach { it.cancel() }
         resetOnlineSession()
+        localStorage.saveActiveOnlineRoomCode(null)
+        _pendingOnlineMatch.value = null
         clearLocalMatchOnExit()
         sessionJobs.joinAll()
         _errorBanner.value = null
@@ -678,6 +776,7 @@ class GameViewModel(
     fun leaveCurrentOnlineGame() {
         val roomCode = attachedOnlineRoomCode
         val uid = _localOnlinePlayerId.value
+        localStorage.saveActiveOnlineRoomCode(null)
         startMatchJob?.cancel()
         resetOnlineSession()
         cancelAllTurnTimers()
@@ -694,6 +793,9 @@ class GameViewModel(
     private fun resetOnlineSession() {
         onlineRoomObserverJob?.cancel()
         onlineRoomObserverJob = null
+        hostHandoverJob?.cancel()
+        hostHandoverJob = null
+        onlineHostId = null
         attachedOnlineRoomCode = null
         inactivityExpiryJob?.cancel()
         inactivityExpiryDeadlineMs = null
@@ -720,10 +822,7 @@ class GameViewModel(
         _suggestedPlayCard.value = null
     }
 
-    private fun scheduleSoloAutomationAndTimers(
-        state: MatchState,
-        preserveRemainingCountdown: Boolean = false
-    ) {
+    private fun scheduleSoloAutomationAndTimers(state: MatchState) {
         automationJob?.cancel()
         bidTimerJob?.cancel()
         playTimerJob?.cancel()
@@ -775,46 +874,17 @@ class GameViewModel(
                 _playSecondsRemaining.value = null
                 val aiPick = BotAi.chooseBid(state, activePlayer.id, BotDifficulty.HARD)
                 _suggestedBid.value = aiPick
-                if (_isGuidedPractice.value) {
-                    _bidSecondsRemaining.value = null
-                    return
-                }
-                val startSec = if (preserveRemainingCountdown) {
-                    _bidSecondsRemaining.value?.coerceAtLeast(1) ?: BID_TIMEOUT_SECONDS
-                } else {
-                    BID_TIMEOUT_SECONDS
-                }
-                startBidCountdown(
-                    targetPlayerId = activePlayer.id,
-                    aiPick = aiPick,
-                    isMyTurn = true,
-                    roomCode = null,
-                    initialSeconds = startSec
-                )
+                // Local matches have no turn limit. Only online tables need one.
+                _bidSecondsRemaining.value = null
             } else if (state.phase == GamePhase.PLAYING) {
                 _bidSecondsRemaining.value = null
                 _suggestedBid.value = null
-                val aiCard = BotAi.chooseCard(state, activePlayer.id, BotDifficulty.HARD)
-                if (_isGuidedPractice.value) {
-                    _playSecondsRemaining.value = null
-                    _suggestedPlayCard.value = aiCard
-                    return
-                }
-                _suggestedPlayCard.value = null
-                val startSec = if (preserveRemainingCountdown) {
-                    _playSecondsRemaining.value?.coerceAtLeast(1) ?: PLAY_TIMEOUT_SECONDS
+                _playSecondsRemaining.value = null
+                _suggestedPlayCard.value = if (_isGuidedPractice.value) {
+                    BotAi.chooseCard(state, activePlayer.id, BotDifficulty.HARD)
                 } else {
-                    PLAY_TIMEOUT_SECONDS
+                    null
                 }
-                startPlayCountdown(
-                    targetPlayerId = activePlayer.id,
-                    trickNumber = state.trickNumber,
-                    trickCount = state.currentTrick.size,
-                    aiCard = aiCard,
-                    isMyTurn = true,
-                    roomCode = null,
-                    initialSeconds = startSec
-                )
             }
             return
         }
@@ -940,8 +1010,8 @@ class GameViewModel(
 
             if (isMyTurn) {
                 submitBid(aiPick, isAutoBotTurn = roomCode != null)
-            } else if (roomCode != null && _isOnlineHost.value) {
-                delay(if (latest.playerById(targetPlayerId)?.isAutoBot == true) 500L else 2500L)
+            } else if (roomCode != null) {
+                delay(coverTurnDelayMs(latest, targetPlayerId))
                 val afterGrace = _matchState.value ?: return@launch
                 if (afterGrace.phase == GamePhase.BIDDING && afterGrace.activePlayerId == targetPlayerId) {
                     onlineMatchRepository.submitOnlineBid(roomCode, targetPlayerId, aiPick, isAutoBotTurn = true)
@@ -980,8 +1050,8 @@ class GameViewModel(
 
             if (isMyTurn) {
                 playCard(aiCard, isAutoBotTurn = roomCode != null)
-            } else if (roomCode != null && _isOnlineHost.value) {
-                delay(if (latest.playerById(targetPlayerId)?.isAutoBot == true) 500L else 2500L)
+            } else if (roomCode != null) {
+                delay(coverTurnDelayMs(latest, targetPlayerId))
                 val afterGrace = _matchState.value ?: return@launch
                 if (afterGrace.phase == GamePhase.PLAYING &&
                     afterGrace.activePlayerId == targetPlayerId &&
@@ -1011,12 +1081,53 @@ class GameViewModel(
             val latest = _matchState.value ?: return@launch
             if (latest.phase != GamePhase.ROUND_SUMMARY || latest.currentRound != roundNumber) return@launch
 
-            if (!isOnlineMode || _isOnlineHost.value) {
-                if (isOnlineMode && roomCode != null) {
-                    onlineMatchRepository.startNextOnlineRound(roomCode)
-                } else {
-                    startNextRound()
+            if (!isOnlineMode) {
+                startNextRound()
+            } else if (roomCode != null) {
+                if (!_isOnlineHost.value) {
+                    delay(HOST_RESCUE_DELAY_MS)
+                    val afterGrace = _matchState.value ?: return@launch
+                    if (afterGrace.phase != GamePhase.ROUND_SUMMARY || afterGrace.currentRound != roundNumber) return@launch
                 }
+                onlineMatchRepository.startNextOnlineRound(roomCode)
+            }
+        }
+    }
+
+    // The host covers a missed turn first. Others wait longer in case the host is gone but not yet
+    // marked away. The match transaction accepts only one move for a turn.
+    private fun coverTurnDelayMs(state: MatchState, playerId: String): Long = when {
+        !_isOnlineHost.value -> HOST_RESCUE_DELAY_MS
+        state.playerById(playerId)?.isAutoBot == true -> 500L
+        else -> 2500L
+    }
+
+    private fun isHostAway(): Boolean {
+        val uid = _localOnlinePlayerId.value ?: return false
+        val hostId = onlineHostId ?: return false
+        val state = _matchState.value ?: return false
+        val me = state.playerById(uid) ?: return false
+        return hostId != uid && hostId in _awayPlayerIds.value &&
+            state.phase != GamePhase.MATCH_OVER && !me.isBot && !me.isKickedForInactivity &&
+            isAppInForeground && isNetworkOnline.value
+    }
+
+    private fun scheduleHostHandoverIfNeeded() {
+        if (!isHostAway()) {
+            hostHandoverJob?.cancel()
+            hostHandoverJob = null
+            return
+        }
+        if (hostHandoverJob?.isActive == true) return
+        hostHandoverJob = viewModelScope.launch {
+            while (isActive) {
+                // A brief app switch should not move the host role.
+                delay(AWAY_GRACE_SECONDS * 1000L)
+                if (!isHostAway()) return@launch
+                val roomCode = attachedOnlineRoomCode ?: return@launch
+                val uid = _localOnlinePlayerId.value ?: return@launch
+                val hostId = onlineHostId ?: return@launch
+                if (onlineMatchRepository.claimHostIfAway(roomCode, uid, hostId).isSuccess) return@launch
             }
         }
     }
@@ -1285,6 +1396,7 @@ class GameViewModel(
         const val BID_TIMEOUT_SECONDS = 15
         const val PLAY_TIMEOUT_SECONDS = 10
         const val AWAY_GRACE_SECONDS = 4
+        const val HOST_RESCUE_DELAY_MS = 6_000L
         const val TEMP_BOT_TAKEOVER_SECONDS = 2
         const val INACTIVITY_REMOVAL_TIMEOUT_MS = 5 * 60_000L
         const val NEXT_ROUND_COUNTDOWN_SECONDS = 6

@@ -7,10 +7,10 @@ import kotlin.math.roundToInt
 enum class AppAppearanceMode(val displayName: String) {
     LIGHT("Light"),
     DARK("Dark"),
-    SYSTEM("System");
+    SYSTEM("Same as phone");
 
     companion object {
-        val selectableModes = listOf(LIGHT, DARK)
+        val selectableModes = listOf(LIGHT, DARK, SYSTEM)
 
         fun fromKey(key: String?): AppAppearanceMode =
             entries.firstOrNull { it.name == key } ?: SYSTEM

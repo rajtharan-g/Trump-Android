@@ -230,16 +230,16 @@ fun TrumpClubStoreScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(tab.title.uppercase(), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.55.sp)
-                Text(stringResource(R.string.trump_club_store_styles, items.size), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.trump_club_store_styles, items.size), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             if (catalog.isLoading && !catalog.hasSnapshot) {
                 Text(stringResource(R.string.trump_club_store_loading_store_items), color = tc.textSecondary)
             } else if (catalog.error != null) {
                 Text(catalog.error, color = tc.danger)
-                Text(stringResource(R.string.trump_club_store_retry), modifier = Modifier.clickable(onClick = onRefreshCatalog), color = tc.goldAccent, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.trump_club_store_retry), modifier = Modifier.clickable(onClick = onRefreshCatalog), color = tc.antiqueGoldLabel, fontWeight = FontWeight.Bold)
             } else if (storeItems.isEmpty()) {
                 Text(stringResource(R.string.trump_club_store_no_store_items_are_available_right_now), color = tc.textSecondary)
-                Text(stringResource(R.string.trump_club_store_refresh), modifier = Modifier.clickable(onClick = onRefreshCatalog), color = tc.goldAccent, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.trump_club_store_refresh), modifier = Modifier.clickable(onClick = onRefreshCatalog), color = tc.antiqueGoldLabel, fontWeight = FontWeight.Bold)
             }
             if (items.isEmpty() && storeItems.isNotEmpty() && catalog.error == null && !catalog.isLoading) {
                 Text(stringResource(R.string.trump_club_store_no_are_available_right_now, tab.title.lowercase()), color = tc.textPrimary)
@@ -374,9 +374,9 @@ fun TrumpClubStoreScreen(
                         if (owned) {
                             Text(
                                 text = when {
-                                    equipped -> "Equipped"
-                                    item.price == 0 -> "Free"
-                                    else -> "Owned"
+                                    equipped -> stringResource(R.string.trump_club_store_equipped_2)
+                                    item.price == 0 -> stringResource(R.string.trump_club_store_free)
+                                    else -> stringResource(R.string.trump_club_store_owned)
                                 },
                                 color = tc.textSecondary,
                                 fontSize = 12.sp,
@@ -463,7 +463,7 @@ fun TrumpClubStoreScreen(
                 Surface(color = Color(0xFFE2F0E3), shape = RoundedCornerShape(999.dp)) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF327449), modifier = Modifier.size(15.dp))
-                        Text(stringResource(R.string.trump_club_store_unlocked_equipped), color = Color(0xFF327449), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        Text(stringResource(R.string.trump_club_store_unlocked_equipped), color = Color(0xFF327449), fontSize = 12.sp, fontWeight = FontWeight.Black)
                     }
                 }
                 Text(stringResource(R.string.trump_club_store_coins_spent_coins_left, item.price, balance), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -556,7 +556,7 @@ private fun StorePreviewStage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    combinationLabel, color = Ivory, fontSize = if (expanded) 14.sp else 11.sp,
+                    combinationLabel, color = Ivory, fontSize = if (expanded) 14.sp else 12.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -568,7 +568,7 @@ private fun StorePreviewStage(
                 ) {
                     Text(
                         if (isPreview) stringResource(R.string.trump_club_store_preview) else stringResource(R.string.trump_club_store_equipped),
-                        color = badgeColor, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        color = badgeColor, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
@@ -729,7 +729,7 @@ private fun StoreItemTile(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             if (equipped) Icons.Filled.Check else Icons.Filled.Lock,
-                            contentDescription = if (locked) "Locked" else null,
+                            contentDescription = if (locked) stringResource(R.string.profile_locked) else null,
                             tint = if (equipped) Color.White else mutedText,
                             modifier = Modifier.size(11.dp)
                         )
@@ -764,12 +764,12 @@ private fun StoreItemTile(
                 } else {
                     Text(
                         when {
-                            equipped -> "Equipped"
-                            item.price == 0 -> "Free"
-                            else -> "Owned"
+                            equipped -> stringResource(R.string.trump_club_store_equipped_2)
+                            item.price == 0 -> stringResource(R.string.trump_club_store_free)
+                            else -> stringResource(R.string.trump_club_store_owned)
                         },
                         color = if (equipped) equippedText else titleText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (equipped) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -846,7 +846,7 @@ private fun StorePurchaseSummary(price: Int, balance: Int) {
                     if (affordable) "$balance available · ${balance - price} after purchase"
                     else "$balance available · ${price - balance} more needed",
                     color = tc.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 15.sp
                 )
             }
@@ -877,13 +877,13 @@ private fun ComingSoonStoreTile(tab: StoreTab, modifier: Modifier = Modifier) {
             Text(
                 if (tab == StoreTab.CARD_DECKS) stringResource(R.string.trump_club_store_more_card_decks) else stringResource(R.string.trump_club_store_more_styles),
                 color = mutedText,
-                fontSize = 10.sp,
-                lineHeight = 12.sp
+                fontSize = 12.sp,
+                lineHeight = 15.sp
             )
         },
         footer = {
             Text(
-                stringResource(R.string.trump_club_store_stay_tuned), color = tc.antiqueGoldLabel, fontSize = 11.sp,
+                stringResource(R.string.trump_club_store_stay_tuned), color = tc.antiqueGoldLabel, fontSize = 12.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
             )
         }
@@ -1014,10 +1014,10 @@ private fun CosmeticPreview(
                         Box(contentAlignment = Alignment.Center) {
                             Text("♠", color = BrightGold.copy(alpha = 0.20f), fontSize = 56.sp, fontWeight = FontWeight.Black)
                             Box(Modifier.fillMaxSize().padding(3.dp)) {
-                                Text("♠", Modifier.align(Alignment.TopStart), color = BrightGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                Text("♠", Modifier.align(Alignment.TopEnd), color = BrightGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                Text("♠", Modifier.align(Alignment.BottomStart), color = BrightGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                Text("♠", Modifier.align(Alignment.BottomEnd), color = BrightGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                Text("♠", Modifier.align(Alignment.TopStart), color = BrightGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                Text("♠", Modifier.align(Alignment.TopEnd), color = BrightGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                Text("♠", Modifier.align(Alignment.BottomStart), color = BrightGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                Text("♠", Modifier.align(Alignment.BottomEnd), color = BrightGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }
@@ -1066,8 +1066,8 @@ private fun RarityPill(rarity: Rarity, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(emblem, color = if (isClassic) Color(0xFF9A6B1E) else ink, fontSize = 10.sp, lineHeight = 12.sp)
-            Text(rarity.label, color = ink, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.25.sp)
+            Text(emblem, color = if (isClassic) Color(0xFF9A6B1E) else ink, fontSize = 12.sp, lineHeight = 15.sp)
+            Text(rarity.label, color = ink, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.25.sp)
         }
     }
 }
@@ -1135,7 +1135,7 @@ private fun EarnCoinsFooter(
                         label = stringResource(R.string.trump_club_store_trick_school),
                         detail = stringResource(R.string.trump_club_store_lessons_completed_coins_each, completed, lessons.size, CoinCalculator.LESSON_COMPLETION),
                         reward = if (remaining == 0) "Claimed" else "+${remaining * CoinCalculator.LESSON_COMPLETION} left",
-                        destination = "Learn",
+                        destination = stringResource(R.string.lessons_label),
                         onClick = onOpenLearn
                     )
                 }
@@ -1180,15 +1180,15 @@ private fun EarnRule(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, color = tc.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Text(detail, color = secondaryText, fontSize = 10.sp, lineHeight = 13.sp)
+            Text(label, color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = secondaryText, fontSize = 12.sp, lineHeight = 15.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
-            reward?.let { Text(it, color = tc.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            reward?.let { Text(it, color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             if (destination != null) {
                 val secondaryText = if (tc.isDark) tc.textSecondary else Espresso.copy(alpha = 0.72f)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(destination, color = secondaryText, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text(destination, color = secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(12.dp))
                 }
             }

@@ -58,7 +58,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,12 +88,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.r2vstudios.trump.R
 import com.r2vstudios.trump.notifications.AppNotification
+import com.r2vstudios.trump.notifications.InviteStatus
 import com.r2vstudios.trump.notifications.NotificationCategory
 import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
 import com.r2vstudios.trump.ui.theme.TrumpTheme
 import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
+import kotlinx.coroutines.delay
 
 private enum class NotificationFilter(val label: String) {
     ALL("All"),
@@ -112,7 +116,7 @@ fun NotificationsScreen(
     onMarkAllRead: () -> Unit,
     onDismissNotification: (String) -> Unit,
     onClearAll: () -> Unit,
-    onOpenInviteRoom: (String) -> Unit,
+    onOpenInviteRoom: (String, String) -> Unit,
     onOpenRewards: () -> Unit,
     onCreateInviteRoom: () -> Unit,
     onBack: () -> Unit,
@@ -147,6 +151,16 @@ fun NotificationsScreen(
         hasSystemPermission = granted
     }
 
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(notifications) {
+        now = System.currentTimeMillis()
+        while (true) {
+            val until = notifications.filter { it.friendInviteStatus(now) == InviteStatus.PENDING }.minOfOrNull { it.inviteUntilMs } ?: break
+            delay(until - now)
+            now = System.currentTimeMillis()
+        }
+    }
+
     val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
     val unreadCountByCategory = remember(notifications) {
         mapOf(
@@ -177,7 +191,7 @@ fun NotificationsScreen(
             "No rewards yet" to "Play matches to earn rewards and unlock badges."
         activeFilter == NotificationFilter.UPDATES ->
             "No updates yet" to "Trump Club news and announcements will appear here."
-        else -> "Nothing in All" to "Invite friends to play. Rewards and updates arrive here."
+        else -> stringResource(R.string.notifications_nothing_in_all) to stringResource(R.string.notifications_invite_friends_to_play_rewards_and)
     }
 
     Column(
@@ -204,7 +218,7 @@ fun NotificationsScreen(
                     text = stringResource(R.string.notifications_inbox),
                     color = tc.textPrimary,
                     fontFamily = TrumpUiFontFamily,
-                    fontSize = 19.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.2.sp
                 )
@@ -215,7 +229,7 @@ fun NotificationsScreen(
                         stringResource(R.string.notifications_your_game_updates)
                     },
                     color = tc.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -290,7 +304,7 @@ fun NotificationsScreen(
                             Text(
                                 text = stringResource(R.string.notifications_get_room_invites_and_game_alerts),
                                 color = tc.textSecondary,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -320,7 +334,7 @@ fun NotificationsScreen(
                                 }
                             }
                         ) {
-                            Text(stringResource(R.string.notifications_enable), color = Color(0xFFFAF6EE), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                            Text(stringResource(R.string.notifications_enable), color = Color(0xFFFAF6EE), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                         }
                     } else {
                         Switch(
@@ -456,6 +470,7 @@ fun NotificationsScreen(
                 items(filteredNotifications, key = { it.id }) { item ->
                     NotificationItemCard(
                         item = item,
+                        now = now,
                         onOpen = {
                             onMarkRead(item.id)
                             selectedNotification = item.copy(isRead = true)
@@ -485,6 +500,7 @@ fun NotificationsScreen(
     selectedNotification?.let { notification ->
         NotificationDetailDialog(
             notification = notification,
+            now = now,
             onDismissRequest = { selectedNotification = null },
             onDismissNotification = {
                 onDismissNotification(notification.id)
@@ -492,7 +508,7 @@ fun NotificationsScreen(
             },
             onJoinRoom = {
                 selectedNotification = null
-                notification.roomCode?.let(onOpenInviteRoom)
+                notification.roomCode?.let { onOpenInviteRoom(it, notification.inviteFrom.orEmpty()) }
             },
             onOpenRewards = {
                 selectedNotification = null
@@ -545,6 +561,7 @@ private fun InboxIllustration() {
 @Composable
 private fun NotificationDetailDialog(
     notification: AppNotification,
+    now: Long,
     onDismissRequest: () -> Unit,
     onDismissNotification: () -> Unit,
     onJoinRoom: () -> Unit,
@@ -603,15 +620,15 @@ private fun NotificationDetailDialog(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             categoryLabel,
-                            color = tc.goldAccent,
-                            fontSize = 10.sp,
+                            color = tc.antiqueGoldLabel,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 1.1.sp
                         )
                         Text(
                             formatRelativeTime(notification.createdAtEpochMs),
                             color = tc.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -628,7 +645,7 @@ private fun NotificationDetailDialog(
                 Text(
                     text = notification.title,
                     color = tc.textPrimary,
-                    fontSize = 21.sp,
+                    fontSize = 22.sp,
                     lineHeight = 26.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -639,7 +656,8 @@ private fun NotificationDetailDialog(
                     lineHeight = 21.sp
                 )
 
-                notification.roomCode?.let { roomCode ->
+                notification.friendInviteStatus(now)?.let { InviteStatusLabel(it) }
+                notification.roomCode?.takeIf { notification.canJoin(now) }?.let { roomCode ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = tc.elevatedSurface,
@@ -650,13 +668,21 @@ private fun NotificationDetailDialog(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(stringResource(R.string.notifications_room_code), color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(stringResource(R.string.notifications_room_code), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Text(roomCode, color = tc.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         }
                     }
                 }
 
-                if (notification.roomCode != null) {
+                if (notification.inviteFrom != null && !notification.canJoin(now)) {
+                    TactileGameButton(
+                        text = stringResource(R.string.profile_got_it),
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 48.dp,
+                        onClick = onDismissRequest,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (notification.roomCode != null) {
                     TactileGameButton(
                         text = stringResource(R.string.online_lobby_join_table),
                         tone = TactileButtonTone.PRIMARY,
@@ -667,9 +693,9 @@ private fun NotificationDetailDialog(
                 } else {
                     TactileGameButton(
                         text = when (notification.category) {
-                            NotificationCategory.REWARD -> "View Collection"
-                            NotificationCategory.TABLE_INVITE -> "Join Table"
-                            NotificationCategory.ANNOUNCEMENT -> "Got it"
+                            NotificationCategory.REWARD -> stringResource(R.string.notifications_view_collection)
+                            NotificationCategory.TABLE_INVITE -> stringResource(R.string.online_lobby_join_table)
+                            NotificationCategory.ANNOUNCEMENT -> stringResource(R.string.profile_got_it)
                         },
                         tone = TactileButtonTone.PRIMARY,
                         height = 48.dp,
@@ -694,9 +720,28 @@ private fun NotificationDetailDialog(
     }
 }
 
+/** How a friend invite ended. A live invite shows a Join button instead. */
+@Composable
+private fun InviteStatusLabel(status: InviteStatus) {
+    val tc = TrumpTheme.colors
+    val label = when (status) {
+        InviteStatus.PENDING -> return
+        InviteStatus.JOINED -> R.string.notifications_invite_joined
+        InviteStatus.DECLINED -> R.string.notifications_invite_declined
+        InviteStatus.MISSED -> R.string.notifications_invite_missed
+    }
+    Text(
+        text = stringResource(label),
+        color = if (status == InviteStatus.JOINED) tc.success else tc.mutedLabel,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold
+    )
+}
+
 @Composable
 private fun NotificationItemCard(
     item: AppNotification,
+    now: Long,
     onOpen: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -773,7 +818,7 @@ private fun NotificationItemCard(
                     Text(
                         text = item.title,
                         color = tc.textPrimary,
-                        fontSize = 13.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = if (!item.isRead) FontWeight.ExtraBold else FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -782,7 +827,7 @@ private fun NotificationItemCard(
                     Text(
                         text = formatRelativeTime(item.createdAtEpochMs),
                         color = tc.textSecondary,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 6.dp)
                     )
@@ -795,7 +840,8 @@ private fun NotificationItemCard(
                     lineHeight = 16.sp
                 )
 
-                if (item.roomCode != null) {
+                item.friendInviteStatus(now)?.let { InviteStatusLabel(it) }
+                if (item.canJoin(now)) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Surface(
                         shape = RoundedCornerShape(9.dp),
@@ -806,9 +852,9 @@ private fun NotificationItemCard(
                             .clickable(onClick = onOpen)
                     ) {
                         Text(
-                            text = stringResource(R.string.notifications_join_room, item.roomCode),
+                            text = stringResource(R.string.notifications_join_room, item.roomCode.orEmpty()),
                             color = tc.primaryBtnText,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )

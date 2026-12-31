@@ -7,14 +7,17 @@ Trump is a four-player trick-prediction game built with Kotlin, Jetpack Compose 
 - **Play with bots** supports Individual and 2v2 Team play. Individual matches offer Easy, Medium, and Hard. Team and online matches use Hard bots. Guided practice is Individual.
 - **Quick Match** pairs players by mode and round count. The table starts when full or fills empty seats with bots after a randomized wait (8–12 seconds by default). A lone host can start sooner when the presence check finds no other online players. Public teams are assigned automatically.
 - **Play with Friends** uses a six-character room code or invite link. Players mark themselves ready. The host selects Individual or Team, can choose a human partner in Team mode, and starts the match with bots in empty seats.
+- **If the host disconnects during a match**, another connected player takes over hosting after a few seconds. The old host can return to their seat without hosting again.
 
 ## Rules and scoring
 
-The ace of spades holder bids first in round one. The starting seat rotates clockwise each round. Each player bids 0–13 tricks. The last bidder cannot make the table total exactly 13. A standard bid has a 15-second timer and defaults to an AI prediction on timeout. Guided practice has no bid timer.
+The ace of spades holder bids first in round one. The starting seat rotates clockwise each round. Each player bids 0–13 tricks. The last bidder cannot make the table total exactly 13. Online bids have a 15-second timer and online plays a 10-second timer; a bot acts on timeout. Matches against the computer have no turn timer.
 
 The round starter leads the first trick. Follow the led suit if possible. Otherwise, play any card. Spades always trump other suits. The highest spade wins, or the highest card of the led suit if nobody plays a spade. Aces rank highest and twos lowest. The trick winner leads next.
 
 In Individual mode, each player scores their own bid and tricks. In Team mode, opposite seats combine their bids and tricks. Both partners receive the same score change. For example, bids of 3 and 2 give the team a target of 5. Winning 5 tricks earns each partner 10 points. Equal team scores at the end of a match give both teams a draw.
+
+A tap on a card plays it. With **One-tap play** turned off in Settings, the first tap lifts the card and the second plays it. Leaving a computer match offers **Save and exit**, which keeps the match on Home. If the app closes during an online match, Home offers **Rejoin** while the match is running and the seat is still held. After a match, **Play again** repeats a computer match. For friends, the host’s **Play again** opens a new table and invites the friends who were playing.
 
 | Bid or combined team target | Exact result | Miss |
 | --- | --- | --- |
@@ -27,17 +30,17 @@ Firebase Auth supports anonymous guests, Google, and Play Games sign-in. The app
 
 ## Friends
 
-Tap **WITH FRIENDS** on Home to open your list without starting a match. **Create or join a table** lets anyone use a room code or share a link. To add friends, link Google or Play Games and choose a username with 3–20 letters, digits or underscores. Search by exact username, with or without `@`. Search ignores case.
+Open the **Friends** tab to see your list. **WITH FRIENDS** on Home creates or joins a table with a room code or shared link. The bottom tabs are Ranks, Friends, Play, Progress and Inbox. Lessons show on Home until all four are done, and stay available from **Progress**. Players who are not signed in see a Google sign-in there. To add friends, link Google or Play Games. The app creates a username from your player name, adding digits if it is taken. It never uses your email. Usernames can’t be changed in the app. Search by exact username, with or without `@`. Search ignores case.
 
 **Recently played** shows up to 30 players with usernames from completed online matches, including teammates. Use **Requests** to accept or decline. The player menu lets you remove or block someone. A block prevents friend requests and invitations.
 
-Tap **Invite to play** to open a private three-round room and send the invitation. Hosts can also invite more friends from the lobby. The recipient can tap **Join** in Friends within 10 minutes. Home shows pending requests and invites. The **Friend invites** toggle controls in-app banners. Players can still find invitations in Friends when banners are muted.
+Tap **Invite** beside an online friend, or **Invite to play** in an offline friend’s menu, to open a private three-round room and send the invitation. Hosts can also invite more friends from the lobby. The recipient can tap **Join** or **Decline** in Friends within 10 minutes. Friends appear with their player name, their username and their country flag. The name and country come from their leaderboard entry, so a friend who has never saved a score shows only a username. The flag appears only if they turned on **Show country in online games**. Friends with the app open have a green dot and come first in the list. The Friends tab shows a count of pending requests and invites. The **Friend invites** toggle controls in-app banners. Players can still find invitations in Friends when banners are muted. Inbox also keeps each invite on that device, and marks it **Joined**, **Declined** or **Missed** once it ends. A live invite counts only on the Friends tab badge, and a missed one counts in Inbox.
 
 ### Free-plan setup
 
 Friends uses Firestore transactions and listeners, plus the existing Realtime Database lobby. Deploy the [Firestore rules](firestore.rules) to the target project with `firebase deploy --only firestore:rules --project trump-dev`. The Android app needs no Cloud Functions deployment. Invites sync when the recipient opens the app. Sending a phone push while the app is closed would require a trusted sender.
 
-Test with two linked accounts on the same Firebase project. Claim separate usernames, accept a request, invite from Friends, and join the host’s lobby. Check the pending count, muted banners, full and expired rooms, and blocking. The older Cloud Functions prototype under `functions/` is separate from this flow.
+Test with two linked accounts on the same Firebase project. Check that each gets a username, accept a request, invite from Friends, and join the host’s lobby. Check the pending count, muted banners, full and expired rooms, and blocking. The older Cloud Functions prototype under `functions/` is separate from this flow.
 
 ## Android environments
 

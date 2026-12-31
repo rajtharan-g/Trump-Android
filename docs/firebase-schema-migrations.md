@@ -51,7 +51,7 @@ Signed-in account match history uses v1 field documents at `users/{uid}/matchHis
 
 ## Friends
 
-A linked player claims a username by writing `friendUsernames/{username}` and `friendAccounts/{uid}` together. Both documents support individual lookups only. The username is lowercase and the rules check both directions with `getAfter`.
+A linked player claims a username by writing `friendUsernames/{username}` and `friendAccounts/{uid}` together. The app does this at sign-in using the public player name. The app has no rename, although the rules still allow one. Both documents support individual lookups only. The username is lowercase and the rules check both directions with `getAfter`.
 
 Each owner can read only their own `friendAccounts/{uid}/people/{otherUid}` records. Requests, acceptances, blocks and removals change both sides in a single transaction. The rules check the actor, previous state and resulting pair. A blocked player sees no entry in the app. The sender can update only `inviteCode` and `invitedAt` on a confirmed friend's record. The recipient checks the invitation and the current private room host before joining, then clears the invitation.
 

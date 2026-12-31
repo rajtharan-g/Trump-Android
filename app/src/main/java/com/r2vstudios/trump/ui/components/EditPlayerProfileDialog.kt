@@ -108,7 +108,7 @@ fun EditPlayerProfileDialog(
         title = stringResource(R.string.edit_player_profile_edit_player_profile),
         onDismiss = onDismiss,
         scrollHeaderShadow = true,
-        eyebrow = "CLUB IDENTITY",
+        eyebrow = stringResource(R.string.edit_player_profile_club_identity),
         headerColor = tc.modalHeaderBg,
         eyebrowColor = tc.modalEyebrow
     ) {
@@ -174,7 +174,7 @@ fun EditPlayerProfileDialog(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(selectedCountry.flag, fontSize = 19.sp)
+                        Text(selectedCountry.flag, fontSize = 20.sp)
                         Text(
                             selectedCountry.name,
                             color = tc.controlText,
@@ -214,7 +214,7 @@ fun EditPlayerProfileDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.edit_player_profile_show_country_in_online_games), color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(R.string.edit_player_profile_your_choice_can_be_changed_anytime), color = tc.textSecondary, fontSize = 10.sp)
+                    Text(stringResource(R.string.edit_player_profile_your_choice_can_be_changed_anytime), color = tc.textSecondary, fontSize = 12.sp)
                 }
                 Switch(
                     checked = countryCode.isNotBlank() && showCountryOnline,
@@ -365,14 +365,14 @@ private fun AvatarUnlockCard(
                     text = milestone.name,
                     color = tc.textPrimary,
                     fontSize = 12.sp,
-                    lineHeight = 14.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = milestone.requirement,
                     color = tc.textSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp
                 )
                 milestone.requiredXp?.let { target ->
                     val current = experiencePoints.coerceIn(0, target)
@@ -387,7 +387,7 @@ private fun AvatarUnlockCard(
                             trackColor = tc.border,
                             gapSize = 0.dp
                         )
-                        Text(stringResource(R.string.edit_player_profile_xp, current, target), color = tc.textSecondary, fontSize = 10.sp, lineHeight = 12.sp)
+                        Text(stringResource(R.string.edit_player_profile_xp, current, target), color = tc.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
                     }
                 }
             }
@@ -401,7 +401,7 @@ private fun AvatarUnlockCard(
                     Text(
                         actionLabel,
                         color = tc.textPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )

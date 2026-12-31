@@ -20,7 +20,9 @@ import com.r2vstudios.trump.domain.model.UserProfile
 import com.r2vstudios.trump.domain.repository.AuthRepository
 import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import com.r2vstudios.trump.notifications.NotificationCategory
+import com.r2vstudios.trump.notifications.InviteStatus
 import com.r2vstudios.trump.notifications.NotificationHelper
+import com.r2vstudios.trump.notifications.NotificationInboxStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,7 +128,8 @@ class OnlineLobbyViewModel(
         _inviteNotice.value = appContext?.getString(R.string.friends_invite_sent)
     }
 
-    fun createPrivateRoom(totalRounds: Int = 3, inviteFriend: String = "") {
+    /** [inviteFriend] may hold several player ids separated by commas, for example after a match. */
+    fun createPrivateRoom(totalRounds: Int = 3, inviteFriend: String = "", isRematch: Boolean = false) {
         if (_isBusy.value || _currentRoom.value != null) return
         _inviteNotice.value = null
         viewModelScope.launch {
@@ -140,13 +143,24 @@ class OnlineLobbyViewModel(
                 .onSuccess { room ->
                     FirebaseAnalyticsEvents.log(appContext, "private_room_created") { putInt("round_count", totalRounds) }
                     observeRoom(room.roomCode)
-                    if (inviteFriend.isNotBlank()) {
+                    var sent = 0
+                    var failure: Throwable? = null
+                    inviteFriend.split(",").filter { it.isNotBlank() }.forEach { friend ->
                         try {
-                            FriendsRepository(user.uid).invite(inviteFriend, room.roomCode)
-                            showInviteResult()
+                            FriendsRepository(user.uid).invite(friend, room.roomCode)
+                            sent++
                         } catch (error: kotlinx.coroutines.CancellationException) {
                             throw error
                         } catch (error: Exception) {
+                            failure = error
+                        }
+                    }
+                    if (sent > 0) showInviteResult()
+                    failure?.let { error ->
+                        // After a match, some players may not be friends. The room code still works for them.
+                        if (isRematch) {
+                            _inviteNotice.value = appContext?.getString(R.string.online_lobby_rematch_share)
+                        } else {
                             _errorMessage.value = appContext?.getString(error.friendError())
                         }
                     }
@@ -172,12 +186,14 @@ class OnlineLobbyViewModel(
                 .onSuccess { room ->
                     FirebaseAnalyticsEvents.log(appContext, "private_room_joined") { putString("entry_method", "code") }
                     observeRoom(room.roomCode)
+                    answerInvite(room.roomCode, InviteStatus.JOINED)
                     if (inviteHost.isNotBlank()) {
                         dismissInviteAsync(user.uid, inviteHost, room.roomCode)
                     }
                 }
                 .onFailure {
                     if (inviteHost.isNotBlank() && isTerminalInviteFailure(it)) {
+                        answerInvite(roomCode, InviteStatus.MISSED)
                         dismissInviteAsync(user.uid, inviteHost, roomCode)
                     }
                     FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "join_room") }
@@ -187,6 +203,10 @@ class OnlineLobbyViewModel(
         }
     }
 
+
+    private fun answerInvite(roomCode: String, status: InviteStatus) {
+        appContext?.let { NotificationInboxStore.get(it).answerInvite(roomCode, status) }
+    }
 
     private fun dismissInviteAsync(uid: String, inviteHost: String, roomCode: String) {
         viewModelScope.launch {

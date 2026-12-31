@@ -231,7 +231,7 @@ fun TrickSchoolScreen(
             ) {
                 Text(
                     text = if (showCompletionSummary) stringResource(R.string.trick_school_complete) else "${index + 1} / ${lessons.size}",
-                    color = tc.goldAccent,
+                    color = tc.antiqueGoldLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -266,12 +266,12 @@ fun TrickSchoolScreen(
                         }
                         Text(stringResource(R.string.trick_school_trick_school_complete), color = tc.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.trick_school_all_3_lessons_completed), color = tc.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.trick_school_30_xp_30_coins_earned), color = tc.goldAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.trick_school_onyx_card_back_unlocked), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                        Text(stringResource(R.string.trick_school_30_xp_30_coins_earned), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.trick_school_onyx_card_back_unlocked), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.trick_school_replay_or_review), color = tc.goldAccent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.trick_school_replay_or_review), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, modifier = Modifier.fillMaxWidth())
                 val lessonNames = listOf(
                     R.string.trick_school_review_follow_suit,
                     R.string.trick_school_review_use_trump,
@@ -295,7 +295,7 @@ fun TrickSchoolScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("${lessonIndex + 1}.", color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${lessonIndex + 1}.", color = tc.antiqueGoldLabel, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                             Text(stringResource(lessonNames[lessonIndex]), color = tc.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.trick_school_completed), tint = tc.success, modifier = Modifier.size(16.dp))
                         }
@@ -333,7 +333,7 @@ fun TrickSchoolScreen(
                             Text(
                                 text = stringResource(lessons[active].title),
                                 color = tc.textPrimary,
-                                fontSize = if (isShortScreen) 21.sp else 23.sp,
+                                fontSize = if (isShortScreen) 22.sp else 23.sp,
                                 fontWeight = FontWeight.Black,
                                 textAlign = TextAlign.Center
                             )
@@ -357,7 +357,7 @@ fun TrickSchoolScreen(
                                         .background(tc.goldAccent, RoundedCornerShape(999.dp))
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text(stringResource(R.string.trick_school_learn_this), color = tc.goldAccent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp)
+                                    Text(stringResource(R.string.trick_school_learn_this), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp)
                                     Text(
                                         text = stringResource(lessons[active].rule),
                                         color = tc.textPrimary,
@@ -395,7 +395,7 @@ fun TrickSchoolScreen(
                     ) {
                         if (lesson.leadCard != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(lesson.leadLabel?.let { stringResource(it) }.orEmpty(), color = tc.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                                Text(lesson.leadLabel?.let { stringResource(it) }.orEmpty(), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
                                 Icon(
                                     imageVector = Icons.Filled.Favorite,
                                     contentDescription = null,
@@ -423,8 +423,8 @@ fun TrickSchoolScreen(
                             }
                             Text(
                                 text = if (checked) stringResource(R.string.trick_school_your_hand) else stringResource(R.string.trick_school_your_hand_tap_a_card),
-                                color = tc.goldAccent,
-                                fontSize = 10.sp,
+                                color = tc.antiqueGoldLabel,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp
                             )
@@ -432,8 +432,8 @@ fun TrickSchoolScreen(
                         } else {
                             Text(
                                 text = stringResource(R.string.trick_school_your_practice_hand),
-                                color = tc.goldAccent,
-                                fontSize = 10.sp,
+                                color = tc.antiqueGoldLabel,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp
                             )
@@ -510,7 +510,7 @@ fun TrickSchoolScreen(
                                                     option == choice -> tc.goldAccent
                                                     else -> tc.success
                                                 },
-                                                fontSize = 9.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 letterSpacing = 0.4.sp
                                             )
@@ -623,14 +623,14 @@ fun TrickSchoolScreen(
         ) {
             TactileGameButton(
                 text = when {
-                    showCompletionSummary -> "Back to Play"
-                    passed && index == lessons.lastIndex -> "Finish Trick School"
-                    passed -> "Next lesson"
-                    checked && !passed -> "Got it · Next (${(index + 2).coerceAtMost(lessons.size)}/${lessons.size})"
-                    choice >= 0 && lesson.leadCard != null -> "Check selected card"
-                    choice >= 0 -> "Check selected bid"
-                    lesson.leadCard == null -> "Choose your bid"
-                    else -> "Choose a card"
+                    showCompletionSummary -> stringResource(R.string.trick_school_back_to_play)
+                    passed && index == lessons.lastIndex -> stringResource(R.string.trick_school_finish_trick_school)
+                    passed -> stringResource(R.string.trick_school_next_lesson)
+                    checked && !passed -> stringResource(R.string.trick_school_got_it_next, (index + 2).coerceAtMost(lessons.size), lessons.size)
+                    choice >= 0 && lesson.leadCard != null -> stringResource(R.string.trick_school_check_selected_card)
+                    choice >= 0 -> stringResource(R.string.trick_school_check_selected_bid)
+                    lesson.leadCard == null -> stringResource(R.string.bid_picker_choose_your_bid)
+                    else -> stringResource(R.string.trick_school_choose_a_card)
                 },
                 enabled = if (showCompletionSummary) allLessonsComplete else passed || choice >= 0,
                 onClick = {
@@ -723,8 +723,8 @@ private fun LessonAnswerFeedback(
             if (passed) {
                 Text(
                     text = if (completedBefore) stringResource(R.string.trick_school_lesson_complete_rewards_already_earned) else stringResource(R.string.trick_school_lesson_complete_10_xp_10_coins),
-                    color = tc.goldAccent,
-                    fontSize = 11.sp,
+                    color = tc.antiqueGoldLabel,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

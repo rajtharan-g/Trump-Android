@@ -68,6 +68,17 @@ internal fun OnlineRoom.withoutMember(playerId: String): OnlineRoom {
     return copy(hostId = host, seats = remaining.map { it.copy(isHost = it.playerId == host) })
 }
 
+/** Moves the host role from a disconnected host. Run this in a transaction so only one claim can win. */
+internal fun OnlineRoom.withReplacementHost(
+    claimantId: String, expectedHostId: String, awayPlayerIds: Set<String>
+): OnlineRoom {
+    check(status == RoomStatus.IN_GAME) { "This table is not in a match." }
+    check(claimantId != expectedHostId && hostId == expectedHostId) { "The room host changed. Please try again." }
+    check(expectedHostId in awayPlayerIds) { "The room host is back." }
+    check(seats.any { it.playerId == claimantId && !it.isBot }) { "You are not seated at this table." }
+    return copy(hostId = claimantId, seats = seats.map { it.copy(isHost = it.playerId == claimantId) })
+}
+
 internal fun MatchState.replaceDepartedPlayer(playerId: String): MatchState {
     if (phase == GamePhase.MATCH_OVER) return this
     return copy(players = players.map { player ->

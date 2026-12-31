@@ -92,7 +92,7 @@ fun RulesScreen(
                         text = stringResource(R.string.home_how_to_play),
                         color = tc.textPrimary,
                         fontFamily = TrumpUiFontFamily,
-                        fontSize = 21.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
@@ -111,7 +111,7 @@ fun RulesScreen(
             stepNumber = "1",
             icon = Icons.Filled.Style,
             title = stringResource(R.string.rules_deck_card_strength),
-            subtitle = "52 cards dealt across 4 players (13 cards each) over 3 or 5 rounds."
+            subtitle = stringResource(R.string.rules_52_cards_dealt_across_4_players)
         ) {
             Row(
                 modifier = Modifier
@@ -146,7 +146,7 @@ fun RulesScreen(
                 Text(
                     text = stringResource(R.string.rules_highest_lowest_a_k_q_j_10),
                     color = tc.textPrimary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp)
@@ -159,28 +159,28 @@ fun RulesScreen(
             stepNumber = "2",
             icon = Icons.Filled.Gavel,
             title = stringResource(R.string.rules_calling_your_bid_0_13),
-            subtitle = "Holder of ♠A starts Round 1, then starter rotates clockwise each round."
+            subtitle = stringResource(R.string.rules_holder_of_a_starts_round_1)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CallTurnChip(label = stringResource(R.string.rules_a_first), sub = "Seat 1", highlighted = true)
+                CallTurnChip(label = stringResource(R.string.rules_a_first), sub = stringResource(R.string.rules_seat_1), highlighted = true)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = tc.goldAccent,
                     modifier = Modifier.size(14.dp)
                 )
-                CallTurnChip(label = stringResource(R.string.rules_bid_3), sub = "Seat 2", highlighted = false)
+                CallTurnChip(label = stringResource(R.string.rules_bid_3), sub = stringResource(R.string.rules_seat_2), highlighted = false)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = tc.goldAccent,
                     modifier = Modifier.size(14.dp)
                 )
-                CallTurnChip(label = stringResource(R.string.rules_calling), sub = "15s Turn", highlighted = true)
+                CallTurnChip(label = stringResource(R.string.rules_calling), sub = stringResource(R.string.rules_15s_online), highlighted = true)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -195,7 +195,7 @@ fun RulesScreen(
                 Text(
                     text = stringResource(R.string.rules_predict_how_many_tricks_you_ll_win),
                     color = tc.textSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
             }
@@ -206,7 +206,7 @@ fun RulesScreen(
             stepNumber = "3",
             icon = Icons.Filled.EmojiEvents,
             title = stringResource(R.string.rules_spades_are_always_trump),
-            subtitle = "You must follow the led suit if you hold it. If void, any ♠ Spade cuts and wins!"
+            subtitle = stringResource(R.string.rules_you_must_follow_the_led_suit)
         ) {
             Row(
                 modifier = Modifier
@@ -249,7 +249,7 @@ fun RulesScreen(
                 Text(
                     text = stringResource(R.string.rules_even_2_beats_a_when_is_led),
                     color = tc.textPrimary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
@@ -262,7 +262,7 @@ fun RulesScreen(
             stepNumber = "4",
             icon = Icons.Filled.EmojiEvents,
             title = stringResource(R.string.rules_round_scoring),
-            subtitle = "Hit your exact call for double points — missing costs points."
+            subtitle = stringResource(R.string.rules_hit_your_exact_call_for_double)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -310,22 +310,22 @@ fun RulesScreen(
         VisualRuleSection(
             stepNumber = "5",
             icon = Icons.Filled.Groups,
-            title = "Team Mode (Partners)",
-            subtitle = "Opposite seats team up—your bids and tricks combine into one shared target."
+            title = stringResource(R.string.rules_team_mode_partners),
+            subtitle = stringResource(R.string.rules_opposite_seats_team_up_your_bids)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ScoreFormulaTile(
-                    title = "Team Bid & Tricks",
+                    title = stringResource(R.string.rules_team_bid_tricks),
                     formula = "You + Partner",
                     example = "Call 3 + 2 = 5 target",
                     accent = tc.goldAccent,
                     modifier = Modifier.weight(1f)
                 )
                 ScoreFormulaTile(
-                    title = "Team Scoring",
+                    title = stringResource(R.string.rules_team_scoring),
                     formula = "+2× Hit / −1× Miss",
                     example = "Hit 5 = +10 · Off 1 = −1",
                     accent = tc.success,
@@ -380,7 +380,7 @@ private fun VisualRuleSection(
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = stepNumber,
-                            color = tc.goldAccent,
+                            color = tc.antiqueGoldLabel,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -438,14 +438,14 @@ private fun CallTurnChip(
         ) {
             Text(
                 text = label,
-                color = if (highlighted) tc.goldAccent else tc.textPrimary,
-                fontSize = 11.5.sp,
+                color = if (highlighted) tc.antiqueGoldLabel else tc.textPrimary,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
                 text = sub,
                 color = tc.textSecondary,
-                fontSize = 9.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -478,7 +478,7 @@ private fun ExampleTrickSlot(
             Text(
                 text = caption,
                 color = if (isWinner) Color.White else tc.textSecondary,
-                fontSize = 9.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
@@ -508,7 +508,7 @@ private fun ScoreFormulaTile(
             Text(
                 text = title,
                 color = tc.textSecondary,
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
@@ -520,7 +520,7 @@ private fun ScoreFormulaTile(
             Text(
                 text = example,
                 color = tc.textPrimary,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
     }

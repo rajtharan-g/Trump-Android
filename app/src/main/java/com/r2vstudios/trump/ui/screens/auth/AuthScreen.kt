@@ -125,8 +125,8 @@ fun AuthScreen(
     val hasGoogleProvider = "google.com" in user?.authProviderIds.orEmpty()
     val hasPlayGamesProvider = "playgames.google.com" in user?.authProviderIds.orEmpty()
     val accountSubtitle = when {
-        user?.isGuest != false -> "Guest mode · Saved on this device"
-        else -> "Cloud backup active"
+        user?.isGuest != false -> stringResource(R.string.auth_guest_mode_saved_on_this_device)
+        else -> stringResource(R.string.auth_cloud_backup_active)
     }
 
     Column(
@@ -169,7 +169,7 @@ fun AuthScreen(
                     Text(
                         text = accountSubtitle,
                         color = tc.textSecondary,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -255,10 +255,10 @@ fun AuthScreen(
                                 Surface(shape = RoundedCornerShape(10.dp), color = tc.elevatedSurface, border = BorderStroke(1.dp, tc.border), modifier = Modifier.weight(1f)) {
                                     Column(Modifier.padding(vertical = 8.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(listOf("🂠", "♠", "🏆")[step], fontSize = 17.sp)
-                                        Text(label, color = tc.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(label, color = tc.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                if (step < 2) Text("›", color = tc.goldAccent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                if (step < 2) Text("›", color = tc.antiqueGoldLabel, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -302,7 +302,7 @@ fun AuthScreen(
                                 Text(
                                     text = stringResource(R.string.auth_player_name),
                                     color = tc.antiqueGoldLabel,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.2.sp
                                 )
@@ -341,7 +341,7 @@ fun AuthScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(stringResource(R.string.auth_linked_accounts), color = tc.antiqueGoldLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Text(stringResource(R.string.auth_linked_accounts), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 if (hasGoogleProvider) {
                                     AccountProviderRow(
                                         isGoogle = true,
@@ -372,7 +372,7 @@ fun AuthScreen(
                                             else R.string.auth_google_backup_hint
                                         ),
                                         color = tc.textSecondary,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         lineHeight = 16.sp,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
@@ -445,7 +445,7 @@ fun AuthScreen(
                             }
                         )
                     }
-                    Text(stringResource(R.string.auth_progress_stays_on_this_device_you_can), color = tc.textSecondary, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.auth_progress_stays_on_this_device_you_can), color = tc.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
 
                 }
@@ -484,7 +484,7 @@ fun AuthScreen(
     }
 
     providerToUnlink?.let { providerId ->
-        val providerName = if (providerId == "google.com") "Google" else "Play Games"
+        val providerName = if (providerId == "google.com") stringResource(R.string.auth_google) else stringResource(R.string.auth_play_games)
         AlertDialog(
             onDismissRequest = { providerToUnlink = null },
             title = { Text(stringResource(R.string.auth_unlink, providerName)) },
@@ -558,15 +558,15 @@ fun AuthScreen(
     if (showDeleteConfirm) {
         val isGuestAccount = !isSignedInAccount
         RoyalGameDialog(
-            title = if (isGuestAccount) "Reset Guest Data?" else "Delete Account?",
-            subtitle = if (isGuestAccount) "Start fresh on this device" else "This action cannot be undone",
+            title = if (isGuestAccount) stringResource(R.string.auth_reset_guest_data_2) else stringResource(R.string.auth_delete_account),
+            subtitle = if (isGuestAccount) stringResource(R.string.auth_start_fresh_on_this_device) else stringResource(R.string.auth_this_action_cannot_be_undone),
             onDismiss = { if (!isBusy) showDeleteConfirm = false }
         ) {
             Text(
                 text = if (isGuestAccount) {
-                    "Your local progress cannot be recovered after reset. This clears matches, coins, XP, badges, and unlocks from this device."
+                    stringResource(R.string.auth_your_local_progress_cannot_be_recovered)
                 } else {
-                    "This permanently removes your profile, leaderboard entry, coins, and saved stats from this app and your cloud backup."
+                    stringResource(R.string.auth_this_permanently_removes_your_profile_leaderboard)
                 },
                 color = tc.textSecondary,
                 fontSize = 14.sp
@@ -642,7 +642,7 @@ fun AuthScreen(
 }
 
 @Composable
-private fun GoogleSignInButton(
+internal fun GoogleSignInButton(
     label: String,
     loading: Boolean,
     enabled: Boolean,
@@ -715,7 +715,7 @@ private fun AccountProviderRow(
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(if (isGoogle) stringResource(R.string.auth_google) else stringResource(R.string.auth_play_games), color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(detail, color = tc.textSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(detail, color = tc.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (connected) {
             Column(horizontalAlignment = Alignment.End) {
@@ -724,11 +724,11 @@ private fun AccountProviderRow(
                     color = tc.success.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, tc.success.copy(alpha = 0.38f))
                 ) {
-                    Text(stringResource(R.string.auth_connected), color = tc.success, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    Text(stringResource(R.string.auth_connected), color = tc.success, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
                 if (canUnlink) {
                     TextButton(onClick = onUnlink, enabled = enabled, modifier = Modifier.height(30.dp)) {
-                        Text(stringResource(R.string.auth_unlink_2), color = tc.textSecondary, fontSize = 10.sp)
+                        Text(stringResource(R.string.auth_unlink_2), color = tc.textSecondary, fontSize = 12.sp)
                     }
                 }
             }
@@ -739,7 +739,7 @@ private fun AccountProviderRow(
                 border = BorderStroke(1.dp, tc.medallionGold),
                 modifier = Modifier.clip(CircleShape).clickable(enabled = enabled, onClick = onConnect)
             ) {
-                Text(connectLabel, color = tc.bronzeLabel, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                Text(connectLabel, color = tc.bronzeLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
     }

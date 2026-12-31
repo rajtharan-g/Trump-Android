@@ -80,7 +80,7 @@ fun FirstPlayScreen(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = "♠",
-                        color = tc.goldAccent,
+                        color = tc.antiqueGoldLabel,
                         fontSize = if (isShortScreen) 36.sp else 48.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -131,7 +131,7 @@ fun FirstPlayScreen(
         Text(
             text = stringResource(R.string.first_play_you_can_do_either_in_any_order),
             color = tc.textSecondary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             textAlign = TextAlign.Center
         )
     }
@@ -149,7 +149,7 @@ private fun FirstPlayStep(number: String, title: String, detail: String) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = tc.softGoldTint, modifier = Modifier.size(32.dp)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(number, color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    Text(number, color = tc.antiqueGoldLabel, fontSize = 14.sp, fontWeight = FontWeight.Black)
                 }
             }
             Spacer(Modifier.width(12.dp))

@@ -235,11 +235,11 @@ internal fun TeamScorecard(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
-                                    AnimatedWinnerCrown(fontSize = 10.sp)
+                                    AnimatedWinnerCrown(fontSize = 12.sp)
                                     Text(
-                                        text = "WINNER",
+                                        text = stringResource(R.string.team_scorecard_winner),
                                         color = EspressoPrimary,
-                                        fontSize = 9.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Black,
                                         letterSpacing = 0.4.sp
                                     )
@@ -274,7 +274,7 @@ internal fun TeamScorecard(
                                 Text(
                                     player.name.removeSuffix(" (Bot)"),
                                     color = CardIvory.copy(alpha = 0.92f),
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

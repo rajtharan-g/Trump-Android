@@ -22,6 +22,28 @@ class OnlineMatchStartTest {
         assertEquals(2, room.seats.size)
     }
 
+    @Test fun awayHostIsReplacedOnceAndDoesNotTakeTheRoleBack() {
+        val started = room.prepareStart("host", false, null)
+        val moved = started.withReplacementHost("friend", "host", setOf("host"))
+        assertEquals("friend", moved.hostId)
+        assertEquals("friend", moved.seats.single { it.isHost }.playerId)
+        assertEquals(started.seats.map { it.playerId }, moved.seats.map { it.playerId })
+        // A second claim against the old host loses, and the returning host cannot retake a present host's role.
+        assertThrows(IllegalStateException::class.java) { moved.withReplacementHost("third", "host", setOf("host")) }
+        assertThrows(IllegalStateException::class.java) { moved.withReplacementHost("host", "friend", emptySet()) }
+        // If the new host drops too, the returned player can take over.
+        assertEquals("host", moved.withReplacementHost("host", "friend", setOf("friend")).hostId)
+    }
+
+    @Test fun hostStaysWhenPresentWaitingOrClaimedByABot() {
+        val started = room.prepareStart("host", false, null)
+        val bot = started.seats.first { it.isBot }.playerId
+        assertThrows(IllegalStateException::class.java) { started.withReplacementHost("friend", "host", emptySet()) }
+        assertThrows(IllegalStateException::class.java) { started.withReplacementHost(bot, "host", setOf("host")) }
+        assertThrows(IllegalStateException::class.java) { started.withReplacementHost("stranger", "host", setOf("host")) }
+        assertThrows(IllegalStateException::class.java) { room.withReplacementHost("friend", "host", setOf("host")) }
+    }
+
     @Test fun waitingPlayersBlockPrivateStartOnly() {
         val waiting = room.copy(seats = listOf(host, friend.copy(isReady = false)))
         assertEquals(1, waiting.waitingForReady)

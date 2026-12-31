@@ -94,6 +94,8 @@ internal fun RoundSummaryOverlay(
     canAdvanceOnline: Boolean = true,
     onNextRound: () -> Unit,
     onOpenRecentPlayers: (() -> Unit)? = null,
+    onPlayAgain: (() -> Unit)? = null,
+    playAgainLabel: String = stringResource(R.string.scoreboard_play_again),
     onExitToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -131,16 +133,15 @@ internal fun RoundSummaryOverlay(
         ) {
             if (isMatchOver) {
                 val heroTitle = when {
-                    draw -> "Match Drawn"
-                    teamMode && myRank == 1 -> "Your Team Wins!"
+                    draw -> stringResource(R.string.scoreboard_match_drawn)
+                    teamMode && myRank == 1 -> stringResource(R.string.scoreboard_your_team_wins)
                     teamMode -> "$winnerName Win"
-                    myRank == 1 -> "You Win!"
+                    myRank == 1 -> stringResource(R.string.scoreboard_you_win)
                     else -> "$winnerName Wins"
                 }
                 val heroBadge = when {
                     draw -> "🤝"
                     myRank == 1 -> "🏆"
-                    myRank <= halfCount -> "🥈"
                     else -> "👑"
                 }
                 val heroAccent = when {
@@ -150,9 +151,9 @@ internal fun RoundSummaryOverlay(
                     else -> tc.textSecondary
                 }
                 val heroSubtitle = when {
-                    draw -> "Tied at ${winnerResult?.totalScoreAfter ?: 0} pts"
+                    draw -> stringResource(R.string.scoreboard_tied_at_pts, winnerResult?.totalScoreAfter ?: 0)
                     myRank == 1 -> "1st Place · ${winnerResult?.totalScoreAfter ?: 0} pts"
-                    else -> "You finished #$myRank · Leader ${winnerResult?.totalScoreAfter ?: 0} pts"
+                    else -> "${if (!teamMode && myRank == 2) "🥈 " else ""}You finished #$myRank · Leader ${winnerResult?.totalScoreAfter ?: 0} pts"
                 }
                 val isMyWin = !draw && myRank == 1
                 val trophyScale = remember(heroTitle) { Animatable(if (isMyWin) 0.35f else 1f) }
@@ -286,7 +287,7 @@ internal fun RoundSummaryOverlay(
                             Text(
                                 text = stringResource(R.string.scoreboard_match_complete).uppercase(),
                                 color = tc.antiqueGoldLabel,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 1.sp
                             )
@@ -337,7 +338,7 @@ internal fun RoundSummaryOverlay(
                         text = stringResource(R.string.scoreboard_round, currentRound, totalRounds),
                         color = tc.textPrimary,
                         fontFamily = TrumpUiFontFamily,
-                        fontSize = 21.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
                         textAlign = TextAlign.Center
                     )
@@ -345,7 +346,7 @@ internal fun RoundSummaryOverlay(
                         val delta = if (result.roundDelta >= 0) "+${result.roundDelta}" else result.roundDelta.toString()
                         val statusText = when {
                             result.isExactHit -> "✓ Exact · $delta"
-                            else -> "Off ${kotlin.math.abs(result.bid - result.tricksWon)} · $delta"
+                            else -> stringResource(R.string.scoreboard_off, kotlin.math.abs(result.bid - result.tricksWon), delta)
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -394,7 +395,7 @@ internal fun RoundSummaryOverlay(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     breakdown.questMessage?.let { message ->
-                        Text(message, color = tc.goldAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(message, color = tc.antiqueGoldLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                     breakdown.noRewardMessage?.let { message ->
                         Text(
@@ -422,7 +423,7 @@ internal fun RoundSummaryOverlay(
                         Text(
                             text = summaryMeta.joinToString("  •  "),
                             color = if (totalExactHitsInMatch > 0) tc.success else tc.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
@@ -440,8 +441,8 @@ internal fun RoundSummaryOverlay(
                             ) {
                                 Text(
                                     text = if (breakdown.unlockedBadges.size == 1) stringResource(R.string.scoreboard_new_achievement) else stringResource(R.string.scoreboard_new_achievements),
-                                    color = tc.goldAccent,
-                                    fontSize = 10.sp,
+                                    color = tc.antiqueGoldLabel,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 1.sp
                                 )
@@ -482,8 +483,8 @@ internal fun RoundSummaryOverlay(
                                                     )
                                                     Text(
                                                         text = stringResource(R.string.scoreboard_you_earned_this_badge),
-                                                        color = tc.goldAccent,
-                                                        fontSize = 10.5.sp,
+                                                        color = tc.antiqueGoldLabel,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
                                                 }
@@ -519,7 +520,7 @@ internal fun RoundSummaryOverlay(
                         Text(
                             text = stringResource(R.string.scoreboard_they_re_saved_on_this_device_sign),
                             color = tc.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -556,12 +557,12 @@ internal fun RoundSummaryOverlay(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.9f))
+                        Text(stringResource(R.string.scoreboard_player), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.9f))
                         if (!isMatchOver) {
-                            Text("Bid / Won", color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                            Text(stringResource(R.string.scoreboard_bid_won), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                         }
-                        Text(stringResource(R.string.scoreboard_round_2), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.8f))
-                        Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(0.85f))
+                        Text(stringResource(R.string.scoreboard_round_2), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.8f))
+                        Text(stringResource(R.string.scoreboard_total), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(0.85f))
                     }
                     HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
 
@@ -610,7 +611,7 @@ internal fun RoundSummaryOverlay(
                                     } else {
                                         Text(
                                             text = rankBadge,
-                                            color = if (isLeader) tc.goldAccent else tc.textSecondary,
+                                            color = if (isLeader) tc.antiqueGoldLabel else tc.textSecondary,
                                             fontSize = if (isMatchOver && index < 3) 14.sp else 12.sp,
                                             fontWeight = FontWeight.Black
                                         )
@@ -618,7 +619,7 @@ internal fun RoundSummaryOverlay(
                                     Text(
                                         text = resultName(row.playerId, row.playerName),
                                         color = tc.textPrimary,
-                                        fontSize = if (isLeader) 13.5.sp else 13.sp,
+                                        fontSize = if (isLeader) 14.sp else 13.sp,
                                         fontWeight = if (isLeader || isMe) FontWeight.ExtraBold else FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -630,9 +631,9 @@ internal fun RoundSummaryOverlay(
                                             color = tc.goldAccent
                                         ) {
                                             Text(
-                                                text = "YOU",
+                                                text = stringResource(R.string.scoreboard_you),
                                                 color = EspressoPrimary,
-                                                fontSize = 8.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Black,
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                             )
@@ -645,7 +646,7 @@ internal fun RoundSummaryOverlay(
                                     Text(
                                         text = "${row.bid} / ${row.tricksWon}",
                                         color = if (row.isExactHit) tc.success else tc.textSecondary,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center,
                                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
@@ -655,7 +656,7 @@ internal fun RoundSummaryOverlay(
                                 Text(
                                     text = deltaText,
                                     color = deltaColor,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
                                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
@@ -663,7 +664,7 @@ internal fun RoundSummaryOverlay(
                                 )
                                 Text(
                                     text = row.totalScoreAfter.toString(),
-                                    color = if (isLeader) tc.goldAccent else tc.textPrimary,
+                                    color = if (isLeader) tc.antiqueGoldLabel else tc.textPrimary,
                                     fontSize = if (isLeader) 15.sp else 14.sp,
                                     fontWeight = FontWeight.Black,
                                     textAlign = TextAlign.End,
@@ -692,14 +693,23 @@ internal fun RoundSummaryOverlay(
             ) {
                 TactileGameButton(
                     text = if (isMatchOver) stringResource(R.string.scoreboard_back_to_home) else stringResource(R.string.scoreboard_leave),
-                    tone = if (isMatchOver) TactileButtonTone.PRIMARY else TactileButtonTone.SECONDARY,
+                    tone = if (isMatchOver && onPlayAgain == null) TactileButtonTone.PRIMARY else TactileButtonTone.SECONDARY,
                     height = 48.dp,
                     onClick = onExitToMenu,
                     modifier = Modifier.weight(1f)
                 )
+                if (isMatchOver && onPlayAgain != null) {
+                    TactileGameButton(
+                        text = playAgainLabel,
+                        tone = TactileButtonTone.PRIMARY,
+                        height = 48.dp,
+                        onClick = onPlayAgain,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
 
                 if (!isMatchOver && !isOnlineMatch) {
-                    val buttonLabel = if (isGuidedPractice) "Next Round →" else "Start Round ${currentRound + 1} →"
+                    val buttonLabel = if (isGuidedPractice) stringResource(R.string.scoreboard_next_round) else stringResource(R.string.scoreboard_start_round, currentRound + 1)
                     TactileGameButton(
                         text = buttonLabel,
                         tone = TactileButtonTone.PRIMARY,
@@ -780,10 +790,10 @@ private fun NextRoundCountdown(
             }
             Text(
                 text = when {
-                    !isHost -> "Waiting for host"
-                    secondsRemaining == null -> "Waiting for host"
+                    !isHost -> stringResource(R.string.scoreboard_waiting_for_host)
+                    secondsRemaining == null -> stringResource(R.string.scoreboard_waiting_for_host)
                     secondsRemaining <= 0 -> "Starting Round $roundNumber${".".repeat(startingDots)}"
-                    else -> "Round $roundNumber deals in ${secondsRemaining}s!"
+                    else -> stringResource(R.string.scoreboard_round_deals_in_s, roundNumber, secondsRemaining)
                 },
                 color = tc.textPrimary,
                 fontSize = 13.sp,

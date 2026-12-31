@@ -1,5 +1,8 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -165,7 +168,7 @@ fun PlayerSeatBadge(
         bid == null -> tc.textSecondary
         tricksWon == bid -> tc.success
         tricksWon > bid -> tc.danger
-        else -> tc.goldAccent
+        else -> tc.antiqueGoldLabel
     }
 
     val avatarColors = listOf(
@@ -225,7 +228,8 @@ fun PlayerSeatBadge(
     Box(
         modifier = modifier
             .width(108.dp)
-            .requiredHeight(84.dp)
+            .heightIn(min = 84.dp)
+            .height(IntrinsicSize.Min)
             .graphicsLayer {
                 alpha = seatAlpha
                 scaleX = turnScale.value
@@ -262,7 +266,7 @@ fun PlayerSeatBadge(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
+                        .heightIn(min = 22.dp)
                         .background(
                             when {
                                 team != null -> team.header
@@ -281,17 +285,17 @@ fun PlayerSeatBadge(
                         } else {
                             team?.progress ?: if (goldHeader) EspressoBtnTop else BrassGoldBright
                         },
-                        fontSize = if (countryFlag != null) 11.sp else 10.sp,
+                        fontSize = 11.sp,
                         lineHeight = 12.sp
                     )
                     Text(
                         text = headerTitle,
                         modifier = if (seatStatus != null) Modifier.weight(1f) else Modifier,
                         color = if (goldHeader) EspressoBtnTop else EspressoBtnText,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
-                        lineHeight = 12.sp,
+                        lineHeight = 13.sp,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (seatStatus != null) {
@@ -322,13 +326,13 @@ fun PlayerSeatBadge(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 5.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(avatarShape)
                             .background(
                                 Brush.verticalGradient(
@@ -361,7 +365,7 @@ fun PlayerSeatBadge(
                         border = BorderStroke(1.dp, tc.border.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .heightIn(min = 50.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
@@ -373,28 +377,31 @@ fun PlayerSeatBadge(
                             Text(
                                 text = if (isBiddingPhase) stringResource(R.string.player_seat_badge_bid) else stringResource(R.string.player_seat_badge_won_bid),
                                 color = tc.textSecondary,
-                                fontSize = 7.sp,
+                                // Fixed size: this label has to fit the narrow seat at any text size.
+                                fontSize = with(LocalDensity.current) { 11.dp.toSp() },
                                 fontWeight = FontWeight.Bold,
-                                lineHeight = 8.sp
+                                maxLines = 1,
+                                softWrap = false,
+                                lineHeight = 13.sp
                             )
                             Text(
                                 text = when {
                                     isBiddingPhase && bid != null -> "$bid"
-                                    isCallingNow -> "Calling"
-                                    isWaitingBid -> "Wait"
+                                    isCallingNow -> stringResource(R.string.player_seat_badge_calling)
+                                    isWaitingBid -> stringResource(R.string.player_seat_badge_wait)
                                     bid == null -> "—"
                                     else -> "$tricksWon/$bid"
                                 },
                                 color = when {
-                                    isBiddingPhase && bid != null -> tc.goldAccent
-                                    isCallingNow -> tc.goldAccent
+                                    isBiddingPhase && bid != null -> tc.antiqueGoldLabel
+                                    isCallingNow -> tc.antiqueGoldLabel
                                     isWaitingBid -> tc.textSecondary
                                     else -> bidColor
                                 },
                                 fontSize = when {
-                                    isCallingNow -> 9.sp
-                                    isWaitingBid -> 10.sp
-                                    else -> 12.5.sp
+                                    isCallingNow -> 11.sp
+                                    isWaitingBid -> 11.sp
+                                    else -> 13.sp
                                 },
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
@@ -410,13 +417,14 @@ fun PlayerSeatBadge(
                                 text = compactTeamStat ?: stringResource(R.string.player_seat_badge_pts, totalScore),
                                 color = when {
                                     compactTeamStat != null -> if (tc.isDark) team?.progress ?: tc.textPrimary else team?.header ?: tc.textPrimary
-                                    totalScore >= 0 -> tc.goldAccent
+                                    totalScore >= 0 -> tc.antiqueGoldLabel
                                     else -> tc.danger
                                 },
-                                fontSize = 8.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
-                                lineHeight = 10.sp,
+                                softWrap = false,
+                                lineHeight = 12.sp,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                         }

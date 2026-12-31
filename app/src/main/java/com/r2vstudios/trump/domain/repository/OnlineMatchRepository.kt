@@ -23,11 +23,15 @@ interface OnlineMatchRepository {
     fun observeRoom(roomCode: String): Flow<OnlineRoom?>
     fun observeHostId(roomCode: String): Flow<String?>
     fun observeMatchState(roomCode: String): Flow<MatchState?>
+    /** Shows [uid] as online until the caller is cancelled. */
+    suspend fun keepPresence(uid: String?)
     fun observeOnlinePlayersCount(uid: String?): Flow<Int>
     suspend fun hasOtherOnlinePlayers(uid: String): Boolean?
     fun observeAwayPlayerIds(roomCode: String): Flow<Set<String>>
 
     suspend fun setPlayerAwayStatus(roomCode: String, playerId: String, isAway: Boolean)
+    /** Takes over hosting only if [expectedHostId] still hosts the match and is still away. */
+    suspend fun claimHostIfAway(roomCode: String, playerId: String, expectedHostId: String): Result<Unit>
     suspend fun reclaimOnlineSeat(roomCode: String, playerId: String): Result<Unit>
     suspend fun expireInactiveSeats(roomCode: String): Result<Unit>
     suspend fun submitOnlineBid(roomCode: String, playerId: String, bid: Int, isAutoBotTurn: Boolean = false): Result<Unit>

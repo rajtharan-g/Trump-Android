@@ -78,7 +78,7 @@ internal fun AvatarPickerGrid(
                     val previewed = locked && icon == previewedMilestone
                     val label = when {
                         locked && milestone != null -> "${milestone.name}. Locked. ${milestone.requirement}"
-                        icon == null -> "Google profile photo"
+                        icon == null -> stringResource(R.string.avatar_picker_grid_google_profile_photo)
                         else -> milestone?.name ?: icon
                     }
                     val interaction = if (locked) {
@@ -192,8 +192,8 @@ private fun ComingSoonAvatar(modifier: Modifier = Modifier) {
         Text(
             stringResource(R.string.avatar_picker_grid_coming_soon),
             color = tc.textSecondary,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
             textAlign = TextAlign.Center
         )
     }

@@ -1,5 +1,9 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.LinearEasing
@@ -324,18 +328,12 @@ fun TactileGameButton(
 
     Box(
         modifier = modifier
-            .requiredHeight(buttonHeight)
+            .heightIn(min = buttonHeight)
             .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .trumpShadow(elevation = shadowElevation, shape = shape)
             .clip(shape)
             .background(colors.surfaceBrush)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            )
             .drawWithContent {
                 drawContent()
 
@@ -386,11 +384,11 @@ fun TactileGameButton(
                     style = Stroke(width = strokePx)
                 )
             }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            leadingContent?.invoke()
+            CompositionLocalProvider(LocalContentColor provides colors.textColor) { leadingContent?.invoke() }
             Text(
                 text = text,
                 color = colors.textColor,
@@ -468,13 +466,13 @@ fun RoyalGameDialog(
                         Column(
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
-                                .padding(end = if (dismissible) 36.dp else 0.dp)
+                                .padding(end = if (dismissible) 44.dp else 0.dp)
                         ) {
                             if (!eyebrow.isNullOrBlank()) {
                                 Text(
                                     text = eyebrow,
                                     color = tc.dialogEyebrow(eyebrowColor),
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.1.sp
                                 )
@@ -490,7 +488,7 @@ fun RoyalGameDialog(
                                 Text(
                                     text = subtitle,
                                     color = tc.brightGold,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -503,9 +501,11 @@ fun RoyalGameDialog(
                                 border = BorderStroke(1.dp, tc.dialogCloseBorder),
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
-                                    .size(30.dp)
+                                    .offset(x = 8.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
                                     .clip(CircleShape)
-                                    .clickable(onClick = onDismiss)
+                                    .clickable(role = Role.Button, onClick = onDismiss)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(

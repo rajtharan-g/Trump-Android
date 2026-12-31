@@ -1,5 +1,14 @@
 package com.r2vstudios.trump.ui.theme
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import android.provider.Settings
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -238,8 +247,37 @@ fun Modifier.trumpShadow(
     )
 }
 
-private data object NoTouchIndication : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+/** Presses content in slightly on touch. Tall areas such as dialog backdrops stay still. */
+private data object PressIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource)
+}
+
+private class PressNode(private val interactionSource: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private val pressed = Animatable(0f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var presses = 0
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> presses++
+                    is PressInteraction.Release, is PressInteraction.Cancel -> presses--
+                }
+                launch { pressed.animateTo(if (presses > 0) 1f else 0f, tween(if (presses > 0) 70 else 140)) }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val amount = pressed.value
+        if (amount == 0f || size.height > 200.dp.toPx()) {
+            drawContent()
+            return
+        }
+        val inset = 2.dp.toPx() * amount
+        val widest = maxOf(size.width, size.height).coerceAtLeast(1f)
+        scale(1f - inset * 2 / widest) { this@draw.drawContent() }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -256,8 +294,11 @@ fun TrumpTheme(
             typography = TrumpTypography
         ) {
             CompositionLocalProvider(
-                LocalIndication provides NoTouchIndication,
-                LocalRippleConfiguration provides null,
+                LocalIndication provides PressIndication,
+                LocalRippleConfiguration provides RippleConfiguration(
+                    color = clubColors.goldAccent,
+                    rippleAlpha = RippleAlpha(0.10f, 0.10f, 0.06f, 0.12f)
+                ),
                 content = content
             )
         }

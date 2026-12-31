@@ -30,6 +30,8 @@ interface StatsRepository {
     suspend fun completeTrickSchoolLesson(uid: String, displayName: String, lessonId: String): Boolean
     suspend fun purchaseCosmetic(uid: String, displayName: String, item: CoinShopItem): Boolean = false
     suspend fun syncDisplayName(uid: String, displayName: String)
+    /** Publishes or clears the shared country as soon as the player changes that setting. */
+    suspend fun syncCountry(uid: String) {}
     suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {}
     suspend fun syncAccountProgress(uid: String) {}
     suspend fun grantAccountLinkReward(uid: String, displayName: String, avatar: String): Boolean = false

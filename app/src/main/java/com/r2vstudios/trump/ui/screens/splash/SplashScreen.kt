@@ -242,7 +242,7 @@ fun SplashScreen(
                     Text(
                         text = stringResource(R.string.splash_royal_52_card_edition),
                         color = tc.textSecondary,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.2.sp
                     )
@@ -304,7 +304,7 @@ fun SplashScreen(
                         )
                         Text(
                             text = "♠",
-                            color = tc.goldAccent,
+                            color = tc.antiqueGoldLabel,
                             fontSize = 13.sp,
                             modifier = Modifier.alpha(dividerWidthFraction.value)
                         )
@@ -328,7 +328,7 @@ fun SplashScreen(
                         Text(
                             text = stringResource(R.string.splash_spades_trump_call_bid_win_tricks),
                             color = tc.textSecondary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.5.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -362,7 +362,7 @@ fun SplashScreen(
                     Text(
                         text = stringResource(R.string.splash_shuffling_deck),
                         color = tc.textSecondary.copy(alpha = 0.85f),
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 0.8.sp
                     )
@@ -382,7 +382,7 @@ fun SplashScreen(
                 Text(
                     text = stringResource(R.string.splash_crafted_by),
                     color = tc.textSecondary,
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.8.sp
                 )
@@ -431,7 +431,7 @@ fun SplashScreen(
                                         text = "R2V",
                                         color = EspressoPrimary,
                                         fontFamily = TrumpDisplayFontFamily,
-                                        fontSize = 9.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Black,
                                         letterSpacing = (-0.3).sp
                                     )

@@ -301,6 +301,23 @@ class FirebaseStatsRepository(
         }
     }
 
+    override suspend fun syncCountry(uid: String) {
+        if (!FirebaseAvailability.isConfigured(context)) return
+        FirebaseAuth.getInstance().currentUser?.takeIf { it.isAccountBacked() && it.uid == uid } ?: return
+        runCatching {
+            val entry = FirebaseFirestore.getInstance().collection("leaderboard").document(uid)
+            val saved = entry.get().await()
+            val country = leaderboardCountryCode()
+            // Players without an entry get one, with the country, after their first match.
+            if (saved.exists() && saved.getString("countryCode").orEmpty() != country) {
+                entry.update("countryCode", country).await()
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            AppErrorHandler.reportUnexpected(context, "sync_country", error)
+        }
+    }
+
     override suspend fun mergeGuestProgress(guestUid: String, accountUid: String, displayName: String) {
         if (guestUid == accountUid) return
         val accountUser = FirebaseAuth.getInstance().currentUser

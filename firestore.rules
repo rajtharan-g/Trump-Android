@@ -63,7 +63,8 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && getAfter(profile(request.auth.uid)).data.username == name;
       allow delete: if linked() && resource.data.uid == request.auth.uid
-        && !existsAfter(profile(request.auth.uid));
+        && (!existsAfter(profile(request.auth.uid))
+          || getAfter(profile(request.auth.uid)).data.username != name);
     }
 
     match /friendAccounts/{uid} {
@@ -72,6 +73,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['username'])
         && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
         && getAfter(username(request.resource.data.username)).data.uid == uid;
+      // A rename must reserve the new username and release the old one together.
+      allow update: if linked() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username'])
+        && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.username != resource.data.username
+        && getAfter(username(request.resource.data.username)).data.uid == uid
+        && !existsAfter(username(resource.data.username));
       allow delete: if linked() && request.auth.uid == uid
         && !existsAfter(username(resource.data.username));
 
@@ -124,8 +132,15 @@ service cloud.firestore {
             && !request.resource.data.keys().hasAny(['inviteCode', 'invitedAt']);
         }
 
+        // After a rename, a player can refresh only their own name in the other list.
+        function refreshName() {
+          return request.auth.uid == otherUid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+            && request.resource.data.name == '@' + get(profile(otherUid)).data.username;
+        }
+
         allow create: if participant() && validPair() && request.resource.data.state != 'friend';
-        allow update: if participant() && (validInvite() || dismissInvite()
+        allow update: if participant() && (refreshName() || validInvite() || dismissInvite()
           || (validPair() && resource.data.state in ['outgoing', 'incoming', 'friend']
             && (acceptRequest() || request.resource.data.state in ['blocked', 'hidden'])));
         allow delete: if participant() && !existsAfter(relationship(otherUid, uid))

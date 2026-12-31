@@ -13,6 +13,7 @@ import com.google.firebase.database.ValueEventListener
 import com.r2vstudios.trump.domain.engine.RuleEngine
 import com.r2vstudios.trump.domain.engine.deal
 import com.r2vstudios.trump.domain.engine.prepareStart
+import com.r2vstudios.trump.domain.engine.withReplacementHost
 import com.r2vstudios.trump.domain.engine.withoutMember
 import com.r2vstudios.trump.domain.engine.replaceDepartedPlayer
 import com.r2vstudios.trump.domain.model.Card
@@ -49,6 +50,9 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.longOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+internal const val PRESENCE_NODE = "_presence"
+internal const val STALE_PRESENCE_TTL_MS = 10 * 60_000L
 
 class FirebaseOnlineMatchRepository(
     private val context: Context
@@ -365,28 +369,38 @@ class FirebaseOnlineMatchRepository(
         }.getOrNull()
     }
 
+    private fun String?.hasPresence() = !isNullOrBlank() && !startsWith("local_")
+
+    override suspend fun keepPresence(uid: String?) {
+        if (!isOnlineBackendAvailable || !uid.hasPresence() || FirebaseAuth.getInstance().currentUser?.uid != uid) return
+        val ref = dbRef().child("rooms").child(PRESENCE_NODE).child(uid.orEmpty())
+        try {
+            while (true) {
+                // A dropped connection uses up the disconnect handler, so arm it again on each beat.
+                runCatching { ref.onDisconnect().removeValue().await() }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        AppErrorHandler.reportUnexpected(context, "arm_presence", it)
+                    }
+                runCatching { ref.setValue(ServerValue.TIMESTAMP).await() }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        AppErrorHandler.reportUnexpected(context, "refresh_presence", it)
+                    }
+                delay(PRESENCE_HEARTBEAT_MS)
+            }
+        } finally {
+            if (FirebaseAuth.getInstance().currentUser?.uid == uid) ref.removeValue()
+        }
+    }
+
     override fun observeOnlinePlayersCount(uid: String?): Flow<Int> {
         if (!isOnlineBackendAvailable || FirebaseAuth.getInstance().currentUser == null) {
             return flowOf(0)
         }
         return callbackFlow {
             val presenceRoot = dbRef().child("rooms").child(PRESENCE_NODE)
-            val myPresenceRef = uid?.takeIf { it.isNotBlank() && !it.startsWith("local_") }?.let {
-                presenceRoot.child(it)
-            }
-            myPresenceRef?.let { ref ->
-                ref.onDisconnect().removeValue().await()
-                ref.setValue(ServerValue.TIMESTAMP).await()
-            }
-            val heartbeat = myPresenceRef?.let { ref ->
-                launch {
-                    while (true) {
-                        delay(PRESENCE_HEARTBEAT_MS)
-                        runCatching { ref.setValue(ServerValue.TIMESTAMP).await() }
-                            .onFailure { AppErrorHandler.reportUnexpected(context, "refresh_presence", it) }
-                    }
-                }
-            }
+            val isPresent = uid.hasPresence()
 
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
@@ -394,7 +408,7 @@ class FirebaseOnlineMatchRepository(
                     val count = snapshot.children.count {
                         (it.getValue(Long::class.java) ?: 0L) >= freshAfter
                     }
-                        .coerceAtLeast(if (myPresenceRef != null) 1 else 0)
+                        .coerceAtLeast(if (isPresent) 1 else 0)
                     trySend(count)
                 }
 
@@ -410,9 +424,7 @@ class FirebaseOnlineMatchRepository(
                     .onFailure { AppErrorHandler.reportUnexpected(context, "cleanup_presence", it) }
             }
             awaitClose {
-                heartbeat?.cancel()
                 countQuery.removeEventListener(listener)
-                myPresenceRef?.removeValue()
             }
         }
     }
@@ -456,6 +468,24 @@ class FirebaseOnlineMatchRepository(
                 awayRef.onDisconnect().setValue(true).await()
             }
         }.onFailure { AppErrorHandler.reportUnexpected(context, "set_away_status", it) }
+    }
+
+    override suspend fun claimHostIfAway(
+        roomCode: String,
+        playerId: String,
+        expectedHostId: String
+    ): Result<Unit> {
+        if (!isOnlineBackendAvailable) return Result.failure(missingFirebaseError())
+        return runCatching {
+            check(FirebaseAuth.getInstance().currentUser?.uid == playerId) { "Account changed." }
+            var awayPlayerIds = emptySet<String>()
+            transactRoom(roomCode, inspectRoot = { root ->
+                awayPlayerIds = root["away"].asStringMap().filterValues { it == true }.keys
+            }) { current ->
+                current.withReplacementHost(playerId, expectedHostId, awayPlayerIds)
+            }
+            Unit
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     override suspend fun reclaimOnlineSeat(roomCode: String, playerId: String): Result<Unit> {
@@ -713,6 +743,7 @@ class FirebaseOnlineMatchRepository(
         roomCode: String,
         createGame: ((OnlineRoom) -> MatchState)? = null,
         departingPlayerId: String? = null,
+        inspectRoot: (Map<String, Any?>) -> Unit = {},
         transform: (OnlineRoom) -> OnlineRoom
     ): OnlineRoom = suspendCancellableCoroutine { continuation ->
         var updateError: Throwable? = null
@@ -727,6 +758,7 @@ class FirebaseOnlineMatchRepository(
                 val root = currentData.value.asStringMap().toMutableMap()
                 return try {
                     val current = root.toOnlineRoom(roomCode) ?: error("Room $roomCode not found.")
+                    inspectRoot(root)
                     val updated = transform(current)
                     // The deal and seating must commit together, including on transaction retries.
                     if (createGame != null) {
@@ -1063,14 +1095,12 @@ class FirebaseOnlineMatchRepository(
 
     private companion object {
         const val MATCHMAKING_NODE = "_matchmaking"
-        const val PRESENCE_NODE = "_presence"
         const val ROOM_SCHEMA_VERSION = 1
         const val GAME_STATE_SCHEMA_VERSION = 1
         const val PUBLIC_ROOM_MAX_AGE_MS = 5 * 60_000L
         const val WAITING_ROOM_TTL_MS = 30 * 60_000L
         const val IN_GAME_ROOM_TTL_MS = 7 * 24 * 60 * 60_000L
         const val FINISHED_ROOM_TTL_MS = 24 * 60 * 60_000L
-        const val STALE_PRESENCE_TTL_MS = 10 * 60_000L
         const val PRESENCE_HEARTBEAT_MS = 60_000L
         const val MAX_PRESENCE_COUNT = 1_000
         const val MAX_CLEANUP_BATCH = 25

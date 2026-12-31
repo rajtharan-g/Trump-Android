@@ -51,6 +51,9 @@ data class AppPreferences(
     val soundEnabled: Boolean = true,
     val commentaryEnabled: Boolean = false,
     val vibrateEnabled: Boolean = true,
+    // Stored under its own key: an earlier build saved "oneTapPlay" as off without the player choosing it.
+    @kotlinx.serialization.SerialName("playOnFirstTap")
+    val oneTapPlay: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val friendInvitesEnabled: Boolean = true,
     val backgroundMusicTrack: BackgroundMusicTrack = BackgroundMusicTrack.PIANO_AND_BASS
@@ -231,7 +234,7 @@ class LocalStorage(context: Context) {
 
     private fun AppPreferences.withAppearanceDefault(): AppPreferences = when {
         !appearanceChosenByUser -> copy(appearanceMode = "LIGHT")
-        appearanceMode !in setOf("LIGHT", "DARK") -> copy(appearanceMode = "LIGHT")
+        appearanceMode !in setOf("LIGHT", "DARK", "SYSTEM") -> copy(appearanceMode = "LIGHT")
         else -> this
     }
 
@@ -250,6 +253,12 @@ class LocalStorage(context: Context) {
 
     fun markStatsMigratedToRoom() {
         prefs.edit().putBoolean(KEY_STATS_ROOM_MIGRATED, true).apply()
+    }
+
+    fun getActiveOnlineRoomCode(): String? = prefs.getString("active_online_room", null)
+
+    fun saveActiveOnlineRoomCode(roomCode: String?) {
+        prefs.edit().putString("active_online_room", roomCode).apply()
     }
 
     fun getPendingLocalMatch(): MatchState? {
@@ -284,6 +293,12 @@ class LocalStorage(context: Context) {
 
     fun markWelcomeNotificationSeeded() {
         prefs.edit().putBoolean(KEY_NOTIFICATIONS_SEEDED, true).apply()
+    }
+
+    fun getLastInviteSeenMs(sender: String): Long = prefs.getLong("invite_seen_$sender", 0L)
+
+    fun markInviteSeen(sender: String, untilMs: Long) {
+        prefs.edit().putLong("invite_seen_$sender", untilMs).apply()
     }
 
     fun getLastReminderShownMs(): Long =

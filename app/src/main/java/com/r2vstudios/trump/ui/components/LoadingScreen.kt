@@ -101,7 +101,7 @@ fun BrandedLoadingScreen(
             text = "R2V STUDIOS",
             color = tc.textSecondary.copy(alpha = 0.75f),
             fontFamily = TrumpDisplayFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 2.sp,
             modifier = Modifier

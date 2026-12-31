@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.screens.leaderboard
 
+import com.r2vstudios.trump.ui.components.TactileButtonTone
+import com.r2vstudios.trump.ui.components.TactileGameButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -135,6 +137,7 @@ fun LeaderboardScreen(
     currentUseCustomAvatar: Boolean = false,
     showBackButton: Boolean = true,
     applyNavigationBarPadding: Boolean = true,
+    onSignIn: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
@@ -235,7 +238,7 @@ fun LeaderboardScreen(
                     text = stringResource(R.string.leaderboard_leaderboard),
                     color = tc.textPrimary,
                     fontFamily = TrumpUiFontFamily,
-                    fontSize = 19.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.2.sp,
                     textAlign = TextAlign.Center
@@ -307,7 +310,7 @@ fun LeaderboardScreen(
                                     Text(
                                         text = mode.label,
                                         color = chipText,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -321,7 +324,7 @@ fun LeaderboardScreen(
 
                 if (isLoading) {
                     BrandedLoadingScreen(
-                        message = "Loading Rankings…",
+                        message = stringResource(R.string.leaderboard_loading_rankings),
                         modifier = Modifier.weight(1f)
                     )
                 } else if (sortedEntries.isEmpty()) {
@@ -334,7 +337,8 @@ fun LeaderboardScreen(
                                 LeaderboardStatusCard(
                                     unavailable = entries == null,
                                     isRefreshing = isRefreshing,
-                                    onRetry = { viewModel.refresh() }
+                                    onRetry = { viewModel.refresh() },
+                                    onSignIn = onSignIn
                                 )
                             }
                         }
@@ -466,7 +470,8 @@ fun LeaderboardScreen(
 private fun LeaderboardStatusCard(
     unavailable: Boolean,
     isRefreshing: Boolean,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onSignIn: (() -> Unit)?
 ) {
     val tc = TrumpTheme.colors
     Surface(
@@ -491,9 +496,9 @@ private fun LeaderboardStatusCard(
             )
             Text(
                 text = if (unavailable) {
-                    "Rankings couldn’t be loaded. Try again."
+                    stringResource(R.string.leaderboard_not_loaded)
                 } else {
-                    "Sign in and complete a match to earn a spot on the leaderboard."
+                    stringResource(if (onSignIn != null) R.string.leaderboard_sign_in_first else R.string.leaderboard_finish_a_match)
                 },
                 color = tc.textSecondary,
                 fontSize = 13.sp,
@@ -525,6 +530,14 @@ private fun LeaderboardStatusCard(
                         }
                     }
                 }
+            } else if (onSignIn != null) {
+                TactileGameButton(
+                    text = stringResource(R.string.leaderboard_sign_in),
+                    tone = TactileButtonTone.PRIMARY,
+                    height = 48.dp,
+                    onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -845,7 +858,7 @@ private fun PodiumAvatarColumn(
                 append(podiumName)
                 if (flag.isNotEmpty()) append(" $flag")
             },
-            color = if (item.isCurrentUser) tc.goldAccent else tc.textPrimary,
+            color = if (item.isCurrentUser) tc.antiqueGoldLabel else tc.textPrimary,
             fontSize = if (showCrown) 13.sp else 12.sp,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
@@ -919,7 +932,7 @@ private fun PodiumAvatarColumn(
                     Text(
                         text = formatMetricNumber(animatedMetric, sortMode),
                         color = if (showCrown) EspressoBtnBottom.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.95f),
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                         maxLines = 1,
@@ -968,8 +981,8 @@ private fun RankMedalBadge(
                 text = "$rank",
                 color = Color(0xFF231709),
                 fontFamily = TrumpUiFontFamily,
-                fontSize = 11.sp,
-                lineHeight = 12.sp,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Black
             )
         }
@@ -1100,7 +1113,7 @@ private fun LeaderboardRow(
                         Text(
                             text = item.displayName,
                             color = if (isMe) EspressoBtnText else tc.textPrimary,
-                            fontSize = 15.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1140,8 +1153,8 @@ private fun LeaderboardRow(
             ) {
                 Text(
                     text = metricValue,
-                    color = if (isMe) BrassGoldBright else tc.goldAccent,
-                    fontSize = 19.sp,
+                    color = if (isMe) BrassGoldBright else tc.antiqueGoldLabel,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 1
@@ -1149,7 +1162,7 @@ private fun LeaderboardRow(
                 Text(
                     text = metricUnit,
                     color = secondaryText,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 1

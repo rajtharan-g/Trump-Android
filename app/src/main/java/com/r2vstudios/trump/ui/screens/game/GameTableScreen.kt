@@ -1,5 +1,16 @@
 package com.r2vstudios.trump.ui.screens.game
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import com.r2vstudios.trump.ui.theme.EspressoPrimary
+import com.r2vstudios.trump.ui.theme.CardIvory
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
@@ -158,6 +169,8 @@ fun GameTableScreen(
     onCommentary: (String, Boolean) -> Unit = { _, _ -> },
     isOnlineTable: Boolean = false,
     onOpenRecentPlayers: (() -> Unit)? = null,
+    onPlayAgain: (() -> Unit)? = null,
+    onSaveAndExit: (() -> Unit)? = null,
     onExitToMenu: () -> Unit
 ) {
     val state by viewModel.matchState.collectAsStateWithLifecycle()
@@ -175,6 +188,7 @@ fun GameTableScreen(
     val nextRoundSecondsRemaining by viewModel.nextRoundSecondsRemaining.collectAsStateWithLifecycle()
     val suggestedBid by viewModel.suggestedBid.collectAsStateWithLifecycle()
     val activeEmotes by viewModel.activeEmotes.collectAsStateWithLifecycle()
+    val isPublicTable by viewModel.isPublicTable.collectAsStateWithLifecycle()
     val lastMatchXpBreakdown by viewModel.lastMatchXpBreakdown.collectAsStateWithLifecycle()
     val isGuestSavePromptDue by viewModel.showGuestSavePrompt.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
@@ -305,6 +319,24 @@ fun GameTableScreen(
         else -> null
     }
 
+    // With One-tap play off, the first tap lifts a card and the second plays it.
+    val turnKey = "${currentState.matchId}:${currentState.currentRound}:${currentState.trickNumber}:" +
+        "${currentState.currentTrick.size}:${currentState.phase}:${currentState.activePlayerId}"
+    var liftedCard by remember(turnKey) { mutableStateOf<Card?>(null) }
+    var blockedSuit by remember(turnKey) { mutableStateOf<Suit?>(null) }
+    LaunchedEffect(blockedSuit) {
+        if (blockedSuit != null) {
+            delay(2_500L)
+            blockedSuit = null
+        }
+    }
+    val canPlayNow = currentState.phase == GamePhase.PLAYING && isBottomPlayersTurn
+    val handHint = when {
+        !canPlayNow -> null
+        blockedSuit != null -> stringResource(R.string.game_table_must_follow, blockedSuit?.symbol.orEmpty())
+        else -> liftedCard?.let { stringResource(R.string.game_table_tap_again, "${it.rank.shortLabel}${it.suit.symbol}") }
+    }
+
     val tableTheme = TableThemeOption.fromKey(preferences.tableTheme)
     val shortTable = LocalConfiguration.current.screenHeightDp < 690
 
@@ -379,12 +411,6 @@ fun GameTableScreen(
                 }
             }
 
-            LaunchedEffect(errorBanner) {
-                if (errorBanner != null) {
-                    delay(3_000L)
-                    viewModel.dismissError()
-                }
-            }
             errorBanner?.let { message ->
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -392,14 +418,26 @@ fun GameTableScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .clickable { viewModel.dismissError() }
                 ) {
-                    Text(
-                        text = message,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(10.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = message,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f).padding(vertical = 10.dp)
+                        )
+                        IconButton(onClick = viewModel::dismissError) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.common_close),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -449,7 +487,29 @@ fun GameTableScreen(
                         seat = topSeat
                     )
                 } else {
-                    SharedCardStack(cardCount = cards, style = preferences.cardBackStyle)
+                    val myTurnLabel = when {
+                        !isBottomPlayersTurn -> null
+                        currentState.phase == GamePhase.BIDDING -> stringResource(R.string.team_your_bid)
+                        currentState.phase == GamePhase.PLAYING -> stringResource(R.string.team_your_turn)
+                        else -> null
+                    }
+                    if (myTurnLabel == null) {
+                        SharedCardStack(cardCount = cards, style = preferences.cardBackStyle)
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                SharedCardStack(cards / 2, style = preferences.cardBackStyle)
+                            }
+                            YourTurnPill(myTurnLabel, Modifier.padding(horizontal = 8.dp))
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                SharedCardStack(cards - cards / 2, style = preferences.cardBackStyle)
+                            }
+                        }
+                    }
                     topSeat()
                 }
             }
@@ -464,7 +524,8 @@ fun GameTableScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val sideSeat: @Composable (Player) -> Unit = { player ->
-                    Box {
+                    // With large text the bid panel takes this room, so let the seat rise beside the top one.
+                    Box(Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true)) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -619,6 +680,11 @@ fun GameTableScreen(
                         EmoteBubble(emote = activeEmotes[bottomPlayer.id])
                     }
 
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -633,7 +699,7 @@ fun GameTableScreen(
                                     color = if (showEmotePicker) tc.brightGold else tc.goldAccent.copy(alpha = 0.72f)
                                 ),
                                 shadowElevation = 4.dp,
-                                modifier = Modifier.clickable { showEmotePicker = !showEmotePicker }
+                                modifier = Modifier.minimumInteractiveComponentSize().clickable { showEmotePicker = !showEmotePicker }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -656,7 +722,7 @@ fun GameTableScreen(
                                 color = tc.surface,
                                 border = BorderStroke(1.dp, tc.border),
                                 shadowElevation = 3.dp,
-                                modifier = Modifier.clickable { sortByRankOnly = !sortByRankOnly }
+                                modifier = Modifier.minimumInteractiveComponentSize().clickable { sortByRankOnly = !sortByRankOnly }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -672,12 +738,19 @@ fun GameTableScreen(
                                     Text(
                                         text = if (sortByRankOnly) stringResource(R.string.game_table_sort_rank) else stringResource(R.string.game_table_sort_suit),
                                         color = tc.textPrimary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         }
+                    }
+                    if (canPlayNow) {
+                        // Reserve the line so the table does not jump when a hint appears.
+                        Box(Modifier.heightIn(min = 28.dp), contentAlignment = Alignment.CenterEnd) {
+                            handHint?.let { HandHint(it, isWarning = blockedSuit != null) }
+                        }
+                    }
                     }
                 }
 
@@ -701,14 +774,27 @@ fun GameTableScreen(
                     FannedPlayerHand(
                         cards = bottomHand,
                         legalPlays = legalPlays,
-                        canPlayNow = currentState.phase == GamePhase.PLAYING && isBottomPlayersTurn,
+                        canPlayNow = canPlayNow,
+                        liftedCard = liftedCard,
+                        onBlockedCard = {
+                            liftedCard = null
+                            blockedSuit = currentState.ledSuit
+                            if (preferences.vibrateEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        },
                         dealKey = "${currentState.matchId}_${currentState.currentRound}",
                         compact = shortTable,
                         onCardClick = { card ->
                             if (preferences.vibrateEnabled) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            viewModel.playCard(card)
+                            blockedSuit = null
+                            if (preferences.oneTapPlay || liftedCard == card) {
+                                viewModel.playCard(card)
+                            } else {
+                                liftedCard = card
+                            }
                         }
                     )
                 } else {
@@ -817,6 +903,11 @@ fun GameTableScreen(
                         nextRoundCountdownSeconds = viewModel.nextRoundCountdownSeconds,
                         canAdvanceOnline = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER || isOnlineHost,
                         onNextRound = { viewModel.startNextRound() },
+                        onPlayAgain = onPlayAgain,
+                        playAgainLabel = stringResource(
+                            if (currentState.config.mode == GameMode.ONLINE_MULTIPLAYER && isPublicTable) R.string.scoreboard_new_table
+                            else R.string.scoreboard_play_again
+                        ),
                         onOpenRecentPlayers = onOpenRecentPlayers.takeIf {
                             currentState.players.any { !it.isBot && it.id != bottomPlayer.id }
                         },
@@ -857,60 +948,38 @@ fun GameTableScreen(
                     showExitConfirmDialog = false
                 }
                 Text(
-                    text = stringResource(R.string.game_table_leaving_ends_this_match_your_progress_in),
+                    text = stringResource(
+                        if (onSaveAndExit != null) R.string.game_table_save_or_leave
+                        else R.string.game_table_leaving_ends_this_match_your_progress_in
+                    ),
                     color = tc.textSecondary,
                     fontSize = 14.sp
                 )
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val fontScale = LocalDensity.current.fontScale
-                    val canFitSideBySide = maxWidth >= 292.dp && fontScale <= 1.10f
-                    if (canFitSideBySide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TactileGameButton(
-                                text = stringResource(R.string.game_table_leave_match_2),
-                                tone = TactileButtonTone.SECONDARY,
-                                height = 46.dp,
-                                onClick = {
-                                    showExitConfirmDialog = false
-                                    onExitToMenu()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            TactileGameButton(
-                                text = stringResource(R.string.game_table_keep_playing),
-                                tone = TactileButtonTone.PRIMARY,
-                                height = 46.dp,
-                                onClick = { showExitConfirmDialog = false },
-                                modifier = Modifier.weight(1.1f)
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TactileGameButton(
-                                text = stringResource(R.string.game_table_keep_playing),
-                                tone = TactileButtonTone.PRIMARY,
-                                height = 46.dp,
-                                onClick = { showExitConfirmDialog = false },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            TactileGameButton(
-                                text = stringResource(R.string.game_table_leave_match_2),
-                                tone = TactileButtonTone.SECONDARY,
-                                height = 44.dp,
-                                onClick = {
-                                    showExitConfirmDialog = false
-                                    onExitToMenu()
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                TactileGameButton(
+                    text = stringResource(R.string.game_table_keep_playing),
+                    tone = TactileButtonTone.PRIMARY,
+                    onClick = { showExitConfirmDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (onSaveAndExit != null) {
+                    TactileGameButton(
+                        text = stringResource(R.string.game_table_save_exit),
+                        tone = TactileButtonTone.SECONDARY,
+                        onClick = {
+                            showExitConfirmDialog = false
+                            onSaveAndExit()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        showExitConfirmDialog = false
+                        onExitToMenu()
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.game_table_leave_match_2), color = tc.danger, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -937,7 +1006,7 @@ fun GameTableScreen(
                     Text(
                         text = stringResource(R.string.game_table_match_forfeited_no_xp_earned),
                         color = tc.bronzeLabel,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -1051,15 +1120,15 @@ private fun TopTableBar(
                         Text(
                             text = stringResource(R.string.game_table_round, state.currentRound, state.totalRounds),
                             color = tc.textPrimary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
-                        Text("•", color = tc.textSecondary, fontSize = 11.sp)
+                        Text("•", color = tc.textSecondary, fontSize = 12.sp)
                     }
                     Text(
                         text = stringResource(R.string.game_table_trick, state.trickNumber, state.cardsPerHand),
                         color = tc.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1070,31 +1139,31 @@ private fun TopTableBar(
                 ) {
                     Text(
                         text = stringResource(R.string.game_table_trump),
-                        color = tc.goldAccent,
-                        fontSize = 10.5.sp,
+                        color = tc.antiqueGoldLabel,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (showBidTotal) {
-                        Text("•", color = tc.textSecondary, fontSize = 10.sp)
+                        Text("•", color = tc.textSecondary, fontSize = 12.sp)
                         val bidTotalColor = when {
                             totalBids == state.cardsPerHand -> tc.success
                             totalBids > state.cardsPerHand -> tc.danger
-                            else -> tc.goldAccent
+                            else -> tc.antiqueGoldLabel
                         }
                         Text(
                             text = stringResource(R.string.game_table_bids, totalBids, state.cardsPerHand),
                             color = bidTotalColor,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
                     val led = state.ledSuit
                     if (led != null && (state.phase == GamePhase.PLAYING || state.phase == GamePhase.TRICK_COMPLETE)) {
-                        Text("•", color = tc.textSecondary, fontSize = 10.sp)
+                        Text("•", color = tc.textSecondary, fontSize = 12.sp)
                         Text(
                             text = stringResource(R.string.game_table_lead, led.symbol),
                             color = if (led.isRed) SuitRed else tc.textPrimary,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -1105,7 +1174,6 @@ private fun TopTableBar(
         // Matched Square Icon Buttons: Score & Sound Stacked Vertically on Right Edge
         Column(
             modifier = Modifier.align(Alignment.TopEnd),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.End
         ) {
             Surface(
@@ -1113,9 +1181,10 @@ private fun TopTableBar(
                 color = tc.ivoryControl,
                 border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                 modifier = Modifier
-                    .size(36.dp)
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onOpenScoreSheet)
+                    .clickable(role = Role.Button, onClick = onOpenScoreSheet)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -1147,7 +1216,7 @@ private fun TopTableBar(
                                 } else {
                                     Icons.Filled.VoiceOverOff
                                 },
-                                contentDescription = if (isCommentaryEnabled) "Mute commentary" else "Enable commentary",
+                                contentDescription = if (isCommentaryEnabled) stringResource(R.string.game_table_mute_commentary) else stringResource(R.string.game_table_enable_commentary),
                                 tint = if (isCommentaryEnabled) tc.goldAccent else tc.textSecondary,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -1159,9 +1228,10 @@ private fun TopTableBar(
                     color = tc.ivoryControl,
                     border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
                     modifier = Modifier
-                        .size(36.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onToggleAudio)
+                        .clickable(role = Role.Button, onClick = onToggleAudio)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1285,6 +1355,7 @@ private fun CenterTrickArena(
                     width = arenaCardW,
                     height = arenaCardH,
                     showCourtCardMedallion = false,
+                    announce = true,
                     cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == topId,
                     modifier = Modifier.graphicsLayer { rotationZ = -3f }
@@ -1307,6 +1378,7 @@ private fun CenterTrickArena(
                     width = arenaCardW,
                     height = arenaCardH,
                     showCourtCardMedallion = false,
+                    announce = true,
                     cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == leftId,
                     modifier = Modifier.graphicsLayer { rotationZ = -4.5f }
@@ -1329,6 +1401,7 @@ private fun CenterTrickArena(
                     width = arenaCardW,
                     height = arenaCardH,
                     showCourtCardMedallion = false,
+                    announce = true,
                     cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == rightId,
                     modifier = Modifier.graphicsLayer { rotationZ = 4.5f }
@@ -1351,6 +1424,7 @@ private fun CenterTrickArena(
                     width = arenaCardW,
                     height = arenaCardH,
                     showCourtCardMedallion = false,
+                    announce = true,
                     cornerRadius = 8.dp,
                     isWinnerGlow = winnerId == bottomId,
                     modifier = Modifier.graphicsLayer { rotationZ = 2.5f }
@@ -1361,6 +1435,7 @@ private fun CenterTrickArena(
 
         if (displayedTrick.isEmpty() && state.phase == GamePhase.PLAYING) {
             val tc = TrumpTheme.colors
+            val isMyLead = state.activePlayerId == bottomId
             val starterName = state.playerById(state.activePlayerId)?.name
                 ?.let(::displayNameWithoutBotMarker)
                 .orEmpty()
@@ -1373,7 +1448,8 @@ private fun CenterTrickArena(
                     .scale(idlePulse)
             ) {
                 Text(
-                    text = stringResource(R.string.game_table_waiting_for_player, starterName),
+                    text = if (isMyLead) stringResource(R.string.game_table_your_lead)
+                        else stringResource(R.string.game_table_waiting_for_player, starterName),
                     color = tc.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1382,6 +1458,46 @@ private fun CenterTrickArena(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun YourTurnPill(label: String, modifier: Modifier = Modifier) {
+    val tc = TrumpTheme.colors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = tc.brightGold,
+        border = BorderStroke(1.dp, CardIvory.copy(alpha = 0.55f)),
+        shadowElevation = 5.dp
+    ) {
+        Text(
+            text = label,
+            color = EspressoPrimary,
+            fontWeight = FontWeight.Black,
+            fontSize = 12.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun HandHint(message: String, isWarning: Boolean) {
+    val tc = TrumpTheme.colors
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = tc.surface,
+        border = BorderStroke(1.dp, if (isWarning) tc.danger else tc.goldAccent),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Text(
+            text = message,
+            color = if (isWarning) tc.danger else tc.textPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -1413,17 +1529,17 @@ private fun GuidedPracticeCoachPill(
     isBottomPlayersTurn: Boolean
 ) {
     val tipText = when (state.phase) {
-        GamePhase.BIDDING -> "Step 1 · Count high cards & ♠ trumps, then place your bid."
+        GamePhase.BIDDING -> stringResource(R.string.game_table_step_1_count_high_cards_trumps)
         GamePhase.PLAYING -> {
             if (!isBottomPlayersTurn) {
-                "Watch the led suit — highest card of the led suit (or ♠ trump) wins."
+                stringResource(R.string.game_table_watch_the_led_suit_highest_card)
             } else {
                 val led = state.ledSuit
                 when {
-                    led == null -> "You lead Trick ${state.trickNumber}! Any suit works — ♠ Spades beat other suits."
-                    bottomHand.any { it.suit == led } -> "Follow ${led.displayName} (${led.symbol})."
-                    bottomHand.any { it.suit == Suit.SPADES } -> "No ${led.symbol} left — play a ♠ Spade trump to take the trick!"
-                    else -> "No ${led.symbol} or ♠ left — play a low card to save winners."
+                    led == null -> stringResource(R.string.game_table_you_lead_trick_any_suit_works, state.trickNumber)
+                    bottomHand.any { it.suit == led } -> stringResource(R.string.game_table_follow, led.displayName, led.symbol)
+                    bottomHand.any { it.suit == Suit.SPADES } -> stringResource(R.string.game_table_no_left_play_a_spade_trump, led.symbol)
+                    else -> stringResource(R.string.game_table_no_or_left_play_a_low, led.symbol)
                 }
             }
         }
@@ -1432,7 +1548,7 @@ private fun GuidedPracticeCoachPill(
                     ?.let(::displayNameWithoutBotMarker) ?: "Winner"
             val myBid = state.bids[bottomPlayer.id]
             val myWon = state.tricksWon[bottomPlayer.id] ?: 0
-            "Trick won by $winnerName (leads next). Your progress: $myWon/${myBid ?: 0} bid."
+            stringResource(R.string.game_table_trick_won_by_leads_next_your, winnerName, myWon, myBid ?: 0)
         }
         else -> null
     } ?: return
@@ -1449,7 +1565,7 @@ private fun GuidedPracticeCoachPill(
         Text(
             text = "🎓 $tipText",
             color = tc.textPrimary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1462,6 +1578,8 @@ private fun FannedPlayerHand(
     cards: List<Card>,
     legalPlays: Set<Card>,
     canPlayNow: Boolean,
+    liftedCard: Card?,
+    onBlockedCard: () -> Unit,
     dealKey: String,
     compact: Boolean = false,
     onCardClick: (Card) -> Unit
@@ -1473,16 +1591,17 @@ private fun FannedPlayerHand(
         dealtVisible = true
     }
 
-    val overlap = when {
-        cards.size >= 12 -> (-25).dp
-        cards.size >= 9 -> (-20).dp
-        cards.size >= 6 -> (-12).dp
-        else -> 4.dp
-    }
     val centerIndex = (cards.size - 1) / 2f
+    val cardWidth = if (compact) 46.dp else 52.dp
 
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // Spread the cards over the full width so each one shows as much as possible.
+    val step = if (cards.size < 2) cardWidth else {
+        ((maxWidth - cardWidth) / (cards.size - 1)).coerceAtMost(cardWidth + 4.dp)
+    }
+    val spacing by animateDpAsState(step - cardWidth, tween(180), label = "handSpacing")
     Row(
-        horizontalArrangement = Arrangement.spacedBy(overlap, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.Bottom,
         modifier = Modifier
             .fillMaxWidth()
@@ -1524,9 +1643,12 @@ private fun FannedPlayerHand(
                     label = "fanScale"
                 )
 
+                val shake = remember { Animatable(0f) }
+                val shakeScope = rememberCoroutineScope()
                 Box(
                     contentAlignment = Alignment.TopCenter,
                     modifier = Modifier.graphicsLayer {
+                        translationX = shake.value.dp.toPx()
                         rotationZ = smoothRotation
                         translationY = smoothArchY
                         alpha = cardEnterAlpha
@@ -1536,13 +1658,25 @@ private fun FannedPlayerHand(
                 ) {
                     PlayingCardView(
                         card = card,
-                        width = if (compact) 46.dp else 52.dp,
+                        width = cardWidth,
                         height = if (compact) 70.dp else 80.dp,
                         showCourtCardMedallion = false,
                         cornerIndexInset = 5.dp,
                         bottomRightIndexInset = 5.dp,
                         cornerRadius = 8.dp,
                         isPlayable = isLegal,
+                        isSelected = card == liftedCard,
+                        announce = true,
+                        onBlockedClick = if (canPlayNow && !isLegal) {
+                            {
+                                onBlockedCard()
+                                shakeScope.launch {
+                                    listOf(-5f, 5f, -3f, 3f, 0f).forEach { shake.animateTo(it, tween(45)) }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         isWinnerGlow = false,
                         onClick = if (canPlayNow && isLegal) {
                             { onCardClick(card) }
@@ -1553,6 +1687,7 @@ private fun FannedPlayerHand(
                 }
             }
         }
+    }
     }
 }
 
@@ -1649,7 +1784,7 @@ private fun LiveScoreSheetDialog(
                                 }
                                 Text(bid, color = tc.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
                                 Text("$won", color = tc.textPrimary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.7f))
-                                Text(stringResource(R.string.player_seat_badge_pts, total), color = tc.goldAccent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
+                                Text(stringResource(R.string.player_seat_badge_pts, total), color = tc.antiqueGoldLabel, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.9f))
                             }
                         }
                     }
@@ -1793,7 +1928,7 @@ private fun EmoteBubble(
             Text(
                 text = emote.label,
                 color = if (isMishap) Color(0xFFFFB5A2) else tc.brightGold,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
                 maxLines = 1,
                 style = androidx.compose.ui.text.TextStyle(
@@ -1845,7 +1980,7 @@ private fun QuickEmoteStrip(
                     Text(
                         text = label,
                         color = tc.textSecondary,
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }

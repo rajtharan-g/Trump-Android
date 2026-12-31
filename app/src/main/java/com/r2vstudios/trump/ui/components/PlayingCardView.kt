@@ -1,5 +1,8 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -41,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -93,6 +95,10 @@ fun PlayingCardView(
     bottomRightIndexInset: Dp = 4.dp,
     cornerRadius: Dp = 10.dp,
     animateLift: Boolean = true,
+    /** Read the card's name aloud even when it can't be played, for example while bidding. */
+    announce: Boolean = false,
+    /** Called when a card that breaks the rules is tapped. */
+    onBlockedClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val (faceTop, faceBottom) = TrumpTheme.colors.cardFaceGradient
@@ -139,7 +145,7 @@ fun PlayingCardView(
 
     val liftOffset by animateDpAsState(
         targetValue = if (!animateLift) 0.dp else when {
-            isSelected -> (-14).dp
+            isSelected -> if (emphasizeSelection) (-14).dp else (-26).dp
             pressed && isPlayable && onClick != null -> (-2).dp
             isPlayable && onClick != null && !emphasizeSelection -> (-8).dp
             else -> 0.dp
@@ -166,10 +172,10 @@ fun PlayingCardView(
         animationSpec = tween(durationMillis = 180),
         label = "cardSelectionBorder"
     )
-    val cardAlpha by animateFloatAsState(
-        targetValue = if (isPlayable) 1f else 0.45f,
+    val dimAlpha by animateFloatAsState(
+        targetValue = if (isPlayable) 0f else 0.42f,
         animationSpec = tween(durationMillis = 200),
-        label = "cardPlayableAlpha"
+        label = "cardDim"
     )
     val animatedHighlightColor by animateColorAsState(
         targetValue = highlightColor ?: Color.Transparent,
@@ -191,10 +197,9 @@ fun PlayingCardView(
             .offset(y = liftOffset)
             .width(width)
             .height(height)
-            .alpha(cardAlpha)
             .clip(RoundedCornerShape(cornerRadius))
             .then(
-                if (onClick != null && isPlayable) {
+                if (announce || onClick != null || onBlockedClick != null) {
                     val rankName = stringResource(when (card.rank) {
                         Rank.TWO -> R.string.card_two
                         Rank.THREE -> R.string.card_three
@@ -217,12 +222,21 @@ fun PlayingCardView(
                         Suit.DIAMONDS -> R.string.card_diamonds
                     })
                     val cardDescription = stringResource(R.string.card_accessibility_description, rankName, suitName)
+                    val blockedState = stringResource(R.string.card_not_playable)
+                    val tapAction = if (isPlayable) onClick else onBlockedClick
                     Modifier
-                        .semantics(mergeDescendants = true) { contentDescription = cardDescription }
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = onClick
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = cardDescription
+                            if (!isPlayable) stateDescription = blockedState
+                            if (isSelected) selected = true
+                        }
+                        .then(
+                            if (tapAction == null) Modifier else Modifier.clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = tapAction
+                            )
                         )
                 } else {
                     Modifier
@@ -353,6 +367,11 @@ fun PlayingCardView(
                 if (showCornerSuitPips) {
                     CardSuitGlyph(card.suit, suitColor, width * (if (isAceOfSpades) 0.15f else 0.20f), flatHeartSuit)
                 }
+            }
+
+            // Darken blocked cards but keep them solid, so overlapping cards stay readable.
+            if (dimAlpha > 0f) {
+                Box(Modifier.fillMaxSize().background(EspressoPrimary.copy(alpha = dimAlpha)))
             }
         }
     }

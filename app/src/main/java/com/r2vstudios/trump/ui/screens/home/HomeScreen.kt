@@ -1,5 +1,14 @@
 package com.r2vstudios.trump.ui.screens.home
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.r2vstudios.trump.domain.model.GameMode
+import com.r2vstudios.trump.domain.model.TrickSchoolLesson
 import com.r2vstudios.trump.domain.model.QuickMode
 import android.app.Activity
 import android.content.Intent
@@ -109,7 +118,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
@@ -179,15 +187,16 @@ fun HomeScreen(
     dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     onlinePlayersCount: Int = 0,
     isNetworkOnline: Boolean = true,
-    pendingLocalMatch: MatchState? = null,
-    onResumeLocalMatch: () -> Unit = {},
-    onDiscardLocalMatch: () -> Unit = {},
+    pendingMatch: MatchState? = null,
+    onResumeMatch: () -> Unit = {},
+    onDiscardMatch: () -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onQuickMatch: (Int, QuickMode) -> Unit,
     onSoloMatch: (Int, BotDifficulty, Boolean) -> Unit,
     onOpenLeaderboard: () -> Unit,
     onOpenFriends: () -> Unit,
-    friendUpdates: Int,
+    onPrivateRoom: (Int) -> Unit,
+    onJoinRoom: (String) -> Unit,
     onOpenFullProfile: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenRules: () -> Unit,
@@ -255,6 +264,7 @@ fun HomeScreen(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showOnlineSetupDialog by remember { mutableStateOf(false) }
+    var showFriendsSetupDialog by remember { mutableStateOf(false) }
     var showSoloSetupDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showExitAppConfirm by remember { mutableStateOf(false) }
@@ -265,7 +275,7 @@ fun HomeScreen(
     var selectedDifficulty by remember { mutableStateOf(BotDifficulty.MEDIUM) }
 
     val showFirstRoundSpotlight = firstRoundSpotlightEnabled && gamesPlayed == 0 &&
-        pendingLocalMatch == null &&
+        pendingMatch == null &&
         !dismissedFirstRoundSpotlight
     val dismissFirstRoundSpotlight = {
         dismissedFirstRoundSpotlight = true
@@ -275,7 +285,10 @@ fun HomeScreen(
     val drawerScope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val compactLayout = screenHeightDp < 760
+    // The rows under the mode cards need room, so shrink the artwork sooner when more of them show.
+    val lessonsLeft = (playerStats?.completedLessons?.size ?: 0) < TrickSchoolLesson.entries.size
+    val compactLayout = screenHeightDp < 820 + (if (lessonsLeft) 60 else 0) + (if (pendingMatch != null) 80 else 0) +
+        (if (dailyQuestState is DailyQuestLoadState.Available) 50 else 0)
     val veryShortLayout = screenHeightDp < (if (applyNavigationBarPadding) 660 else 720)
 
     BackHandler(enabled = drawerState.isOpen) {
@@ -290,6 +303,7 @@ fun HomeScreen(
             !showSettingsDialog &&
             !showPrivacyDialog &&
             !showOnlineSetupDialog &&
+            !showFriendsSetupDialog &&
             !showSoloSetupDialog &&
             !showLogoutConfirm &&
             !showExitAppConfirm
@@ -409,26 +423,24 @@ fun HomeScreen(
                     }
                 )
         ) {
-            val scrollFallback = maxHeight < (if (applyNavigationBarPadding) 575.dp else 520.dp)
+            // The first-round card already links to the lessons.
+            val showLessonsBar = playerStats != null && completedLessonCount < TrickSchoolLesson.entries.size &&
+                (gamesPlayed > 0 || dismissedFirstRoundSpotlight || pendingMatch != null)
+            // Fill the screen when everything fits, and scroll when it does not, so no card can cover the heading.
             val rootModifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (scrollFallback) {
-                        Modifier.verticalScroll(rememberScrollState())
-                    } else {
-                        Modifier.fillMaxSize()
-                    }
-                )
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
                 .padding(horizontal = if (compactLayout) 16.dp else 20.dp, vertical = if (compactLayout) 8.dp else 14.dp)
 
             Column(
                 modifier = rootModifier,
-                verticalArrangement = if (scrollFallback) Arrangement.spacedBy(10.dp) else Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             // Header actions keep account and preferences one tap away without a drawer.
             Row(
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -459,7 +471,7 @@ fun HomeScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(19.dp)
+                                .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                                 .align(Alignment.BottomEnd)
                                 .offset(x = 3.dp, y = 3.dp)
                                 .clip(CircleShape)
@@ -473,8 +485,13 @@ fun HomeScreen(
                         ) {
                             Text(
                                 text = "${headerXp / XpCalculator.XP_PER_LEVEL + 1}",
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                                style = TextStyle(
+                                    lineHeight = 13.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
                                 color = Color(0xFF2B1B08),
-                                fontSize = 9.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Black,
                                 maxLines = 1
                             )
@@ -500,8 +517,10 @@ fun HomeScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .width(120.dp)
-                                .height(19.dp)
+                                .widthIn(min = 120.dp)
+                                .width(IntrinsicSize.Max)
+                                .height(IntrinsicSize.Min)
+                                .heightIn(min = 20.dp)
                                 .clip(CircleShape)
                                 .background(xpTrackColor)
                                 .border(1.dp, xpBorderColor, CircleShape)
@@ -531,20 +550,20 @@ fun HomeScreen(
                                 Text(
                                     text = "✦",
                                     color = if (onDarkTrack) Color(0xFFFFDF7A) else Color(0xFF6B480A),
-                                    fontSize = 8.5.sp,
+                                    fontSize = 12.sp,
                                     style = TextStyle(
-                                        lineHeight = 9.sp,
+                                        lineHeight = 15.sp,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                                     )
                                 )
                                 Text(
                                     text = stringResource(R.string.edit_player_profile_xp, headerLevelXp, XpCalculator.XP_PER_LEVEL),
                                     color = if (onDarkTrack) Color(0xFFFFF6DC) else Color(0xFF2B1B08),
-                                    fontSize = 9.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     style = TextStyle(
-                                        lineHeight = 10.sp,
+                                        lineHeight = 15.sp,
                                         fontFeatureSettings = "tnum",
                                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                                     )
@@ -555,7 +574,7 @@ fun HomeScreen(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -576,6 +595,7 @@ fun HomeScreen(
                                     }
                                 }
                             )
+                            .heightIn(min = 48.dp)
                             .padding(start = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -583,7 +603,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(999.dp),
                             color = if (tc.isDark) tc.elevatedSurface else Color(0xFFEAE0CA),
                             border = BorderStroke(1.dp, coinPillBorder),
-                            modifier = Modifier.align(Alignment.CenterStart).height(28.dp)
+                            modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 28.dp)
                                 .clip(RoundedCornerShape(999.dp))
                         ) {
                             Row(
@@ -621,14 +641,15 @@ fun HomeScreen(
                         )
                     }
                     Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape)
-                            .background(tc.ivoryControl)
-                            .border(1.5.dp, Color(0xFFD4AF37), CircleShape)
+                        modifier = Modifier.minimumInteractiveComponentSize().size(40.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 role = Role.Button
-                            ) { showSettingsDialog = true },
+                            ) { showSettingsDialog = true }
+                            .clip(CircleShape)
+                            .background(tc.ivoryControl)
+                            .border(1.5.dp, Color(0xFFD4AF37), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -644,9 +665,8 @@ fun HomeScreen(
             // Center Showcase: Vertically centered hero matching Splash polish
             Box(
                 modifier = Modifier
-                    .then(if (scrollFallback) Modifier else Modifier.weight(1f))
                     .fillMaxWidth()
-                    .padding(vertical = if (scrollFallback) 4.dp else 0.dp)
+                    .padding(top = 14.dp, bottom = 10.dp)
                     .graphicsLayer { translationY = -12.dp.toPx() },
                 contentAlignment = Alignment.Center
             ) {
@@ -726,7 +746,7 @@ fun HomeScreen(
                             Text(
                                 text = stringResource(R.string.auth_four_players_one_trump_suit_every_trick),
                                 color = tc.textSecondary,
-                                fontSize = if (veryShortLayout) 11.sp else 12.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 lineHeight = if (veryShortLayout) 14.sp else 16.sp,
@@ -756,12 +776,12 @@ fun HomeScreen(
                 ) {
                     // Single Primary Action above the Mode Grid (shown inline once spotlight is dismissed)
                     when {
-                        pendingLocalMatch != null -> {
+                        pendingMatch != null -> {
                             HomeResumeMatchCard(
-                                pendingMatch = pendingLocalMatch,
+                                pendingMatch = pendingMatch,
                                 compactLayout = compactLayout,
-                                onResume = onResumeLocalMatch,
-                                onDiscard = onDiscardLocalMatch
+                                onResume = onResumeMatch,
+                                onDiscard = onDiscardMatch
                             )
                         }
                         gamesPlayed == 0 && !dismissedFirstRoundSpotlight -> {
@@ -793,11 +813,9 @@ fun HomeScreen(
                     ) {
                         CompactModeCard(
                             title = stringResource(R.string.home_with_friends),
-                            subtitle = if (friendUpdates > 0) {
-                                pluralStringResource(R.plurals.friends_updates, friendUpdates, friendUpdates)
-                            } else stringResource(R.string.friends_home_hint),
+                            subtitle = stringResource(R.string.friends_table_action),
                             visual = ModeTileVisual.FRIENDS,
-                            onClick = onOpenFriends,
+                            onClick = { showFriendsSetupDialog = true },
                             modifier = Modifier.weight(1f),
                             compactLayout = compactLayout,
                             vibrateEnabled = preferences.vibrateEnabled
@@ -812,6 +830,22 @@ fun HomeScreen(
                             vibrateEnabled = preferences.vibrateEnabled
                         )
                     }
+                    HomeLinkBar(
+                        icon = Icons.Filled.Storefront,
+                        title = stringResource(R.string.trump_club_store_trump_club_store),
+                        detail = stringResource(R.string.home_store_detail),
+                        action = stringResource(R.string.home_store_open),
+                        onClick = onOpenClubStore
+                    )
+                    if (showLessonsBar) {
+                        HomeLinkBar(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            title = stringResource(R.string.trick_school_trick_school),
+                            detail = stringResource(R.string.lessons_progress, completedLessonCount, TrickSchoolLesson.entries.size),
+                            action = stringResource(if (completedLessonCount == 0) R.string.lessons_start else R.string.lessons_continue),
+                            onClick = onOpenTrickSchool
+                        )
+                    }
                     val questDoneToday = playerStats?.dailyCoinQuestEpochDay == todayEpochDay
                     if (dailyQuestState is DailyQuestLoadState.Available) {
                         val minutesUntilReset = Duration.between(
@@ -821,7 +855,7 @@ fun HomeScreen(
                         HomeDailyQuestBar(
                             dailyQuestState = dailyQuestState,
                             completedToday = questDoneToday,
-                            resetText = "Resets in ${minutesUntilReset / 60}h ${minutesUntilReset % 60}m",
+                            resetText = stringResource(R.string.home_quest_resets_in, minutesUntilReset / 60, minutesUntilReset % 60),
                             onClick = onOpenStats
                         )
                     }
@@ -863,7 +897,7 @@ fun HomeScreen(
                         Text(
                             text = stringResource(R.string.home_new_to_trump),
                             color = BrassGoldBright,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.4.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -893,7 +927,7 @@ fun HomeScreen(
                             Text(
                                 text = stringResource(R.string.home_i_know_how_to_play_let_s),
                                 color = EspressoBtnText.copy(alpha = 0.92f),
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.3.sp,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -921,6 +955,22 @@ fun HomeScreen(
                 onPracticeOffline(selectedRounds)
             },
             onDismiss = { showOnlineSetupDialog = false }
+        )
+    }
+
+    if (showFriendsSetupDialog) {
+        FriendsSetupDialog(
+            selectedRounds = selectedRounds,
+            onSelectRounds = { selectedRounds = it },
+            onCreateRoom = {
+                showFriendsSetupDialog = false
+                onPrivateRoom(selectedRounds)
+            },
+            onJoinRoom = {
+                showFriendsSetupDialog = false
+                onJoinRoom(it)
+            },
+            onDismiss = { showFriendsSetupDialog = false }
         )
     }
 
@@ -1213,14 +1263,14 @@ private fun CompactModeCard(
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.6.sp,
-                                maxLines = 1
+                                maxLines = 2
                             )
                             Text(
                                 text = subtitle,
                                 color = EspressoBtnText.copy(alpha = 0.90f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -1228,7 +1278,10 @@ private fun CompactModeCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OnlineStatusPill(onlinePlayersCount = onlinePlayersCount)
+                            // The pill makes way for the title on narrow phones and with large text.
+                            if (LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale >= 380f) {
+                                OnlineStatusPill(onlinePlayersCount = onlinePlayersCount)
+                            }
                             Surface(
                                 shape = CircleShape,
                                 color = Color(0xFFD4AF37),
@@ -1260,18 +1313,22 @@ private fun CompactModeCard(
                             text = title,
                             color = tc.textPrimary,
                             fontFamily = TrumpUiFontFamily,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.2.sp,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = subtitle,
                             color = if (tc.isDark) tc.textSecondary else tc.textPrimary.copy(alpha = 0.88f),
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            // Large text wraps one subtitle, so reserve both lines to keep the cards level.
+                            minLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1295,7 +1352,7 @@ private fun OnlineStatusPill(onlinePlayersCount: Int) {
         label = "onlineStatusDotAlpha"
     )
     Surface(
-        modifier = Modifier.height(28.dp),
+        modifier = Modifier.heightIn(min = 28.dp),
         shape = RoundedCornerShape(999.dp),
         color = Color(0x1FFAF6EE),
         border = BorderStroke(1.dp, Color(0x4DD4AF37))
@@ -1313,7 +1370,7 @@ private fun OnlineStatusPill(onlinePlayersCount: Int) {
                 Text(
                     text = stringResource(R.string.home_online, onlinePlayersCount),
                     color = Color(0xFFFAF6EE),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
@@ -1327,11 +1384,50 @@ private fun OnlineStatusPill(onlinePlayersCount: Int) {
                 Text(
                     text = stringResource(R.string.home_instant_match),
                     color = Color(0xFFFAF6EE),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeLinkBar(icon: ImageVector, title: String, detail: String, action: String, onClick: () -> Unit) {
+    val tc = TrumpTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(13.dp),
+        color = tc.surface.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.52f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tc.goldAccent, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    title,
+                    color = tc.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.7.sp
+                )
+                Text(
+                    detail,
+                    color = tc.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Text(
+                action,
+                color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold
+            )
         }
     }
 }
@@ -1362,7 +1458,7 @@ private fun HomeDailyQuestBar(
         ) {
             Text(
                 if (completedToday) "✓" else "♠",
-                color = if (completedToday) tc.success else tc.goldAccent,
+                color = if (completedToday) tc.success else tc.antiqueGoldLabel,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Black
             )
@@ -1370,7 +1466,7 @@ private fun HomeDailyQuestBar(
                 Text(
                     if (completedToday) stringResource(R.string.home_daily_quest_completed) else stringResource(R.string.home_daily_quest),
                     color = tc.textPrimary,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 0.7.sp
                 )
@@ -1378,13 +1474,13 @@ private fun HomeDailyQuestBar(
                     if (completedToday) "Completed today · $resetText"
                     else "${quest.description} · Earn ${quest.rewardCoins} coins",
                     color = tc.textSecondary,
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(stringResource(R.string.home_view), color = tc.goldAccent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.home_view), color = tc.antiqueGoldLabel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -1882,7 +1978,7 @@ private fun HomeMenuDrawerContent(
                     Text(
                         text = if (isGuest) "Guest profile · Tap to view" else (userProfile?.email ?: "Synced account · Tap to view"),
                         color = BrassGoldBright,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -1913,7 +2009,7 @@ private fun HomeMenuDrawerContent(
             Text(
                 text = stringResource(R.string.home_play_club),
                 color = tc.textSecondary,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
@@ -1965,7 +2061,7 @@ private fun HomeMenuDrawerContent(
                             Text(
                                 text = unreadNotificationsCount.toString(),
                                 color = tc.primaryBtnText,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
@@ -1992,7 +2088,7 @@ private fun HomeMenuDrawerContent(
             Text(
                 text = stringResource(R.string.home_account_app),
                 color = tc.textSecondary,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
@@ -2005,7 +2101,7 @@ private fun HomeMenuDrawerContent(
                         Text(
                             text = if (isGuest) stringResource(R.string.home_sign_in_sync_or_reset_guest_data) else stringResource(R.string.home_cloud_backup_account_settings),
                             color = tc.textSecondary,
-                            fontSize = 10.5.sp
+                            fontSize = 12.sp
                         )
                     }
                 },
@@ -2019,8 +2115,8 @@ private fun HomeMenuDrawerContent(
                     ) {
                         Text(
                             text = if (isGuest) stringResource(R.string.home_guest) else stringResource(R.string.home_synced),
-                            color = if (isGuest) tc.goldAccent else tc.success,
-                            fontSize = 10.sp,
+                            color = if (isGuest) tc.antiqueGoldLabel else tc.success,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
@@ -2077,7 +2173,7 @@ private fun HomePrimaryPracticeCard(
     } else {
         stringResource(R.string.home_guided_practice_tips)
     }
-    val ctaLabel = if (isFirstRound) "Play" else "Continue"
+    val ctaLabel = if (isFirstRound) stringResource(R.string.profile_play) else stringResource(R.string.home_continue)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -2106,8 +2202,8 @@ private fun HomePrimaryPracticeCard(
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = "♠",
-                            color = tc.goldAccent,
-                            fontSize = if (compactLayout) 17.sp else 19.sp,
+                            color = tc.antiqueGoldLabel,
+                            fontSize = if (compactLayout) 17.sp else 20.sp,
                             fontWeight = FontWeight.Black
                         )
                     }
@@ -2116,16 +2212,16 @@ private fun HomePrimaryPracticeCard(
                     Text(
                         text = title,
                         color = tc.textPrimary,
-                        fontSize = if (compactLayout) 12.5.sp else 13.5.sp,
+                        fontSize = if (compactLayout) 13.sp else 14.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = subtitle,
                         color = tc.textSecondary,
-                        fontSize = if (compactLayout) 10.sp else 10.5.sp,
-                        maxLines = 1,
+                        fontSize = 12.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -2175,12 +2271,12 @@ private fun HomePrimaryPracticeCard(
                     )
                     Text(
                         text = when {
-                            completedLessons >= 4 -> "Rules complete · Review anytime"
-                            completedLessons > 0 -> "Quick rules · $completedLessons of 4 done"
-                            else -> "Learn the 4 basic rules in 1 min"
+                            completedLessons >= 4 -> stringResource(R.string.home_rules_complete_review_anytime)
+                            completedLessons > 0 -> stringResource(R.string.home_quick_rules_of_4_done, completedLessons)
+                            else -> stringResource(R.string.home_learn_the_4_basic_rules_in)
                         },
                         color = tc.textPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -2189,12 +2285,12 @@ private fun HomePrimaryPracticeCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
-                        completedLessons >= 4 -> "Review ›"
-                        completedLessons > 0 -> "Continue ›"
-                        else -> "Learn ›"
+                        completedLessons >= 4 -> stringResource(R.string.home_review)
+                        completedLessons > 0 -> stringResource(R.string.home_continue_2)
+                        else -> stringResource(R.string.home_learn)
                     },
-                    color = tc.goldAccent,
-                    fontSize = 11.sp,
+                    color = tc.antiqueGoldLabel,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
@@ -2210,6 +2306,7 @@ private fun HomeResumeMatchCard(
     onDiscard: () -> Unit
 ) {
     val tc = TrumpTheme.colors
+    val isOnline = pendingMatch.config.mode == GameMode.ONLINE_MULTIPLAYER
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = tc.surface,
@@ -2229,15 +2326,21 @@ private fun HomeResumeMatchCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (pendingMatch.config.isGuidedPractice) stringResource(R.string.home_resume_guided_practice) else stringResource(R.string.home_resume_match),
+                    text = stringResource(
+                        when {
+                            isOnline -> R.string.home_rejoin_match
+                            pendingMatch.config.isGuidedPractice -> R.string.home_resume_guided_practice
+                            else -> R.string.home_resume_match
+                        }
+                    ),
                     color = tc.textPrimary,
-                    fontSize = if (compactLayout) 12.5.sp else 13.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     text = "${if (pendingMatch.config.isGuidedPractice) "Practice · " else ""}Round ${pendingMatch.currentRound}/${pendingMatch.totalRounds} • Trick ${pendingMatch.trickNumber}/${pendingMatch.cardsPerHand}",
                     color = tc.textSecondary,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2251,13 +2354,14 @@ private fun HomeResumeMatchCard(
                     color = tc.elevatedSurface,
                     border = BorderStroke(1.dp, tc.border.copy(alpha = 0.6f)),
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onDiscard() }
                 ) {
                     Text(
-                        text = stringResource(R.string.home_discard),
+                        text = stringResource(if (isOnline) R.string.scoreboard_leave else R.string.home_discard),
                         color = tc.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                     )
@@ -2267,13 +2371,14 @@ private fun HomeResumeMatchCard(
                     color = tc.primaryBtnTop,
                     border = BorderStroke(1.dp, tc.goldAccent),
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onResume() }
                 ) {
                     Text(
-                        text = stringResource(R.string.home_resume),
+                        text = stringResource(if (isOnline) R.string.home_rejoin else R.string.home_resume),
                         color = tc.primaryBtnText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )

@@ -100,7 +100,7 @@ fun AppUpdateDialog(
                 if (versionTag.isNotBlank()) {
                     Text(
                         text = stringResource(R.string.app_update_version, versionTag),
-                        color = tc.goldAccent,
+                        color = tc.antiqueGoldLabel,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
