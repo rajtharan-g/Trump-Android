@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.r2vstudios.trump.MainActivity
@@ -22,13 +23,28 @@ class TrumpMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         NotificationHelper.ensureChannels(applicationContext)
 
-        val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
-        val body = message.notification?.body ?: message.data["body"] ?: return
+        val prefs = LocalStorage(applicationContext).getAppPreferences()
+        val isInvite = message.data["type"] == "friend_invite"
         val roomCode = (message.data["roomCode"] ?: message.data["inviteCode"])
             ?.trim()
             ?.uppercase()
             ?.takeIf { it.length in 4..8 }
-        val prefs = LocalStorage(applicationContext).getAppPreferences()
+        val title: String
+        val body: String
+        if (isInvite) {
+            val recipient = message.data["recipientUid"] ?: return
+            val expires = message.data["expiresAtMs"]?.toLongOrNull() ?: return
+            val sender = message.data["sender"] ?: return
+            if (!prefs.friendInvitesEnabled || !prefs.notificationsEnabled ||
+                FirebaseAuth.getInstance().currentUser?.uid != recipient ||
+                expires <= System.currentTimeMillis() || roomCode?.matches(Regex("[A-Z0-9]{6}")) != true
+            ) return
+            title = getString(R.string.friends_invite_notification_title)
+            body = getString(R.string.friends_invite_notification_body, sender)
+        } else {
+            title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
+            body = message.notification?.body ?: message.data["body"] ?: return
+        }
         val isForeground = NotificationHelper.isAppInForeground
 
         // Always persist so the push remains available in the Notifications inbox.
@@ -36,7 +52,7 @@ class TrumpMessagingService : FirebaseMessagingService() {
             title = title,
             body = body,
             roomCode = roomCode,
-            sourceMessageId = message.messageId,
+            sourceMessageId = if (isInvite) message.data["inviteId"] else message.messageId,
             showInApp = isForeground && prefs.notificationsEnabled
         )
 
@@ -46,7 +62,7 @@ class TrumpMessagingService : FirebaseMessagingService() {
         if (!prefs.notificationsEnabled || !NotificationHelper.hasNotificationPermission(applicationContext)) return
 
         val launchIntent = if (roomCode != null) {
-            Intent(Intent.ACTION_VIEW, Uri.parse("trump52://join/$roomCode"), this, MainActivity::class.java)
+            Intent(Intent.ACTION_VIEW, Uri.parse("${com.r2vstudios.trump.BuildConfig.INVITE_SCHEME}://join/$roomCode"), this, MainActivity::class.java)
         } else {
             Intent(this, MainActivity::class.java)
         }.apply {
@@ -75,7 +91,7 @@ class TrumpMessagingService : FirebaseMessagingService() {
 
         runCatching {
             NotificationManagerCompat.from(this)
-                .notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+                .notify(if (isInvite) roomCode.hashCode() else (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
         }
     }
 }

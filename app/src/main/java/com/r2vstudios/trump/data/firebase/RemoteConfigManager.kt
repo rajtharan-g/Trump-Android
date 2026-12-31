@@ -94,7 +94,7 @@ class RemoteConfigManager(private val context: Context) {
         RemoteConfigKeys.DAILY_STREAK_REMINDER_HOURS to 22L,
         RemoteConfigKeys.REMINDER_COOLDOWN_HOURS to 48L,
         RemoteConfigKeys.GOOGLE_SIGN_IN_ENABLED to true,
-        RemoteConfigKeys.PLAY_GAMES_SIGN_IN_ENABLED to true,
+        RemoteConfigKeys.PLAY_GAMES_SIGN_IN_ENABLED to false,
         RemoteConfigKeys.FIRST_ROUND_SPOTLIGHT_ENABLED to true,
         RemoteConfigKeys.MIN_SUPPORTED_VERSION_CODE to 1L,
         RemoteConfigKeys.LATEST_VERSION_CODE to 1L,
@@ -253,7 +253,7 @@ class RemoteConfigManager(private val context: Context) {
         get() = getBoolean(RemoteConfigKeys.GOOGLE_SIGN_IN_ENABLED, true)
 
     val playGamesSignInEnabled: Boolean
-        get() = getBoolean(RemoteConfigKeys.PLAY_GAMES_SIGN_IN_ENABLED, true)
+        get() = getBoolean(RemoteConfigKeys.PLAY_GAMES_SIGN_IN_ENABLED, false)
 
     val firstRoundSpotlightEnabled: Boolean
         get() = getBoolean(RemoteConfigKeys.FIRST_ROUND_SPOTLIGHT_ENABLED, true)

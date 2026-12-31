@@ -203,7 +203,7 @@ class FirebaseOnlineMatchRepository(
         }
     }
 
-    override suspend fun joinRoom(roomCode: String, user: UserProfile): Result<OnlineRoom> {
+    override suspend fun joinRoom(roomCode: String, user: UserProfile, inviteHost: String): Result<OnlineRoom> {
         if (!isOnlineBackendAvailable) {
             return Result.failure(missingFirebaseError())
         }
@@ -211,7 +211,16 @@ class FirebaseOnlineMatchRepository(
             val cleanCode = roomCode.trim().uppercase()
             require(cleanCode.matches(ROOM_CODE_REGEX)) { "Enter a valid room code." }
 
+            if (inviteHost.isNotEmpty()) {
+                FriendsRepository(user.uid).verifyInvite(inviteHost, cleanCode)
+            }
             val room = fetchRoom(cleanCode) ?: error("Room $cleanCode not found.")
+            fun checkHost(table: OnlineRoom) {
+                if (inviteHost.isNotEmpty()) {
+                    check(!table.isPublicMatchmaking && table.hostId == inviteHost) { "The room host changed." }
+                }
+            }
+            checkHost(room)
             val effectiveExpiryMs = room.expiresAtMs.takeIf { it > 0L }
                 ?: (room.createdAtMs + WAITING_ROOM_TTL_MS)
             require(effectiveExpiryMs > System.currentTimeMillis()) { "Room $cleanCode has expired." }
@@ -222,6 +231,7 @@ class FirebaseOnlineMatchRepository(
             require(room.seats.size < 4) { "Room $cleanCode is full (4/4 players)." }
 
             transactRoom(cleanCode) { current ->
+                checkHost(current)
                 check(current.status == RoomStatus.WAITING) { "Match already started in room $cleanCode." }
                 val currentExpiry = current.expiresAtMs.takeIf { it > 0L }
                     ?: (current.createdAtMs + WAITING_ROOM_TTL_MS)

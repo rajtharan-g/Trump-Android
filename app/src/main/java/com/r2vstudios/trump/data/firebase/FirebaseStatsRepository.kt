@@ -222,6 +222,12 @@ class FirebaseStatsRepository(
             ?.takeIf { it.isAccountBacked() && it.uid == uid }
             ?: return xpBreakdown
 
+        if (finalState.config.mode == com.r2vstudios.trump.domain.model.GameMode.ONLINE_MULTIPLAYER) {
+            runCatching { FriendsRepository(uid).recordRecent(finalState) }.onFailure { error ->
+                if (error is CancellationException) throw error
+                AppErrorHandler.reportUnexpected(context, "record_recent_players", error)
+            }
+        }
         runCatching {
             val latest = localRepo.getPlayerStats(uid) ?: return xpBreakdown
             val cloudUid = firebaseUser.uid
@@ -382,6 +388,9 @@ class FirebaseStatsRepository(
 
     override suspend fun deleteUserData(uid: String) {
         if (FirebaseAvailability.isConfigured(context) && !uid.startsWith("local_")) {
+            if (FirebaseAuth.getInstance().currentUser?.isAccountBacked() == true) {
+                FriendsRepository(uid).deleteAccount()
+            }
             val firestore = FirebaseFirestore.getInstance()
             val deviceDocs = firestore.collection("users").document(uid)
                 .collection("devices").get().await().documents

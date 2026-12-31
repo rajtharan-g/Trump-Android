@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -108,6 +109,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
@@ -182,10 +184,10 @@ fun HomeScreen(
     onDiscardLocalMatch: () -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onQuickMatch: (Int, QuickMode) -> Unit,
-    onPrivateRoom: (Int) -> Unit,
-    onJoinRoomCode: (String) -> Unit = {},
     onSoloMatch: (Int, BotDifficulty, Boolean) -> Unit,
     onOpenLeaderboard: () -> Unit,
+    onOpenFriends: () -> Unit,
+    friendUpdates: Int,
     onOpenFullProfile: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenRules: () -> Unit,
@@ -253,7 +255,6 @@ fun HomeScreen(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showOnlineSetupDialog by remember { mutableStateOf(false) }
-    var showFriendsSetupDialog by remember { mutableStateOf(false) }
     var showSoloSetupDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showExitAppConfirm by remember { mutableStateOf(false) }
@@ -289,7 +290,6 @@ fun HomeScreen(
             !showSettingsDialog &&
             !showPrivacyDialog &&
             !showOnlineSetupDialog &&
-            !showFriendsSetupDialog &&
             !showSoloSetupDialog &&
             !showLogoutConfirm &&
             !showExitAppConfirm
@@ -305,25 +305,36 @@ fun HomeScreen(
         gridVisible = true
     }
 
-    val heroTransition = rememberInfiniteTransition(label = "homeHero")
-    val floatOffset by heroTransition.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2500, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "floatY"
-    )
-    val fanBreath by heroTransition.animateFloat(
-        initialValue = -1.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "fanBreath"
-    )
+    val reducedMotion = com.r2vstudios.trump.ui.theme.rememberReducedMotionEnabled()
+    val pauseHeroMotion = reducedMotion || drawerState.isOpen
+    val floatOffset = if (pauseHeroMotion) {
+        0f
+    } else {
+        val heroTransition = rememberInfiniteTransition(label = "homeHero")
+        heroTransition.animateFloat(
+            initialValue = -5f,
+            targetValue = 5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2500, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "floatY"
+        ).value
+    }
+    val fanBreath = if (pauseHeroMotion) {
+        0f
+    } else {
+        val heroTransition = rememberInfiniteTransition(label = "homeHeroBreath")
+        heroTransition.animateFloat(
+            initialValue = -1.6f,
+            targetValue = 1.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "fanBreath"
+        ).value
+    }
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = false,
@@ -341,6 +352,10 @@ fun HomeScreen(
                 onOpenStats = {
                     drawerScope.launch { drawerState.close() }
                     onOpenStats()
+                },
+                onOpenFriends = {
+                    drawerScope.launch { drawerState.close() }
+                    onOpenFriends()
                 },
                 onOpenLeaderboard = {
                     drawerScope.launch { drawerState.close() }
@@ -778,9 +793,11 @@ fun HomeScreen(
                     ) {
                         CompactModeCard(
                             title = stringResource(R.string.home_with_friends),
-                            subtitle = stringResource(R.string.home_create_or_join_a_table),
+                            subtitle = if (friendUpdates > 0) {
+                                pluralStringResource(R.plurals.friends_updates, friendUpdates, friendUpdates)
+                            } else stringResource(R.string.friends_home_hint),
                             visual = ModeTileVisual.FRIENDS,
-                            onClick = { showFriendsSetupDialog = true },
+                            onClick = onOpenFriends,
                             modifier = Modifier.weight(1f),
                             compactLayout = compactLayout,
                             vibrateEnabled = preferences.vibrateEnabled
@@ -904,22 +921,6 @@ fun HomeScreen(
                 onPracticeOffline(selectedRounds)
             },
             onDismiss = { showOnlineSetupDialog = false }
-        )
-    }
-
-    if (showFriendsSetupDialog) {
-        FriendsSetupDialog(
-            selectedRounds = selectedRounds,
-            onSelectRounds = { selectedRounds = it },
-            onCreateRoom = {
-                showFriendsSetupDialog = false
-                onPrivateRoom(selectedRounds)
-            },
-            onJoinRoom = { code ->
-                showFriendsSetupDialog = false
-                onJoinRoomCode(code)
-            },
-            onDismiss = { showFriendsSetupDialog = false }
         )
     }
 
@@ -1828,6 +1829,7 @@ private fun HomeMenuDrawerContent(
     onOpenFullProfile: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenLeaderboard: () -> Unit,
+    onOpenFriends: () -> Unit,
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit,
@@ -1938,6 +1940,14 @@ private fun HomeMenuDrawerContent(
                 selected = false,
                 onClick = onOpenLeaderboard,
                 icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tc.goldAccent) },
+                colors = itemColors,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text(stringResource(R.string.friends_title), fontWeight = FontWeight.Bold) },
+                selected = false,
+                onClick = onOpenFriends,
+                icon = { Icon(Icons.Filled.Groups, contentDescription = null, tint = tc.goldAccent) },
                 colors = itemColors,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )

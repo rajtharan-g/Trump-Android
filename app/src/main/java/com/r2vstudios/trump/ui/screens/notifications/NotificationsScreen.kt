@@ -106,6 +106,8 @@ fun NotificationsScreen(
     notifications: List<AppNotification>,
     notificationsEnabled: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
+    friendInvitesEnabled: Boolean,
+    onToggleFriendInvites: (Boolean) -> Unit,
     onMarkRead: (String) -> Unit,
     onMarkAllRead: () -> Unit,
     onDismissNotification: (String) -> Unit,
@@ -330,6 +332,19 @@ fun NotificationsScreen(
                             )
                         )
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.friends_invite_notifications),
+                        color = tc.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = friendInvitesEnabled,
+                        onCheckedChange = onToggleFriendInvites,
+                        enabled = notificationsEnabled
+                    )
                 }
             }
         }

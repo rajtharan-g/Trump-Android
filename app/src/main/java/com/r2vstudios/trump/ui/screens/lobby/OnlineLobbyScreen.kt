@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +86,7 @@ import com.r2vstudios.trump.ui.components.RoyalBotAvatar
 import com.r2vstudios.trump.ui.components.RoyalGameDialog
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
+import com.r2vstudios.trump.ui.screens.friends.InviteFriendsDialog
 import com.r2vstudios.trump.ui.theme.BronzeInlay
 import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
@@ -104,6 +106,8 @@ fun OnlineLobbyScreen(
     autoQuickMatch: Boolean,
     quickMode: QuickMode,
     autoCreateRoom: Boolean = false,
+    inviteFriend: String = "",
+    inviteHost: String = "",
     autoJoinCode: String = "",
     initialDeals: Int = 3,
     isNetworkOnline: Boolean = true,
@@ -115,6 +119,8 @@ fun OnlineLobbyScreen(
     val user by viewModel.currentUser.collectAsStateWithLifecycle()
     val appPreferences by viewModel.appPreferences.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val inviteNotice by viewModel.inviteNotice.collectAsStateWithLifecycle()
+    var showFriendPicker by remember(room?.roomCode) { mutableStateOf(false) }
     val isMatchingPlayers by viewModel.isMatchingPlayers.collectAsStateWithLifecycle()
     val error by viewModel.errorMessage.collectAsStateWithLifecycle()
     LaunchedEffect(error) {
@@ -151,9 +157,9 @@ fun OnlineLobbyScreen(
         if (room != null || !viewModel.isOnlineAvailable || !isNetworkOnline) return@LaunchedEffect
         val cleanedInvite = extractRoomInviteCode(autoJoinCode)
         when {
-            cleanedInvite.length >= 4 -> viewModel.joinRoom(cleanedInvite)
+            cleanedInvite.length >= 4 -> viewModel.joinRoom(cleanedInvite, inviteHost)
             autoQuickMatch -> viewModel.startQuickMatch(selectedDeals, quickMode)
-            autoCreateRoom -> viewModel.createPrivateRoom(selectedDeals)
+            autoCreateRoom -> viewModel.createPrivateRoom(selectedDeals, inviteFriend)
         }
     }
 
@@ -599,7 +605,29 @@ fun OnlineLobbyScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        // Invites are only useful for private tables.
+                        val account = user
+                        if (isHost && account != null && !account.isGuest && account.isCloudBacked && activeRoom.seats.size < 4) {
+                            OutlinedButton(
+                                onClick = { showFriendPicker = true },
+                                enabled = !isBusy && isNetworkOnline,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.friends_invite_title), color = tc.textPrimary)
+                            }
+                            inviteNotice?.let { Text(it, color = tc.success, fontSize = 13.sp) }
+                            if (showFriendPicker) {
+                                InviteFriendsDialog(
+                                    uid = account.uid,
+                                    roomCode = activeRoom.roomCode,
+                                    seated = activeRoom.seats.map { it.playerId }.toSet(),
+                                    onClose = { showFriendPicker = false },
+                                    onSent = {
+                                        showFriendPicker = false
+                                        viewModel.showInviteResult()
+                                    }
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -614,6 +642,7 @@ fun OnlineLobbyScreen(
                             modifier = Modifier.weight(1.4f)
                         ) {
                             Icon(imageVector = Icons.Rounded.ChatBubble, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(stringResource(R.string.online_lobby_whatsapp), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
 
@@ -633,6 +662,7 @@ fun OnlineLobbyScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.online_lobby_copied), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         } else {
@@ -667,8 +697,7 @@ fun OnlineLobbyScreen(
                         PlayModePicker(teamMode = teams, enabled = !isBusy) { teams = it }
                         if (teams) {
                             Text(
-                                "Opposite seats share a score. Hit the combined bid exactly for 2× the bid. " +
-                                    "Lose 2 points per trick over or under. Everyone needs the updated app.",
+                                "Opposite seats share a score. Hit your combined bid for 2× points (+4 on a 0 bid), or lose 1 pt per trick off.",
                                 color = tc.textSecondary, fontSize = 12.sp
                             )
                             Text("Choose your partner", color = tc.textPrimary, fontWeight = FontWeight.Bold)

@@ -19,18 +19,24 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.r2vstudios.trump.ui.theme.rememberReducedMotionEnabled
 
 @Composable
 fun GoldCoinBadge(size: Dp, modifier: Modifier = Modifier) {
-    val shimmer = rememberInfiniteTransition(label = "goldCoinShimmer")
-    val shimmerProgress = shimmer.animateFloat(
-        initialValue = -0.65f,
-        targetValue = 1.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
-        ),
-        label = "goldCoinShimmerProgress"
-    ).value
+    val reducedMotion = rememberReducedMotionEnabled()
+    val shimmerProgress = if (reducedMotion) {
+        0.5f
+    } else {
+        val shimmer = rememberInfiniteTransition(label = "goldCoinShimmer")
+        shimmer.animateFloat(
+            initialValue = -0.65f,
+            targetValue = 1.65f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+            ),
+            label = "goldCoinShimmerProgress"
+        ).value
+    }
     Canvas(
         modifier = modifier
             .size(size)

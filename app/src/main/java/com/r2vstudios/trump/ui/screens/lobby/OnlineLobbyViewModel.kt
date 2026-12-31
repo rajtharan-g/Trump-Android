@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.r2vstudios.trump.data.local.AppPreferences
 import com.r2vstudios.trump.data.local.activePlayerHandle
+import com.r2vstudios.trump.R
+import com.r2vstudios.trump.data.firebase.FriendsRepository
+import com.r2vstudios.trump.data.firebase.friendError
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.data.firebase.RemoteConfigManager
@@ -115,7 +118,17 @@ class OnlineLobbyViewModel(
         }
     }
 
-    fun createPrivateRoom(totalRounds: Int = 3) {
+
+    private val _inviteNotice = MutableStateFlow<String?>(null)
+    val inviteNotice = _inviteNotice.asStateFlow()
+
+    fun showInviteResult() {
+        _inviteNotice.value = appContext?.getString(R.string.friends_invite_sent)
+    }
+
+    fun createPrivateRoom(totalRounds: Int = 3, inviteFriend: String = "") {
+        if (_isBusy.value || _currentRoom.value != null) return
+        _inviteNotice.value = null
         viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
@@ -127,6 +140,16 @@ class OnlineLobbyViewModel(
                 .onSuccess { room ->
                     FirebaseAnalyticsEvents.log(appContext, "private_room_created") { putInt("round_count", totalRounds) }
                     observeRoom(room.roomCode)
+                    if (inviteFriend.isNotBlank()) {
+                        try {
+                            FriendsRepository(user.uid).invite(inviteFriend, room.roomCode)
+                            showInviteResult()
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            _errorMessage.value = appContext?.getString(error.friendError())
+                        }
+                    }
                 }
                 .onFailure {
                     FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "create_room") }
@@ -136,7 +159,8 @@ class OnlineLobbyViewModel(
         }
     }
 
-    fun joinRoom(roomCode: String) {
+
+    fun joinRoom(roomCode: String, inviteHost: String = "") {
         viewModelScope.launch {
             _isBusy.value = true
             _errorMessage.value = null
@@ -144,18 +168,40 @@ class OnlineLobbyViewModel(
                 _isBusy.value = false
                 return@launch
             }
-            onlineMatchRepository.joinRoom(roomCode, user)
+            onlineMatchRepository.joinRoom(roomCode, user, inviteHost)
                 .onSuccess { room ->
                     FirebaseAnalyticsEvents.log(appContext, "private_room_joined") { putString("entry_method", "code") }
                     observeRoom(room.roomCode)
+                    if (inviteHost.isNotBlank()) {
+                        dismissInviteAsync(user.uid, inviteHost, room.roomCode)
+                    }
                 }
                 .onFailure {
+                    if (inviteHost.isNotBlank() && isTerminalInviteFailure(it)) {
+                        dismissInviteAsync(user.uid, inviteHost, roomCode)
+                    }
                     FirebaseAnalyticsEvents.log(appContext, "online_action_failed") { putString("action", "join_room") }
                     _errorMessage.value = errorText("join_room", it)
                 }
             _isBusy.value = false
         }
     }
+
+
+    private fun dismissInviteAsync(uid: String, inviteHost: String, roomCode: String) {
+        viewModelScope.launch {
+            try {
+                FriendsRepository(uid).dismissInvite(inviteHost, roomCode)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                appContext?.let { AppErrorHandler.reportUnexpected(it, "dismiss_invite", error) }
+            }
+        }
+    }
+
+    private fun isTerminalInviteFailure(error: Throwable): Boolean =
+        error is IllegalStateException || error is IllegalArgumentException
 
     fun toggleReady(ready: Boolean) {
         val room = _currentRoom.value ?: return
@@ -183,6 +229,7 @@ class OnlineLobbyViewModel(
             _isBusy.value = false
         }
     }
+
 
     fun leaveRoom() {
         val room = _currentRoom.value ?: return
@@ -226,6 +273,7 @@ class OnlineLobbyViewModel(
             _isBusy.value = false
         }
     }
+
 
     fun clearStartedNavigationFlag() {
         _startedRoomCode.value = null

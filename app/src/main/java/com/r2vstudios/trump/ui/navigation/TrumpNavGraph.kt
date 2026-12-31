@@ -43,9 +43,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.r2vstudios.trump.R
 import com.r2vstudios.trump.data.local.activePlayerHandle
 import com.r2vstudios.trump.data.firebase.AppErrorHandler
 import com.r2vstudios.trump.data.firebase.FirebaseAvailability
+import com.r2vstudios.trump.data.firebase.FriendsRepository
+import com.r2vstudios.trump.data.firebase.FriendState
+import com.r2vstudios.trump.data.firebase.FriendPlayer
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
 import com.r2vstudios.trump.data.firebase.FirebaseAnalyticsEvents
 import com.r2vstudios.trump.domain.model.BotDifficulty
 import com.r2vstudios.trump.domain.model.PlayerStats
@@ -64,6 +71,7 @@ import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardScreen
 import com.r2vstudios.trump.ui.screens.leaderboard.LeaderboardViewModel
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyScreen
 import com.r2vstudios.trump.ui.screens.lobby.OnlineLobbyViewModel
+import com.r2vstudios.trump.ui.screens.friends.FriendsScreen
 import com.r2vstudios.trump.ui.screens.notifications.NotificationsScreen
 import com.r2vstudios.trump.ui.screens.notifications.NotificationInboxViewModel
 import com.r2vstudios.trump.ui.screens.onboarding.FirstPlayScreen
@@ -83,7 +91,8 @@ private object Routes {
     const val WELCOME_AUTH = "welcome_auth"
     const val FIRST_PLAY = "first_play"
     const val HOME = "home"
-    const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}&quickMode={quickMode}"
+    const val FRIENDS = "friends/{recent}"
+    const val ONLINE_LOBBY = "online_lobby/{quick}?inviteCode={inviteCode}&deals={deals}&create={create}&quickMode={quickMode}&inviteFriend={inviteFriend}&inviteHost={inviteHost}"
     const val ONLINE_GAME = "online_game/{roomCode}"
     const val SOLO_GAME = "solo_game"
     const val LEADERBOARD = "leaderboard"
@@ -99,8 +108,10 @@ private object Routes {
         inviteCode: String = "",
         deals: Int = 3,
         create: Boolean = false,
-        mode: QuickMode = QuickMode.INDIVIDUAL
-    ) = "online_lobby/$quick?inviteCode=$inviteCode&deals=$deals&create=$create&quickMode=${mode.name}"
+        mode: QuickMode = QuickMode.INDIVIDUAL,
+        inviteFriend: String = "",
+        inviteHost: String = ""
+    ) = "online_lobby/$quick?inviteCode=$inviteCode&deals=$deals&create=$create&quickMode=${mode.name}&inviteFriend=${android.net.Uri.encode(inviteFriend)}&inviteHost=${android.net.Uri.encode(inviteHost)}"
 
     fun onlineGame(roomCode: String) = "online_game/$roomCode"
 }
@@ -116,6 +127,41 @@ fun TrumpNavGraph(
     val avatarCatalog by container.avatarCatalog.collectAsStateWithLifecycle()
     val currentUser by container.authRepository.currentUser.collectAsStateWithLifecycle(initialValue = null)
     val preferences by container.appPreferences.collectAsStateWithLifecycle()
+    val pushSnackbarHostState = remember { SnackbarHostState() }
+    val friendUid = currentUser?.takeIf { !it.isGuest && it.isCloudBacked }?.uid
+    val friendFeed = remember(friendUid) {
+        if (friendUid == null) flowOf(emptyList<FriendPlayer>())
+        else FriendsRepository(friendUid).observePeople().catch { emit(emptyList()) }
+    }
+    val friendLinks by friendFeed.collectAsStateWithLifecycle(initialValue = emptyList())
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(friendLinks) {
+        now = System.currentTimeMillis()
+        while (true) {
+            val expiration = friendLinks.map { it.inviteUntilMs }.filter { it > now }.minOrNull() ?: break
+            delay(expiration - now)
+            now = System.currentTimeMillis()
+        }
+    }
+    val incomingInvite = friendLinks.filter { it.hasInvite(now) }.maxByOrNull { it.inviteUntilMs }
+    val friendUpdates = friendLinks.count { it.state == FriendState.INCOMING || it.hasInvite(now) }
+    LaunchedEffect(incomingInvite, preferences.friendInvitesEnabled, preferences.notificationsEnabled) {
+        val invite = incomingInvite ?: return@LaunchedEffect
+        if (!preferences.friendInvitesEnabled || !preferences.notificationsEnabled ||
+            navController.currentDestination?.route != Routes.HOME
+        ) return@LaunchedEffect
+        val outcome = pushSnackbarHostState.showSnackbar(
+            message = context.getString(R.string.friends_invited_you, invite.name),
+            actionLabel = context.getString(R.string.friends_join),
+            withDismissAction = true,
+            duration = SnackbarDuration.Long
+        )
+        if (outcome == SnackbarResult.ActionPerformed && invite.hasInvite(System.currentTimeMillis()) &&
+            navController.currentDestination?.route == Routes.HOME
+        ) {
+            navController.navigate(Routes.onlineLobby(quick = false, inviteCode = invite.inviteCode.orEmpty(), inviteHost = invite.uid))
+        }
+    }
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.Factory(container.authRepository, container.statsRepository, context.applicationContext)
     )
@@ -126,7 +172,6 @@ fun TrumpNavGraph(
         factory = NotificationInboxViewModel.Factory(container.notificationInbox)
     )
     val notifications by notificationViewModel.notifications.collectAsStateWithLifecycle()
-    val pushSnackbarHostState = remember { SnackbarHostState() }
     val isNetworkOnline by container.isNetworkOnline.collectAsStateWithLifecycle()
     val updateStatus by container.remoteConfigManager.updateStatus.collectAsStateWithLifecycle()
     val storeCatalog by container.storeCatalogRepository.state.collectAsStateWithLifecycle()
@@ -423,7 +468,6 @@ fun TrumpNavGraph(
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") { putString("game_mode", "private_room"); putInt("round_count", rounds) }
                     navController.navigate(Routes.onlineLobby(quick = false, deals = rounds, create = true))
                 },
-                onJoinRoomCode = { code -> navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code)) },
                 onSoloMatch = { rounds, difficulty, teams ->
                     val effectiveDifficulty = if (teams) BotDifficulty.HARD else difficulty
                     FirebaseAnalyticsEvents.log(context, "game_mode_selected") {
@@ -435,6 +479,8 @@ fun TrumpNavGraph(
                     gameViewModel.startSoloMatch(rounds, preferences.activePlayerHandle(currentUser), difficulty, teamMode = teams)
                     navController.navigate(Routes.SOLO_GAME)
                 },
+                onOpenFriends = { navController.navigate("friends/false") },
+                friendUpdates = friendUpdates,
                 onOpenRules = { navController.navigate(Routes.RULES) },
                 openPlayRequested = openPlayRequested,
                 onOpenPlayRequestConsumed = { homeEntry.savedStateHandle[OPEN_PLAY_REQUEST] = false },
@@ -485,10 +531,33 @@ fun TrumpNavGraph(
         }
 
         composable(
+            route = Routes.FRIENDS,
+            arguments = listOf(navArgument("recent") { type = NavType.BoolType })
+        ) { entry ->
+            FriendsScreen(
+                user = currentUser,
+                showRecent = entry.arguments?.getBoolean("recent") == true,
+                onSignIn = { navController.navigate(Routes.AUTH) },
+                onCreateRoom = { rounds ->
+                    navController.navigate(Routes.onlineLobby(quick = false, create = true, deals = rounds))
+                },
+                onInvite = { uid ->
+                    navController.navigate(Routes.onlineLobby(quick = false, create = true, inviteFriend = uid))
+                },
+                onJoin = { code, host ->
+                    navController.navigate(Routes.onlineLobby(quick = false, inviteCode = code, inviteHost = host))
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
             route = Routes.ONLINE_LOBBY,
             arguments = listOf(
                 navArgument("quickMode") { type = NavType.StringType; defaultValue = QuickMode.INDIVIDUAL.name },
                 navArgument("quick") { type = NavType.BoolType },
+                navArgument("inviteFriend") { type = NavType.StringType; defaultValue = "" },
+                navArgument("inviteHost") { type = NavType.StringType; defaultValue = "" },
                 navArgument("inviteCode") {
                     type = NavType.StringType
                     defaultValue = ""
@@ -521,6 +590,8 @@ fun TrumpNavGraph(
                 autoQuickMatch = quick,
                 quickMode = QuickMode.valueOf(backStackEntry.arguments?.getString("quickMode") ?: QuickMode.INDIVIDUAL.name),
                 autoCreateRoom = create,
+                inviteFriend = backStackEntry.arguments?.getString("inviteFriend").orEmpty(),
+                inviteHost = backStackEntry.arguments?.getString("inviteHost").orEmpty(),
                 autoJoinCode = inviteCode,
                 initialDeals = rounds,
                 isNetworkOnline = isNetworkOnline,
@@ -594,6 +665,10 @@ fun TrumpNavGraph(
                 localPhotoUrl = currentUser?.photoUrl,
                 isNetworkOnline = isNetworkOnline,
                 isOnlineTable = true,
+                onOpenRecentPlayers = {
+                    gameViewModel.leaveCurrentOnlineGame()
+                    navController.navigate("friends/true") { popUpTo(Routes.HOME) }
+                },
                 onSaveProgress = { navController.navigate(Routes.AUTH) },
                 onToggleAllAudio = {
                     val enableAudio = !preferences.soundEnabled && !preferences.musicEnabled
@@ -759,6 +834,8 @@ fun TrumpNavGraph(
                 onToggleNotifications = { enabled ->
                     container.updatePreferences { it.copy(notificationsEnabled = enabled) }
                 },
+                friendInvitesEnabled = preferences.friendInvitesEnabled,
+                onToggleFriendInvites = { enabled -> container.updatePreferences { it.copy(friendInvitesEnabled = enabled) } },
                 onMarkRead = notificationViewModel::markAsRead,
                 onMarkAllRead = notificationViewModel::markAllRead,
                 onDismissNotification = notificationViewModel::dismiss,

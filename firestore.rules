@@ -36,6 +36,106 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
+    function linked() {
+      return request.auth != null && (
+        request.auth.token.firebase.sign_in_provider in ['google.com', 'playgames.google.com']
+        || request.auth.token.firebase.identities.keys().hasAny(['google.com', 'playgames.google.com'])
+      );
+    }
+
+    function profile(uid) {
+      return /databases/$(database)/documents/friendAccounts/$(uid);
+    }
+
+    function username(name) {
+      return /databases/$(database)/documents/friendUsernames/$(name);
+    }
+
+    function relationship(owner, peer) {
+      return /databases/$(database)/documents/friendAccounts/$(owner)/people/$(peer);
+    }
+
+    // An immutable pair of exact-lookup records. Neither collection can be listed.
+    match /friendUsernames/{name} {
+      allow get: if linked();
+      allow create: if linked() && name.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(profile(request.auth.uid)).data.username == name;
+      allow delete: if linked() && resource.data.uid == request.auth.uid
+        && !existsAfter(profile(request.auth.uid));
+    }
+
+    match /friendAccounts/{uid} {
+      allow get: if linked();
+      allow create: if linked() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username'])
+        && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
+        && getAfter(username(request.resource.data.username)).data.uid == uid;
+      allow delete: if linked() && request.auth.uid == uid
+        && !existsAfter(username(resource.data.username));
+
+      match /recent/{otherUid} {
+        allow read, delete: if linked() && request.auth.uid == uid;
+        allow create, update: if linked() && request.auth.uid == uid && otherUid != uid
+          && request.resource.data.keys().hasOnly(['name', 'playedAt'])
+          && request.resource.data.name == '@' + get(profile(otherUid)).data.username
+          && request.resource.data.playedAt == request.time;
+      }
+
+      match /people/{otherUid} {
+        allow read: if linked() && request.auth.uid == uid;
+
+        function participant() {
+          return linked() && uid != otherUid && request.auth.uid in [uid, otherUid];
+        }
+
+        function validPair() {
+          let next = request.resource.data;
+          let reverse = getAfter(relationship(otherUid, uid)).data;
+          return next.keys().hasOnly(['name', 'state'])
+            && next.name == '@' + get(profile(otherUid)).data.username
+            && ((next.state == 'outgoing' && reverse.state == 'incoming' && request.auth.uid == uid)
+              || (next.state == 'incoming' && reverse.state == 'outgoing' && request.auth.uid == otherUid)
+              || (next.state == 'blocked' && reverse.state == 'hidden' && request.auth.uid == uid)
+              || (next.state == 'hidden' && reverse.state == 'blocked' && request.auth.uid == otherUid)
+              || (next.state == 'friend' && reverse.state == 'friend'));
+        }
+
+        function acceptRequest() {
+          return request.resource.data.state == 'friend'
+            && ((resource.data.state == 'incoming' && request.auth.uid == uid)
+              || (resource.data.state == 'outgoing' && request.auth.uid == otherUid));
+        }
+
+        function validInvite() {
+          let next = request.resource.data;
+          return request.auth.uid == otherUid && resource.data.state == 'friend'
+            && get(relationship(otherUid, uid)).data.state == 'friend'
+            && next.diff(resource.data).affectedKeys().hasOnly(['inviteCode', 'invitedAt'])
+            && next.inviteCode.matches('^[A-Z0-9]{6}$')
+            && next.invitedAt == request.time
+            && (!('invitedAt' in resource.data) || request.time >= resource.data.invitedAt + duration.value(30, 's'));
+        }
+
+        function dismissInvite() {
+          return request.auth.uid == uid && resource.data.state == 'friend'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode', 'invitedAt'])
+            && !request.resource.data.keys().hasAny(['inviteCode', 'invitedAt']);
+        }
+
+        allow create: if participant() && validPair() && request.resource.data.state != 'friend';
+        allow update: if participant() && (validInvite() || dismissInvite()
+          || (validPair() && resource.data.state in ['outgoing', 'incoming', 'friend']
+            && (acceptRequest() || request.resource.data.state in ['blocked', 'hidden'])));
+        allow delete: if participant() && !existsAfter(relationship(otherUid, uid))
+          && (resource.data.state in ['incoming', 'outgoing', 'friend']
+            || (resource.data.state == 'blocked' && request.auth.uid == uid)
+            || (resource.data.state == 'hidden' && request.auth.uid == otherUid)
+            || !existsAfter(profile(request.auth.uid)));
+      }
+    }
+
     match /users/{uid} {
       // Kept for compatibility with older app versions that stored the FCM token here.
       allow read, write: if request.auth != null && request.auth.uid == uid;

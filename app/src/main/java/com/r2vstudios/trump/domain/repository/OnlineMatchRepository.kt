@@ -14,7 +14,7 @@ interface OnlineMatchRepository {
 
     suspend fun findOrJoinQuickMatch(user: UserProfile, totalRounds: Int = 3, mode: QuickMode = QuickMode.INDIVIDUAL): Result<OnlineRoom>
     suspend fun createRoom(host: UserProfile, totalRounds: Int = 3): Result<OnlineRoom>
-    suspend fun joinRoom(roomCode: String, user: UserProfile): Result<OnlineRoom>
+    suspend fun joinRoom(roomCode: String, user: UserProfile, inviteHost: String = ""): Result<OnlineRoom>
     suspend fun toggleReady(roomCode: String, playerId: String, ready: Boolean): Result<Unit>
     suspend fun fillEmptySeatsWithBotsAndStart(roomCode: String, teamMode: Boolean = false, partnerId: String? = null): Result<MatchState>
     suspend fun leaveRoom(roomCode: String, playerId: String)

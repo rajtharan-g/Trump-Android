@@ -3,6 +3,9 @@ package com.r2vstudios.trump.ui.screens.home
 import com.r2vstudios.trump.domain.model.QuickMode
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,13 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SmartToy
@@ -375,7 +378,7 @@ internal fun FriendsSetupDialog(
             ) {
                 listOf(true to "Create", false to "Join").forEach { (isCreate, label) ->
                     val selected = createTabSelected == isCreate
-                    val tabIcon = if (isCreate) Icons.Rounded.Add else Icons.Rounded.Login
+                    val tabIcon = if (isCreate) Icons.Rounded.Add else Icons.AutoMirrored.Rounded.Login
                     Surface(
                         shape = RoundedCornerShape(9.dp),
                         color = if (selected) tc.setupSelectionBackground else Color.Transparent,
@@ -483,6 +486,10 @@ internal fun SoloSetupDialog(
         RoundsPickerRow(selectedRounds = selectedRounds, onSelect = onSelectRounds)
 
         PlayModePicker(teamMode = teams) { teams = it }
+        Column(
+            modifier = Modifier.fillMaxWidth().animateContentSize(tween(200)),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         if (teams) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -516,10 +523,20 @@ internal fun SoloSetupDialog(
             ) {
                 BotDifficulty.entries.forEach { diff ->
                     val selected = selectedDifficulty == diff
+                    val chipBg by animateColorAsState(
+                        targetValue = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
+                        animationSpec = tween(180),
+                        label = "diffChipBg"
+                    )
+                    val chipBorder by animateColorAsState(
+                        targetValue = if (selected) tc.goldAccent else tc.border.copy(alpha = 0.6f),
+                        animationSpec = tween(180),
+                        label = "diffChipBorder"
+                    )
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
-                        border = BorderStroke(1.dp, if (selected) tc.goldAccent else tc.border.copy(alpha = 0.6f)),
+                        color = chipBg,
+                        border = BorderStroke(1.dp, chipBorder),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
@@ -536,6 +553,7 @@ internal fun SoloSetupDialog(
                     }
                 }
             }
+        }
         }
 
         Row(

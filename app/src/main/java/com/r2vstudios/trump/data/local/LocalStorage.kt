@@ -52,6 +52,7 @@ data class AppPreferences(
     val commentaryEnabled: Boolean = false,
     val vibrateEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
+    val friendInvitesEnabled: Boolean = true,
     val backgroundMusicTrack: BackgroundMusicTrack = BackgroundMusicTrack.PIANO_AND_BASS
 )
 

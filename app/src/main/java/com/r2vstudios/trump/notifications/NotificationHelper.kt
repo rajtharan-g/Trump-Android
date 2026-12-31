@@ -216,7 +216,7 @@ object NotificationHelper {
             if (uid != null && !uid.startsWith("local_") && token.isNotBlank() &&
                 FirebaseAuth.getInstance().currentUser?.uid == uid
             ) {
-                saveTokenDocument(uid, token)
+                saveTokenDocument(context, uid, token)
             }
         }
     }
@@ -249,24 +249,27 @@ object NotificationHelper {
                 .document(uid)
                 .collection("devices")
                 .document(token)
-                .set(buildTokenPayload(uid, token), SetOptions.merge())
+                .set(buildTokenPayload(context, uid, token), SetOptions.merge())
         }
     }
 
-    private suspend fun saveTokenDocument(uid: String, token: String) {
+    private suspend fun saveTokenDocument(context: Context, uid: String, token: String) {
         FirebaseFirestore.getInstance()
             .collection("users")
             .document(uid)
             .collection("devices")
             .document(token)
-            .set(buildTokenPayload(uid, token), SetOptions.merge())
+            .set(buildTokenPayload(context, uid, token), SetOptions.merge())
             .await()
     }
 
-    private fun buildTokenPayload(uid: String, token: String): Map<String, Any> = mapOf(
+    private fun buildTokenPayload(context: Context, uid: String, token: String): Map<String, Any> = mapOf(
         "uid" to uid,
         "fcmToken" to token,
         "platform" to "android",
+        "friendInvitesEnabled" to LocalStorage(context).getAppPreferences().let {
+            it.notificationsEnabled && it.friendInvitesEnabled
+        },
         "appVersionCode" to BuildConfig.VERSION_CODE,
         "updatedAtMs" to System.currentTimeMillis()
     )

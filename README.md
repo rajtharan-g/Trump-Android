@@ -25,6 +25,20 @@ In Individual mode, each player scores their own bid and tricks. In Team mode, o
 
 Firebase Auth supports anonymous guests, Google, and Play Games sign-in. The app keeps local stats and match history and syncs linked accounts. Settings include optional spoken commentary using Android text-to-speech, off by default.
 
+## Friends
+
+Tap **WITH FRIENDS** on Home to open your list without starting a match. **Create or join a table** lets anyone use a room code or share a link. To add friends, link Google or Play Games and choose a username with 3–20 letters, digits or underscores. Search by exact username, with or without `@`. Search ignores case.
+
+**Recently played** shows up to 30 players with usernames from completed online matches, including teammates. Use **Requests** to accept or decline. The player menu lets you remove or block someone. A block prevents friend requests and invitations.
+
+Tap **Invite to play** to open a private three-round room and send the invitation. Hosts can also invite more friends from the lobby. The recipient can tap **Join** in Friends within 10 minutes. Home shows pending requests and invites. The **Friend invites** toggle controls in-app banners. Players can still find invitations in Friends when banners are muted.
+
+### Free-plan setup
+
+Friends uses Firestore transactions and listeners, plus the existing Realtime Database lobby. Deploy the [Firestore rules](firestore.rules) to the target project with `firebase deploy --only firestore:rules --project trump-dev`. The Android app needs no Cloud Functions deployment. Invites sync when the recipient opens the app. Sending a phone push while the app is closed would require a trusted sender.
+
+Test with two linked accounts on the same Firebase project. Claim separate usernames, accept a request, invite from Friends, and join the host’s lobby. Check the pending count, muted banners, full and expired rooms, and blocking. The older Cloud Functions prototype under `functions/` is separate from this flow.
+
 ## Android environments
 
 | Environment | Variant | Application ID | Firebase config |

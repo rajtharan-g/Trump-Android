@@ -49,6 +49,14 @@ Firestore player progress remains v1 at `users/{uid}/progress/state`, and profil
 
 Signed-in account match history uses v1 field documents at `users/{uid}/matchHistory/{matchId}`. Each document contains the result summary and owner UID, with no card hands or full match state. Guests keep history locally until they link an account. Older local entries without an owner UID stay on the device and are never uploaded automatically.
 
+## Friends
+
+A linked player claims a username by writing `friendUsernames/{username}` and `friendAccounts/{uid}` together. Both documents support individual lookups only. The username is lowercase and the rules check both directions with `getAfter`.
+
+Each owner can read only their own `friendAccounts/{uid}/people/{otherUid}` records. Requests, acceptances, blocks and removals change both sides in a single transaction. The rules check the actor, previous state and resulting pair. A blocked player sees no entry in the app. The sender can update only `inviteCode` and `invitedAt` on a confirmed friend's record. The recipient checks the invitation and the current private room host before joining, then clears the invitation.
+
+The client saves recent players under `friendAccounts/{uid}/recent/{otherUid}` when an online match ends. Only players with usernames appear there. The app reads the newest 30 records and merges them with current relationships. This keeps the private match history schema intact.
+
 ## Future app updates
 
 A small additive update keeps `roomSchemaVersion` and `game/schemaVersion` at 1. New fields must be optional, have defaults when absent, and preserve the meaning of existing fields. A new client must tolerate records written by older builds. When older clients can write the same record, new clients must also tolerate an optional field being absent after an older write.

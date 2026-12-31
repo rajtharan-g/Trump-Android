@@ -278,6 +278,11 @@ class AppContainer(context: Context) {
         val savedPreferences = devicePreferences
         applicationScope.launch(sessionJob) {
             localStorage.saveAppPreferences(savedPreferences)
+            if (updated.friendInvitesEnabled != previous.friendInvitesEnabled ||
+                updated.notificationsEnabled != previous.notificationsEnabled
+            ) {
+                NotificationHelper.syncCurrentFcmToken(appContext, authRepository.currentUser.firstOrNull()?.uid)
+            }
             if (updated.playerHandle != previous.playerHandle) {
                 val user = authRepository.currentUser.firstOrNull()
                 if (user != null) {

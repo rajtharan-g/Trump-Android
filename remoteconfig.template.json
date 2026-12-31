@@ -7,7 +7,7 @@
     },
     "play_games_sign_in_enabled": {
       "valueType": "BOOLEAN",
-      "defaultValue": { "value": "true" },
+      "defaultValue": { "value": "false" },
       "description": "Show Google Play Games sign-in and linking options in the app."
     },
     "match_history_display_limit": {

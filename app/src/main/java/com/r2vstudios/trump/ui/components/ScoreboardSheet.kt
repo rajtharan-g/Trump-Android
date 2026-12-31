@@ -93,6 +93,7 @@ internal fun RoundSummaryOverlay(
     nextRoundCountdownSeconds: Int,
     canAdvanceOnline: Boolean = true,
     onNextRound: () -> Unit,
+    onOpenRecentPlayers: (() -> Unit)? = null,
     onExitToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -679,6 +680,11 @@ internal fun RoundSummaryOverlay(
             }
             }
 
+            if (isMatchOver && onOpenRecentPlayers != null) {
+                androidx.compose.material3.TextButton(onClick = onOpenRecentPlayers, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.friends_after_match), color = tc.textPrimary)
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

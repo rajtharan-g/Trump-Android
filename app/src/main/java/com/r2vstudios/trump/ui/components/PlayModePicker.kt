@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +37,7 @@ import com.r2vstudios.trump.ui.theme.TrumpTheme
 internal fun PlayModePicker(
     teamMode: Boolean,
     enabled: Boolean = true,
-    teamLabel: String = "Team · 2 vs 2",
+    teamLabel: String = "Team",
     onSelect: (Boolean) -> Unit
 ) {
     val tc = TrumpTheme.colors
@@ -45,10 +48,30 @@ internal fun PlayModePicker(
             val icon = if (teams) Icons.Rounded.Groups else Icons.Rounded.Person
             val title = if (teams) teamLabel else "Individual"
             val subtitle = if (teams) "2 vs 2 · Partner" else "4-way solo"
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
+                animationSpec = tween(180),
+                label = "playModeBg"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (selected) tc.goldAccent else tc.border,
+                animationSpec = tween(180),
+                label = "playModeBorder"
+            )
+            val badgeColor by animateColorAsState(
+                targetValue = if (selected) tc.goldAccent.copy(alpha = 0.2f) else tc.parchmentPanel,
+                animationSpec = tween(180),
+                label = "playModeBadgeBg"
+            )
+            val iconTint by animateColorAsState(
+                targetValue = if (selected) tc.goldAccent else tc.textSecondary,
+                animationSpec = tween(180),
+                label = "playModeIconTint"
+            )
             Surface(
                 shape = shape,
-                color = if (selected) tc.setupSelectionBackground else tc.elevatedSurface,
-                border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) tc.goldAccent else tc.border),
+                color = containerColor,
+                border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
@@ -66,7 +89,7 @@ internal fun PlayModePicker(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) tc.goldAccent.copy(alpha = 0.2f) else tc.parchmentPanel,
+                        color = badgeColor,
                         border = BorderStroke(1.dp, if (selected) tc.goldAccent.copy(alpha = 0.55f) else tc.border.copy(alpha = 0.5f)),
                         modifier = Modifier.size(34.dp)
                     ) {
@@ -74,7 +97,7 @@ internal fun PlayModePicker(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = if (selected) tc.goldAccent else tc.textSecondary,
+                                tint = iconTint,
                                 modifier = Modifier.size(19.dp)
                             )
                         }

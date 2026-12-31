@@ -94,7 +94,7 @@ object AppErrorHandler {
             text.contains("sign-in cancelled", true) || text.contains("sign-in was cancelled", true) ->
                 "Sign-in cancelled. You can try again when ready."
             text.contains("No Google account available", true) ->
-                "No Google account is available on this device. Try another sign-in method."
+                "No Google account is available on this device, or this build's debug SHA-1 isn't registered in Firebase."
             text.contains("Firebase is not configured", true) ||
                 text.contains("Realtime Database URL missing", true) ->
                 "Online play is unavailable right now. Please try again later."

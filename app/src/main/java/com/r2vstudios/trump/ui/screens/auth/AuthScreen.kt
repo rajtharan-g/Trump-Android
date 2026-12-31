@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,7 +87,7 @@ fun AuthScreen(
     viewModel: AuthViewModel,
     isWelcomeMode: Boolean = false,
     googleSignInEnabled: Boolean = true,
-    playGamesSignInEnabled: Boolean = true,
+    playGamesSignInEnabled: Boolean = false,
     preferences: AppPreferences = AppPreferences(),
     avatarCatalog: AvatarCatalog = ProfileCatalog.defaultAvatars,
     unlockedAvatars: Set<String> = emptySet(),
@@ -324,69 +325,55 @@ fun AuthScreen(
                     }
 
                     val showGoogleProvider = googleSignInEnabled || hasGoogleProvider
-                    val showPlayGamesProvider = playGamesSignInEnabled || hasPlayGamesProvider
-                    if (viewModel.isFirebaseConfigured && (showGoogleProvider || showPlayGamesProvider)) {
+                    val showPlayGamesProvider = false
+                    if (viewModel.isFirebaseConfigured && showGoogleProvider) {
+                        val onGoogleConnect = {
+                            scope.launch {
+                                GoogleSignInHelper.requestGoogleSignIn(context)
+                                    .onSuccess(viewModel::signInWithGoogle)
+                                    .onFailure { viewModel.showStatusError("google_credential", it) }
+                            }
+                        }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = tc.creamPanel,
                             border = BorderStroke(1.dp, tc.border.copy(alpha = 0.75f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(stringResource(R.string.auth_linked_accounts), color = tc.antiqueGoldLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                if (showGoogleProvider) {
+                                if (hasGoogleProvider) {
                                     AccountProviderRow(
                                         isGoogle = true,
-                                        detail = if (hasGoogleProvider) googleLabel else "Not connected",
-                                        connected = hasGoogleProvider,
-                                        connectLabel = if (isSignedInAccount) "Link" else "Connect",
-                                        canUnlink = hasGoogleProvider && hasPlayGamesProvider,
+                                        detail = googleLabel,
+                                        connected = true,
+                                        connectLabel = "",
+                                        canUnlink = false,
                                         enabled = !isBusy,
-                                        onConnect = {
-                                            scope.launch {
-                                                GoogleSignInHelper.requestGoogleSignIn(context)
-                                                    .onSuccess(viewModel::signInWithGoogle)
-                                                    .onFailure { viewModel.showStatusError("google_credential", it) }
-                                            }
-                                        },
-                                        onUnlink = { providerToUnlink = "google.com" }
+                                        onConnect = {},
+                                        onUnlink = {}
                                     )
-                                }
-                                if (showGoogleProvider && showPlayGamesProvider) {
-                                    HorizontalDivider(color = tc.border.copy(alpha = 0.45f))
-                                }
-                                if (showPlayGamesProvider) {
-                                    AccountProviderRow(
-                                        isGoogle = false,
-                                        detail = if (hasPlayGamesProvider) playGamesLabel else "Not connected",
-                                        connected = hasPlayGamesProvider,
-                                        connectLabel = if (isSignedInAccount) "Link" else "Connect",
-                                        canUnlink = hasGoogleProvider && hasPlayGamesProvider,
+                                } else {
+                                    GoogleSignInButton(
+                                        label = stringResource(if (isSignedInAccount) R.string.auth_link_google else R.string.auth_continue_with_google),
+                                        loading = isBusy,
                                         enabled = !isBusy,
-                                        onConnect = {
-                                            scope.launch {
-                                                PlayGamesSignInHelper.requestPlayGamesSignIn(context)
-                                                    .onSuccess(viewModel::signInWithPlayGames)
-                                                    .onFailure { viewModel.showStatusError("play_games_credential", it) }
-                                            }
-                                        },
-                                        onUnlink = { providerToUnlink = "playgames.google.com" }
+                                        onClick = { onGoogleConnect() }
                                     )
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = tc.parchmentPanel,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = if (hasGoogleProvider || hasPlayGamesProvider) {
-                                            "Your progress is backed up through a connected account."
-                                        } else {
-                                            "Connect an account to back up your progress to the cloud."
-                                        },
+                                        text = stringResource(
+                                            if (hasGoogleProvider) R.string.auth_google_connected_hint
+                                            else R.string.auth_google_backup_hint
+                                        ),
                                         color = tc.textSecondary,
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
                                 }
@@ -435,6 +422,29 @@ fun AuthScreen(
                         onClick = { viewModel.updateGuestOrDisplayName(displayName) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (viewModel.isFirebaseConfigured && googleSignInEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = tc.border.copy(alpha = 0.6f))
+                            Text(stringResource(R.string.auth_or), color = tc.textSecondary, fontSize = 12.sp)
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = tc.border.copy(alpha = 0.6f))
+                        }
+                        GoogleSignInButton(
+                            label = stringResource(R.string.auth_continue_with_google),
+                            loading = isBusy,
+                            enabled = !isBusy,
+                            onClick = {
+                                scope.launch {
+                                    GoogleSignInHelper.requestGoogleSignIn(context)
+                                        .onSuccess(viewModel::signInWithGoogle)
+                                        .onFailure { viewModel.showStatusError("google_credential", it) }
+                                }
+                            }
+                        )
+                    }
                     Text(stringResource(R.string.auth_progress_stays_on_this_device_you_can), color = tc.textSecondary, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
 
@@ -628,6 +638,47 @@ fun AuthScreen(
                 ) { Text(if (isGuestAccount) stringResource(R.string.auth_reset_data) else stringResource(R.string.auth_delete), fontWeight = FontWeight.Bold) }
             }
         }
+    }
+}
+
+@Composable
+private fun GoogleSignInButton(
+    label: String,
+    loading: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.2.dp, tc.medallionGold),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = tc.ivoryControl,
+            contentColor = tc.controlText,
+            disabledContainerColor = tc.ivoryControl.copy(alpha = 0.6f),
+            disabledContentColor = tc.controlText.copy(alpha = 0.6f)
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp)
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = tc.controlText
+            )
+            Spacer(Modifier.width(10.dp))
+        } else {
+            GoogleGLogo(Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

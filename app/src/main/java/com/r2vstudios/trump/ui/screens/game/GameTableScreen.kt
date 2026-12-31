@@ -157,6 +157,7 @@ fun GameTableScreen(
     onToggleCommentary: () -> Unit = {},
     onCommentary: (String, Boolean) -> Unit = { _, _ -> },
     isOnlineTable: Boolean = false,
+    onOpenRecentPlayers: (() -> Unit)? = null,
     onExitToMenu: () -> Unit
 ) {
     val state by viewModel.matchState.collectAsStateWithLifecycle()
@@ -816,6 +817,9 @@ fun GameTableScreen(
                         nextRoundCountdownSeconds = viewModel.nextRoundCountdownSeconds,
                         canAdvanceOnline = currentState.config.mode != GameMode.ONLINE_MULTIPLAYER || isOnlineHost,
                         onNextRound = { viewModel.startNextRound() },
+                        onOpenRecentPlayers = onOpenRecentPlayers.takeIf {
+                            currentState.players.any { !it.isBot && it.id != bottomPlayer.id }
+                        },
                         onExitToMenu = {
                             if (currentState.phase == GamePhase.MATCH_OVER) {
                                 onExitToMenu()
@@ -1231,16 +1235,21 @@ private fun CenterTrickArena(
         dampingRatio = 0.68f,
         stiffness = Spring.StiffnessMediumLow
     )
-    val idleTransition = rememberInfiniteTransition(label = "centerArenaPulse")
-    val idlePulse by idleTransition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "idleScale"
-    )
+    val reducedMotion = com.r2vstudios.trump.ui.theme.rememberReducedMotionEnabled()
+    val idlePulse = if (reducedMotion) {
+        1f
+    } else {
+        val idleTransition = rememberInfiniteTransition(label = "centerArenaPulse")
+        idleTransition.animateFloat(
+            initialValue = 0.97f,
+            targetValue = 1.03f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "idleScale"
+        ).value
+    }
 
     val arenaCardW = if (compact) 42.dp else 50.dp
     val arenaCardH = if (compact) 62.dp else 74.dp
@@ -1250,8 +1259,11 @@ private fun CenterTrickArena(
     Box(
         modifier = modifier
             .heightIn(min = if (compact) 150.dp else 178.dp, max = if (compact) 178.dp else 215.dp)
-            .offset(x = sweepTargetX, y = sweepTargetY)
-            .alpha(sweepAlpha)
+            .graphicsLayer {
+                translationX = sweepTargetX.toPx()
+                translationY = sweepTargetY.toPx()
+                alpha = sweepAlpha
+            }
             .padding(if (compact) 3.dp else 6.dp)
     ) {
         Box(
