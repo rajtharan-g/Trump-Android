@@ -14,10 +14,11 @@ class TeamModeTest {
 
     @Test fun exactAndMisses() {
         assertEquals(14, RuleEngine.calculateTeamScore(7, 7))
-        assertEquals(0, RuleEngine.calculateTeamScore(0, 0))
+        assertEquals(4, RuleEngine.calculateTeamScore(0, 0))
+        assertEquals(-4, RuleEngine.calculateTeamScore(0, 2))
         for (miss in 1..6) {
-            assertEquals(-2 * miss, RuleEngine.calculateTeamScore(7, 7 - miss))
-            assertEquals(-2 * miss, RuleEngine.calculateTeamScore(7, 7 + miss))
+            assertEquals(-miss, RuleEngine.calculateTeamScore(7, 7 - miss))
+            assertEquals(-miss, RuleEngine.calculateTeamScore(7, 7 + miss))
         }
     }
 
@@ -29,7 +30,7 @@ class TeamModeTest {
             lastTrickWinnerId = "p2"
         )
         val done = RuleEngine.advanceAfterTrick(end)
-        assertEquals(mapOf("p0" to 14, "p2" to 14, "p1" to -2, "p3" to -2), done.scores)
+        assertEquals(mapOf("p0" to 14, "p2" to 14, "p1" to -1, "p3" to -1), done.scores)
         assertEquals("p2", done.standings("p2").first().id)
         assertEquals(2, done.standings("p1").size)
         assertEquals(5, done.tricksWon["p2"])

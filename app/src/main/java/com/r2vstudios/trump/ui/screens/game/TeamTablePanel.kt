@@ -163,6 +163,11 @@ internal fun TeamTablePanel(
     val bidding = state.phase == GamePhase.BIDDING
     val tricksPlayed = state.tricksWon.values.sum() + if (state.phase == GamePhase.TRICK_COMPLETE) 1 else 0
     val tricksLeft = (state.cardsPerHand - tricksPlayed).coerceAtLeast(0)
+    val isFinalRound = state.currentRound >= state.totalRounds
+    val totalTableBids = state.bids.values.sum()
+    val ourScore = state.scores[viewerId] ?: 0
+    val oppAnchor = opponents.firstOrNull()
+    val oppScore = oppAnchor?.id?.let { state.scores[it] } ?: 0
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -173,10 +178,14 @@ internal fun TeamTablePanel(
         // Left: Our Tricks plaque
         OurTricksPanel(
             goal = goal,
+            teamScore = ourScore,
             firstBid = state.bids[viewerId],
             secondBid = state.bids[partner.id],
             tricksLeft = tricksLeft,
             trickNumber = state.trickNumber,
+            scoreDiff = ourScore - oppScore,
+            isFinalRound = isFinalRound,
+            totalTableBids = totalTableBids,
             bidding = bidding,
             celebrate = celebrate,
             modifier = Modifier
@@ -206,14 +215,17 @@ internal fun TeamTablePanel(
         }
 
         // Right: Opponent Tricks plaque (same height & opposite side of teammate)
-        val oppAnchor = opponents.firstOrNull()
         if (oppAnchor != null) {
             OpponentTricksPanel(
                 goal = state.teamProgress(oppAnchor.id),
+                teamScore = oppScore,
                 firstBid = opponents.getOrNull(0)?.id?.let { state.bids[it] },
                 secondBid = opponents.getOrNull(1)?.id?.let { state.bids[it] },
                 tricksLeft = tricksLeft,
                 trickNumber = state.trickNumber,
+                scoreDiff = oppScore - ourScore,
+                isFinalRound = isFinalRound,
+                totalTableBids = totalTableBids,
                 bidding = bidding,
                 modifier = Modifier
                     .weight(1f)
@@ -229,10 +241,14 @@ internal fun TeamTablePanel(
 @Composable
 private fun OurTricksPanel(
     goal: TeamProgress,
+    teamScore: Int,
     firstBid: Int?,
     secondBid: Int?,
     tricksLeft: Int,
     trickNumber: Int,
+    scoreDiff: Int,
+    isFinalRound: Boolean,
+    totalTableBids: Int,
     bidding: Boolean,
     celebrate: Boolean,
     modifier: Modifier = Modifier
@@ -324,24 +340,36 @@ private fun OurTricksPanel(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = team.symbol,
+                        color = if (isExact) gold else team.progress,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp
+                    )
+                    Text(
+                        text = "OURS",
+                        color = OurEyebrow,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.5.sp,
+                        lineHeight = 10.sp
+                    )
+                }
                 Text(
-                    text = team.symbol,
-                    color = if (isExact) gold else team.progress,
-                    fontSize = 8.sp,
-                    lineHeight = 10.sp
-                )
-                Text(
-                    text = stringResource(R.string.team_tricks).uppercase(),
-                    color = OurEyebrow,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 8.sp,
-                    letterSpacing = 0.6.sp,
+                    text = "${teamScore}p",
+                    color = if (teamScore < 0) OurOverCoral else gold,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 9.5.sp,
                     lineHeight = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
             }
             Text(
@@ -366,9 +394,9 @@ private fun OurTricksPanel(
             val hint = when {
                 bidding -> "${firstBid?.toString() ?: "?"} + ${secondBid?.toString() ?: "?"}"
                 target == null -> "?"
-                isOver -> "↑ " + stringResource(R.string.team_over, won - target)
-                isExact -> exactTrickStatus(target, tricksLeft, stringResource(R.string.team_exact))
-                else -> situationalTrickStatus(won, target, tricksLeft, trickNumber)
+                isOver -> overTrickStatus(won, target, trickNumber)
+                isExact -> exactTrickStatus(target, tricksLeft, trickNumber, stringResource(R.string.team_exact))
+                else -> situationalTrickStatus(won, target, tricksLeft, trickNumber, scoreDiff, isFinalRound, totalTableBids)
             }
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -394,10 +422,14 @@ private fun OurTricksPanel(
 @Composable
 private fun OpponentTricksPanel(
     goal: TeamProgress,
+    teamScore: Int,
     firstBid: Int?,
     secondBid: Int?,
     tricksLeft: Int,
     trickNumber: Int,
+    scoreDiff: Int,
+    isFinalRound: Boolean,
+    totalTableBids: Int,
     bidding: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -470,24 +502,36 @@ private fun OpponentTricksPanel(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = team.symbol,
+                        color = if (isExact) gold else team.progress,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp
+                    )
+                    Text(
+                        text = "THEIRS",
+                        color = RivalEyebrow,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.5.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
                 Text(
-                    text = team.symbol,
-                    color = if (isExact) gold else team.progress,
-                    fontSize = 8.sp,
-                    lineHeight = 10.sp
-                )
-                Text(
-                    text = stringResource(if (bidding) R.string.rival_bids else R.string.rival_tricks).uppercase(),
-                    color = RivalEyebrow,
-                    fontSize = 8.sp,
-                    letterSpacing = 0.55.sp,
+                    text = "${teamScore}p",
+                    color = if (teamScore < 0) OurOverCoral else gold,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 9.5.sp,
                     lineHeight = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
             }
             Text(
@@ -511,9 +555,9 @@ private fun OpponentTricksPanel(
             val hint = when {
                 bidding -> "${firstBid?.toString() ?: "?"} + ${secondBid?.toString() ?: "?"}"
                 target == null -> "—"
-                isOver -> "↑ " + stringResource(R.string.team_over, won - target)
-                isExact -> exactTrickStatus(target, tricksLeft, stringResource(R.string.team_exact))
-                else -> situationalTrickStatus(won, target, tricksLeft, trickNumber)
+                isOver -> overTrickStatus(won, target, trickNumber)
+                isExact -> exactTrickStatus(target, tricksLeft, trickNumber, stringResource(R.string.team_exact))
+                else -> situationalTrickStatus(won, target, tricksLeft, trickNumber, scoreDiff, isFinalRound, totalTableBids)
             }
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -536,60 +580,106 @@ private fun OpponentTricksPanel(
     }
 }
 
-private fun exactTrickStatus(target: Int, tricksLeft: Int, fallbackExact: String): String = when {
-    target == 0 && tricksLeft > 0 -> "✓ Hold zero"
-    tricksLeft in 1..3 -> "✓ Hold steady"
-    else -> "✓ $fallbackExact"
+private fun pickVariant(seed: Int, vararg options: String): String =
+    options[(seed and 0x7FFFFFFF) % options.size]
+
+private fun overTrickStatus(won: Int, target: Int, trickNumber: Int): String {
+    val over = won - target
+    val seed = trickNumber + won + target
+    return when {
+        target == 0 -> pickVariant(seed, "Zero blown!", "Nil busted")
+        over == 1 -> pickVariant(seed, "↑ 1 over", "Duck now!", "Damage control")
+        over >= 3 -> pickVariant(seed, "↑ $over over", "Bleeding pts")
+        else -> pickVariant(seed, "↑ $over over", "Try to duck")
+    }
+}
+
+private fun exactTrickStatus(
+    target: Int,
+    tricksLeft: Int,
+    trickNumber: Int,
+    fallbackExact: String
+): String {
+    val seed = trickNumber + target
+    return when {
+        target == 0 && tricksLeft > 0 -> pickVariant(seed, "✓ Hold zero", "✓ Dodge mode", "✓ Clean 0!")
+        tricksLeft == 0 -> pickVariant(seed, "✓ Bid nailed!", "✓ Exact hit!")
+        tricksLeft in 1..3 -> pickVariant(seed, "✓ Hold steady", "✓ Duck it all", "✓ Lock it in")
+        else -> pickVariant(seed, "✓ $fallbackExact", "✓ Target hit!", "✓ Stay low")
+    }
 }
 
 private fun situationalTrickStatus(
     won: Int,
     target: Int,
     tricksLeft: Int,
-    trickNumber: Int
+    trickNumber: Int,
+    scoreDiff: Int,
+    isFinalRound: Boolean,
+    totalTableBids: Int
 ): String {
     val needed = target - won
+    val seed = trickNumber + won * 3 + target * 7
     return when {
-        needed > tricksLeft -> if (needed - tricksLeft == 1) "1 trick short" else "Short (−${needed - tricksLeft})"
+        needed > tricksLeft -> if (needed - tricksLeft == 1) {
+            pickVariant(seed, "1 trick short", "Just short")
+        } else {
+            pickVariant(seed, "Short (−${needed - tricksLeft})", "Out of reach")
+        }
         needed == tricksLeft && needed > 0 -> when {
-            needed == 1 -> "Last chance!"
-            needed <= 3 -> "Sweep $needed!"
-            else -> "Need all $needed"
+            needed == 1 -> pickVariant(seed, "Last chance!", "Final shot!")
+            needed <= 3 -> pickVariant(seed, "Sweep $needed!", "All $needed now!")
+            else -> pickVariant(seed, "Need all $needed", "No misses left")
         }
         needed == 1 -> when {
-            tricksLeft <= 2 -> "Final 1!"
-            tricksLeft <= 4 -> "Just 1 more"
-            tricksLeft <= 7 -> "1 to lock it"
-            else -> "1 away"
+            tricksLeft <= 2 -> pickVariant(seed, "Final 1!", "Clutch 1!")
+            tricksLeft <= 4 -> pickVariant(seed, "Just 1 more", "One away!")
+            tricksLeft <= 7 -> pickVariant(seed, "1 to lock it", "Almost home")
+            else -> pickVariant(seed, "1 away", "In sight")
         }
         won == 0 -> when {
-            trickNumber <= 1 -> "Opening"
-            trickNumber == 2 -> "Hunting $target"
-            trickNumber <= 4 -> "Seeking 1st"
-            tricksLeft <= target + 1 -> "Urgent · 0/$target"
-            tricksLeft <= target + 3 -> "Clock ticking"
-            else -> "No tricks yet"
+            trickNumber <= 1 -> when {
+                isFinalRound && scoreDiff < 0 -> "Comeback time"
+                totalTableBids > 13 -> "Dogfight!"
+                else -> "Opening"
+            }
+            trickNumber == 2 -> pickVariant(seed, "Hunting $target", "On the hunt")
+            trickNumber <= 4 -> pickVariant(seed, "Seeking 1st", "Break the ice")
+            tricksLeft <= target + 1 -> pickVariant(seed, "Urgent · 0/$target", "Need a spark")
+            tricksLeft <= target + 3 -> pickVariant(seed, "Clock ticking", "Time's tight")
+            else -> pickVariant(seed, "No tricks yet", "Waiting...")
         }
-        tricksLeft <= 5 && needed >= tricksLeft - 1 -> "Razor thin"
-        tricksLeft <= 4 && needed >= 3 -> "Crunch · $needed left"
-        tricksLeft <= 3 -> "Tight · $needed left"
-        target >= 8 && won >= 5 && needed >= 3 -> "Power run"
-        target >= 8 && won >= 3 && trickNumber <= 6 -> "Rolling"
+        isFinalRound && kotlin.math.abs(scoreDiff) <= 4 && trickNumber >= 6 ->
+            pickVariant(seed, "Neck & neck!", "Match point!")
+        isFinalRound && scoreDiff < -4 && needed >= 2 ->
+            pickVariant(seed, "Comeback bid", "Rally time!")
+        tricksLeft <= 5 && needed >= tricksLeft - 1 ->
+            pickVariant(seed, "Razor thin", "No margin")
+        tricksLeft <= 4 && needed >= 3 ->
+            pickVariant(seed, "Crunch · $needed left", "Clutch time")
+        tricksLeft <= 3 ->
+            pickVariant(seed, "Tight · $needed left", "Pressure on")
+        scoreDiff >= 8 && won * 2 >= target ->
+            pickVariant(seed, "Protect lead", "In control")
+        target >= 8 && won >= 5 && needed >= 3 ->
+            pickVariant(seed, "Power run!", "Dominant")
+        target >= 8 && won >= 3 && trickNumber <= 6 ->
+            pickVariant(seed, "Rolling!", "Big bid pace")
         won * 3 >= target * 2 -> when (needed) {
-            2 -> "Closing in"
-            3 -> "In sight"
-            else -> "Almost there"
+            2 -> pickVariant(seed, "Closing in", "2 to lock")
+            3 -> pickVariant(seed, "In sight", "Heating up")
+            else -> pickVariant(seed, "Almost there", "Home stretch")
         }
         won * 2 >= target -> when {
-            trickNumber <= 5 -> "Strong start"
-            trickNumber <= 8 -> "Halfway+"
-            else -> "In reach"
+            trickNumber <= 5 -> pickVariant(seed, "Strong start", "Hot start!")
+            trickNumber <= 8 -> pickVariant(seed, "Halfway+", "Steady climb")
+            else -> pickVariant(seed, "In reach", "Within grasp")
         }
-        won == 1 && trickNumber <= 3 -> "First blood"
-        won == 1 -> "On the board"
-        won == 2 && trickNumber <= 5 -> "Warming up"
-        trickNumber <= 7 -> "Gaining ground"
-        else -> "Building"
+        won == 1 && trickNumber <= 3 -> pickVariant(seed, "First blood", "Off the mark")
+        won == 1 -> pickVariant(seed, "On the board", "1st down")
+        won == 2 && trickNumber <= 5 -> pickVariant(seed, "Warming up", "Finding rhythm")
+        trickNumber <= 7 -> pickVariant(seed, "Gaining ground", "Building up")
+        else -> pickVariant(seed, "Chasing $target", "Stay sharp")
     }
 }
 

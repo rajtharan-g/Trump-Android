@@ -17,6 +17,49 @@ import kotlin.random.Random
 class RuleEngineTest {
 
     @Test
+    fun `last bidder cannot make total bids equal 13`() {
+        val base = RuleEngine.createNewMatch(MatchConfig(mode = GameMode.SINGLE_PLAYER), random = Random(7))
+        val p0 = base.activePlayerId
+        val p1 = base.nextPlayerIdAfter(p0)
+        val p2 = base.nextPlayerIdAfter(p1)
+        val p3 = base.nextPlayerIdAfter(p2)
+
+        var state = RuleEngine.submitBid(base, p0, 4)
+        state = RuleEngine.submitBid(state, p1, 3)
+        state = RuleEngine.submitBid(state, p2, 3)
+
+        assertEquals(3, RuleEngine.forbiddenBid(state))
+        var threw = false
+        try {
+            RuleEngine.submitBid(state, p3, 3)
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(threw)
+
+        val valid = RuleEngine.submitBid(state, p3, 4)
+        assertEquals(GamePhase.PLAYING, valid.phase)
+        assertEquals(14, valid.bids.values.sum())
+    }
+
+    @Test
+    fun `last bidder has no blocked bid when earlier bids exceed 13`() {
+        val base = RuleEngine.createNewMatch(MatchConfig(mode = GameMode.SINGLE_PLAYER), random = Random(8))
+        val p0 = base.activePlayerId
+        val p1 = base.nextPlayerIdAfter(p0)
+        val p2 = base.nextPlayerIdAfter(p1)
+        val p3 = base.nextPlayerIdAfter(p2)
+
+        var state = RuleEngine.submitBid(base, p0, 5)
+        state = RuleEngine.submitBid(state, p1, 5)
+        state = RuleEngine.submitBid(state, p2, 4)
+
+        assertEquals(null, RuleEngine.forbiddenBid(state))
+        val valid = RuleEngine.submitBid(state, p3, 0)
+        assertEquals(GamePhase.PLAYING, valid.phase)
+    }
+
+    @Test
     fun `standard deck has 52 unique cards and deals 13 per player`() {
         val deck = Deck.standard52()
         assertEquals(52, deck.size)

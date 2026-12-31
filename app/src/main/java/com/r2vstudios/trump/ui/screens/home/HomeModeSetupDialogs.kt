@@ -17,11 +17,20 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -69,6 +78,7 @@ internal fun RoundsPickerRow(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(3 to "Quick", 5 to "Standard").forEach { (rounds, label) ->
                 val selected = selectedRounds == rounds
+                val modeIcon = if (rounds == 3) Icons.Rounded.Bolt else Icons.Rounded.EmojiEvents
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (selected) tc.parchmentAccent else tc.elevatedSurface,
@@ -82,10 +92,25 @@ internal fun RoundsPickerRow(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) tc.goldAccent.copy(alpha = 0.2f) else tc.parchmentPanel,
+                            border = BorderStroke(1.dp, if (selected) tc.goldAccent.copy(alpha = 0.55f) else tc.border.copy(alpha = 0.5f)),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = modeIcon,
+                                    contentDescription = null,
+                                    tint = if (selected) tc.goldAccent else tc.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = stringResource(R.string.home_mode_setup_dialogs_rounds, label, rounds),
@@ -141,8 +166,9 @@ internal fun RoundsPickerRow(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf(3, 5).forEach { count ->
+            listOf(3 to "Quick", 5 to "Standard").forEach { (count, label) ->
                 val selected = selectedRounds == count
+                val modeIcon = if (count == 3) Icons.Rounded.Bolt else Icons.Rounded.EmojiEvents
                 Surface(
                     shape = RoundedCornerShape(9.dp),
                     color = if (selected) tc.setupSelectionBackground else Color.Transparent,
@@ -152,14 +178,25 @@ internal fun RoundsPickerRow(
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { onSelect(count) }
                 ) {
-                    Text(
-                        text = stringResource(R.string.home_mode_setup_dialogs_rounds_2, count),
-                        color = if (selected) tc.setupSelectionText else tc.textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = modeIcon,
+                            contentDescription = null,
+                            tint = if (selected) tc.goldAccent else tc.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.home_mode_setup_dialogs_rounds, label, count),
+                            color = if (selected) tc.setupSelectionText else tc.textSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -202,11 +239,38 @@ internal fun PlayOnlineSetupDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tc.modalControl,
+                        border = BorderStroke(1.dp, tc.modalControlBorder),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Public, contentDescription = null, tint = tc.modalEyebrow, modifier = Modifier.size(22.dp))
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(stringResource(R.string.home_mode_setup_dialogs_online_table), color = tc.modalEyebrow, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                         Text(stringResource(R.string.home_mode_setup_dialogs_play_online), color = tc.modalTitle, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    if (isNetworkOnline && onlinePlayersCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = tc.modalControl,
+                            border = BorderStroke(1.dp, tc.modalControlBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color(0xFF4CAF50), modifier = Modifier.size(7.dp)) {}
+                                Text("$onlinePlayersCount live", color = tc.modalTitle, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     Surface(
                         modifier = Modifier.size(32.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss),
@@ -226,12 +290,31 @@ internal fun PlayOnlineSetupDialog(
             ) {
             var teams by rememberSaveable { mutableStateOf(false) }
             PlayModePicker(teamMode = teams, teamLabel = "Team") { teams = it }
-            Text(
-                text = if (teams) "Teams are assigned at random. Bots fill open seats."
-                    else stringResource(R.string.home_mode_setup_dialogs_4_player_table_smart_bots_fill_open),
-                color = tc.textSecondary,
-                fontSize = 13.sp
-            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = tc.parchmentPanel,
+                border = BorderStroke(1.dp, tc.border.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (teams) Icons.Rounded.Groups else Icons.Rounded.SmartToy,
+                        contentDescription = null,
+                        tint = tc.goldAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (teams) "Teams assigned at random · Bots fill open seats"
+                            else stringResource(R.string.home_mode_setup_dialogs_4_player_table_smart_bots_fill_open),
+                        color = tc.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
             Text(stringResource(R.string.home_mode_setup_dialogs_match_length), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             RoundsPickerRow(selectedRounds = selectedRounds, onSelect = onSelectRounds, showDescriptions = true)
             TactileGameButton(
@@ -292,6 +375,7 @@ internal fun FriendsSetupDialog(
             ) {
                 listOf(true to "Create", false to "Join").forEach { (isCreate, label) ->
                     val selected = createTabSelected == isCreate
+                    val tabIcon = if (isCreate) Icons.Rounded.Add else Icons.Rounded.Login
                     Surface(
                         shape = RoundedCornerShape(9.dp),
                         color = if (selected) tc.setupSelectionBackground else Color.Transparent,
@@ -301,14 +385,25 @@ internal fun FriendsSetupDialog(
                             .clip(RoundedCornerShape(9.dp))
                             .clickable { createTabSelected = isCreate }
                     ) {
-                        Text(
-                            text = label,
-                            color = if (selected) tc.setupSelectionText else tc.textSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                        ) {
+                            Icon(
+                                imageVector = tabIcon,
+                                contentDescription = null,
+                                tint = if (selected) tc.goldAccent else tc.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = label,
+                                color = if (selected) tc.setupSelectionText else tc.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
@@ -389,11 +484,30 @@ internal fun SoloSetupDialog(
 
         PlayModePicker(teamMode = teams) { teams = it }
         if (teams) {
-            Text(
-                "Your partner sits opposite you. All bots play on Hard. Match your combined bid exactly " +
-                    "for twice the bid, or lose 2 points per trick over or under.",
-                color = tc.textSecondary, fontSize = 12.sp
-            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = tc.parchmentPanel,
+                border = BorderStroke(1.dp, tc.border.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = tc.goldAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        "Partner sits opposite · Hard bots · 2× exact bid",
+                        color = tc.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         } else {
             Text(stringResource(R.string.home_mode_setup_dialogs_bot_difficulty), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(
@@ -440,7 +554,10 @@ internal fun SoloSetupDialog(
                 tone = TactileButtonTone.PRIMARY,
                 height = 46.dp,
                 onClick = { onStart(teams) },
-                modifier = Modifier.weight(1.4f)
+                modifier = Modifier.fillMaxWidth().weight(1.4f),
+                leadingContent = {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
             )
         }
     }

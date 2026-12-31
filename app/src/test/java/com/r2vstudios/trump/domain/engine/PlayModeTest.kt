@@ -86,11 +86,8 @@ class PlayModeTest {
                 val ids = if (teams) listOf(seat.id, seats[(seat.seatIndex + 2) % 4].id) else listOf(seat.id)
                 val bid = ids.sumOf { state.bids.getValue(it) }
                 val won = ids.sumOf { state.tricksWon.getValue(it) }
-                val delta = when {
-                    !teams -> RuleEngine.calculateRoundScore(bid, won)
-                    bid == won -> 2 * bid
-                    else -> -2 * abs(bid - won)
-                }
+                val delta = if (teams) RuleEngine.calculateTeamScore(bid, won)
+                    else RuleEngine.calculateRoundScore(bid, won)
                 assertEquals(previous.getValue(seat.id) + delta, state.scores[seat.id])
                 assertEquals(if (teams) 2 else 4, state.standings(seat.id).size)
                 assertEquals(delta, state.roundHistory.last().results.single { it.playerId == seat.id }.roundDelta)

@@ -156,21 +156,28 @@ class AuthViewModel(
         }.getOrDefault(false)
     }
 
-    private suspend fun resolveSharedPlayerName(user: UserProfile?, providerName: String?): String {
-        val context = appContext ?: return formatPlayerDisplayName(user?.displayName?.takeIf { it.isNotBlank() }
-            ?: providerName?.takeIf { it.isNotBlank() }
-            ?: "Player")
+    private suspend fun resolveSharedPlayerName(user: UserProfile?, providerName: String?): String? {
+        val providerDisplayName = providerName?.trim()?.takeIf { it.isNotBlank() }?.let(::formatPlayerDisplayName)
+        val nonGuestAccountName = user?.takeIf { !it.isGuest }?.displayName
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
+            ?.let(::formatPlayerDisplayName)
+        val context = appContext ?: return providerDisplayName ?: nonGuestAccountName
         val storage = LocalStorage(context)
         val preferences = storage.getAppPreferences()
-        val savedHandle = preferences.activePlayerHandle(user)
-        val name = formatPlayerDisplayName(savedHandle.takeUnless { it.equals("Player", ignoreCase = true) }
-            ?: user?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
-            ?: providerName?.trim()?.takeIf { it.isNotBlank() }
-            ?: "Player")
-        storage.saveAppPreferences(
-            preferences.copy(playerHandle = name, playerHandleCustom = true)
-        )
-        return name
+        val customHandle = preferences.playerHandle
+            .takeIf { preferences.playerHandleCustom && it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
+            ?.let(::formatPlayerDisplayName)
+        if (customHandle != null) {
+            return customHandle
+        }
+        val resolved = providerDisplayName ?: nonGuestAccountName
+        if (resolved != null) {
+            storage.saveAppPreferences(
+                preferences.copy(playerHandle = resolved, playerHandleCustom = false)
+            )
+        }
+        return resolved
     }
 
     fun showStatusMessage(message: String) {

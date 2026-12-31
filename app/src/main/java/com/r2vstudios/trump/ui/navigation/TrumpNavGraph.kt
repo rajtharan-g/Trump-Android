@@ -561,6 +561,14 @@ fun TrumpNavGraph(
                         it.copy(soundEnabled = enableAudio, musicEnabled = enableAudio)
                     }
                 },
+                onToggleCommentary = {
+                    container.updatePreferences {
+                        it.copy(commentaryEnabled = !it.commentaryEnabled)
+                    }
+                },
+                onCommentary = { text, bypassCooldown ->
+                    container.commentaryManager.speak(text, bypassCooldown, excited = bypassCooldown)
+                },
                 onExitToMenu = {
                     gameViewModel.clearLocalMatchOnExit()
                     navController.popBackStack(Routes.HOME, inclusive = false)
@@ -592,6 +600,14 @@ fun TrumpNavGraph(
                     container.updatePreferences {
                         it.copy(soundEnabled = enableAudio, musicEnabled = enableAudio)
                     }
+                },
+                onToggleCommentary = {
+                    container.updatePreferences {
+                        it.copy(commentaryEnabled = !it.commentaryEnabled)
+                    }
+                },
+                onCommentary = { text, bypassCooldown ->
+                    container.commentaryManager.speak(text, bypassCooldown, excited = bypassCooldown)
                 },
                 onExitToMenu = {
                     gameViewModel.leaveCurrentOnlineGame()

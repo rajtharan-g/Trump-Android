@@ -208,13 +208,24 @@ object RuleEngine {
         }
     }
 
-    fun calculateTeamScore(bid: Int, won: Int): Int =
-        if (bid == won) 2 * bid else -2 * kotlin.math.abs(bid - won)
+    fun calculateTeamScore(bid: Int, won: Int): Int = when {
+        bid == 0 -> if (won == 0) 4 else -2 * won
+        bid == won -> 2 * bid
+        else -> -kotlin.math.abs(bid - won)
+    }
+
+    fun forbiddenBid(state: MatchState): Int? {
+        if (state.phase != GamePhase.BIDDING || state.bids.size != state.players.size - 1) return null
+        val hook = state.cardsPerHand - state.bids.values.sum()
+        return hook.takeIf { it in 0..state.cardsPerHand }
+    }
 
     fun submitBid(state: MatchState, playerId: String, bid: Int): MatchState {
         require(state.phase == GamePhase.BIDDING) { "Not currently in bidding phase." }
         require(state.activePlayerId == playerId) { "It is not $playerId's turn to bid." }
         require(bid in 0..state.cardsPerHand) { "Bid must be between 0 and ${state.cardsPerHand}." }
+        val blocked = forbiddenBid(state)
+        require(bid != blocked) { "Last bidder cannot bid $bid (total bids cannot equal ${state.cardsPerHand})." }
 
         val updatedBids = state.bids + (playerId to bid)
         return if (updatedBids.size == state.players.size) {

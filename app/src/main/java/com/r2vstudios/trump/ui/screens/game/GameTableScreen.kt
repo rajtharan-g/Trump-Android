@@ -54,7 +54,9 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -121,6 +123,7 @@ import com.r2vstudios.trump.ui.components.SharedCardStack
 import com.r2vstudios.trump.ui.components.TableSurfaceBackdrop
 import com.r2vstudios.trump.ui.components.TactileButtonTone
 import com.r2vstudios.trump.ui.components.TactileGameButton
+import com.r2vstudios.trump.ui.sound.buildCommentaryLine
 import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BronzeInlay
 import com.r2vstudios.trump.ui.theme.DangerCoral
@@ -151,6 +154,8 @@ fun GameTableScreen(
     isNetworkOnline: Boolean = true,
     onSaveProgress: () -> Unit = {},
     onToggleAllAudio: () -> Unit = {},
+    onToggleCommentary: () -> Unit = {},
+    onCommentary: (String, Boolean) -> Unit = { _, _ -> },
     isOnlineTable: Boolean = false,
     onExitToMenu: () -> Unit
 ) {
@@ -246,6 +251,21 @@ fun GameTableScreen(
     val topPlayer = orderedSeats[2]
     val rightPlayer = orderedSeats[3]
 
+    var prevCommentaryState by remember(currentState.matchId) { mutableStateOf<MatchState?>(null) }
+    LaunchedEffect(
+        currentState.matchId,
+        currentState.phase,
+        currentState.trickNumber,
+        currentState.lastTrickWinnerId
+    ) {
+        if (false && !isGuidedPractice) {
+            buildCommentaryLine(prevCommentaryState, currentState, bottomPlayer.id)?.let { callout ->
+                onCommentary(callout.text, callout.bypassCooldown)
+            }
+        }
+        prevCommentaryState = currentState
+    }
+
     val isPrivacyShieldActive = currentState.passDeviceRequiredForPlayerId != null
     val activePlayer = currentState.playerById(currentState.activePlayerId)
     val isBottomPlayersTurn = currentState.activePlayerId == bottomPlayer.id &&
@@ -306,7 +326,9 @@ fun GameTableScreen(
                 state = currentState,
                 tableTheme = tableTheme,
                 isAudioMuted = isAudioMuted,
+                isCommentaryEnabled = preferences.commentaryEnabled,
                 onToggleAudio = onToggleAllAudio,
+                onToggleCommentary = onToggleCommentary,
                 onOpenScoreSheet = { showScoreSheet = true },
                 onExit = {
                     if (currentState.phase == GamePhase.MATCH_OVER) {
@@ -397,6 +419,7 @@ fun GameTableScreen(
                             isActiveTurn = hasActiveTurn && currentState.activePlayerId == topPlayer.id,
                             dimInactive = hasActiveTurn && !currentState.config.teamMode,
                             team = SeatTeam.OURS.takeIf { currentState.config.teamMode },
+                            compactTeamStat = "Partner".takeIf { currentState.config.teamMode },
                             isTrickLeader = currentState.roundStarterId == topPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                             timerSecondsRemaining = activeTimerRemaining,
@@ -454,6 +477,7 @@ fun GameTableScreen(
                                 isActiveTurn = hasActiveTurn && currentState.activePlayerId == player.id,
                                 dimInactive = hasActiveTurn && !currentState.config.teamMode,
                                 team = SeatTeam.THEIRS.takeIf { currentState.config.teamMode },
+                                compactTeamStat = "Rival".takeIf { currentState.config.teamMode },
                                 isTrickLeader = currentState.roundStarterId == player.id,
                                 isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                                 timerSecondsRemaining = activeTimerRemaining,
@@ -515,6 +539,7 @@ fun GameTableScreen(
                         existingBidsSummary = bidsSummary,
                         teamTableTotal = currentState.bids.values.sum().takeIf { currentState.config.teamMode },
                         partnerBid = currentState.bids[topPlayer.id],
+                        forbiddenBid = RuleEngine.forbiddenBid(currentState),
                         secondsRemaining = bidSecondsRemaining.takeUnless { isGuidedPractice },
                         suggestedBid = suggestedBid,
                         guidedReason = guidedBidReason,
@@ -574,6 +599,7 @@ fun GameTableScreen(
                             isActiveTurn = hasActiveTurn && currentState.activePlayerId == bottomPlayer.id,
                             dimInactive = hasActiveTurn && !currentState.config.teamMode,
                             team = SeatTeam.OURS.takeIf { currentState.config.teamMode },
+                            compactTeamStat = "You".takeIf { currentState.config.teamMode },
                             isTrickLeader = currentState.roundStarterId == bottomPlayer.id,
                             isBiddingPhase = currentState.phase == GamePhase.BIDDING,
                             timerSecondsRemaining = activeTimerRemaining,
@@ -965,7 +991,9 @@ private fun TopTableBar(
     state: MatchState,
     tableTheme: TableThemeOption,
     isAudioMuted: Boolean,
+    isCommentaryEnabled: Boolean,
     onToggleAudio: () -> Unit,
+    onToggleCommentary: () -> Unit,
     onOpenScoreSheet: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -1094,26 +1122,55 @@ private fun TopTableBar(
                     )
                 }
             }
-            Surface(
-                shape = CircleShape,
-                color = tc.ivoryControl,
-                border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onToggleAudio)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isAudioMuted) {
-                            Icons.AutoMirrored.Filled.VolumeOff
-                        } else {
-                            Icons.AutoMirrored.Filled.VolumeUp
-                        },
-                        contentDescription = if (isAudioMuted) stringResource(R.string.game_table_turn_audio_on) else stringResource(R.string.game_table_mute_all_audio),
-                        tint = if (isAudioMuted) tc.textSecondary else tc.goldAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
+                if (false) {
+                    Surface(
+                        shape = CircleShape,
+                        color = tc.ivoryControl,
+                        border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleCommentary)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isCommentaryEnabled) {
+                                    Icons.Filled.RecordVoiceOver
+                                } else {
+                                    Icons.Filled.VoiceOverOff
+                                },
+                                contentDescription = if (isCommentaryEnabled) "Mute commentary" else "Enable commentary",
+                                tint = if (isCommentaryEnabled) tc.goldAccent else tc.textSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = tc.ivoryControl,
+                    border = BorderStroke(1.5.dp, Color(0xFFD4AF37)),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleAudio)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isAudioMuted) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                            contentDescription = if (isAudioMuted) stringResource(R.string.game_table_turn_audio_on) else stringResource(R.string.game_table_mute_all_audio),
+                            tint = if (isAudioMuted) tc.textSecondary else tc.goldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

@@ -17,9 +17,18 @@ object BotAi {
         val level = if (player.isBot || state.config.teamMode || state.config.mode == GameMode.ONLINE_MULTIPLAYER)
             state.difficultyFor(player) else difficulty
         val estimate = chooseBid(state.hands[playerId].orEmpty(), level, state.bids.values)
-        if (!state.config.teamMode) return estimate
-        val partnerBid = state.sideOf(playerId).filter { it.id != playerId }.sumOf { state.bids[it.id] ?: 0 }
-        return estimate.coerceAtMost((state.cardsPerHand - partnerBid).coerceAtLeast(0))
+        val maxLegal = if (state.config.teamMode) {
+            val partnerBid = state.sideOf(playerId).filter { it.id != playerId }.sumOf { state.bids[it.id] ?: 0 }
+            (state.cardsPerHand - partnerBid).coerceAtLeast(0)
+        } else {
+            state.cardsPerHand
+        }
+        val bounded = estimate.coerceIn(0, maxLegal)
+        val blocked = RuleEngine.forbiddenBid(state)
+        if (bounded != blocked) return bounded
+        val up = (bounded + 1).takeIf { it <= state.cardsPerHand && it <= maxLegal }
+        val down = (bounded - 1).takeIf { it >= 0 }
+        return down ?: up ?: (bounded + 1).takeIf { it <= state.cardsPerHand } ?: (bounded - 1)
     }
 
     fun chooseBid(

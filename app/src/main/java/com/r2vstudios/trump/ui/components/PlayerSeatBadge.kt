@@ -178,11 +178,13 @@ fun PlayerSeatBadge(
     val avatarShape = RoundedCornerShape(9.dp)
 
     val isBotControlled = (player.isBot || player.isAutoBot) && !isCurrentUser
-    val headerSymbol = if (isBotControlled) {
-        "🌍"
+    val countryFlag = if (isBotControlled) {
+        null
     } else {
-        ProfileCatalog.countryForCode(countryCodeOverride ?: player.countryCode)?.flag ?: "🌍"
+        ProfileCatalog.countryForCode(countryCodeOverride ?: player.countryCode)?.flag
     }
+    val cardFallbackSymbol = team?.symbol ?: listOf("♠", "♥", "♣", "◆")[player.seatIndex.coerceIn(0, 3)]
+    val headerSymbol = countryFlag ?: cardFallbackSymbol
     val nameParts = player.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val firstName = nameParts.firstOrNull() ?: player.name
     val seatStatus = if (showOnlineStatus) {
@@ -273,9 +275,13 @@ fun PlayerSeatBadge(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = team?.symbol ?: headerSymbol,
-                        color = team?.progress ?: Color.Unspecified,
-                        fontSize = 10.sp,
+                        text = headerSymbol,
+                        color = if (countryFlag != null) {
+                            Color.Unspecified
+                        } else {
+                            team?.progress ?: if (goldHeader) EspressoBtnTop else BrassGoldBright
+                        },
+                        fontSize = if (countryFlag != null) 11.sp else 10.sp,
                         lineHeight = 12.sp
                     )
                     Text(
@@ -401,10 +407,12 @@ fun PlayerSeatBadge(
                                 modifier = Modifier.padding(horizontal = 3.dp)
                             )
                             Text(
-                                text = if (compactTeamStat != null) "${team?.symbol} $compactTeamStat"
-                                    else stringResource(R.string.player_seat_badge_pts, totalScore),
-                                color = if (compactTeamStat != null) tc.textPrimary
-                                    else if (totalScore >= 0) tc.goldAccent else tc.danger,
+                                text = compactTeamStat ?: stringResource(R.string.player_seat_badge_pts, totalScore),
+                                color = when {
+                                    compactTeamStat != null -> if (tc.isDark) team?.progress ?: tc.textPrimary else team?.header ?: tc.textPrimary
+                                    totalScore >= 0 -> tc.goldAccent
+                                    else -> tc.danger
+                                },
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,

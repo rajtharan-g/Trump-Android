@@ -26,6 +26,7 @@ import com.r2vstudios.trump.domain.repository.OnlineMatchRepository
 import com.r2vstudios.trump.domain.repository.StatsRepository
 import com.r2vstudios.trump.notifications.NotificationHelper
 import com.r2vstudios.trump.notifications.NotificationInboxStore
+import com.r2vstudios.trump.ui.sound.CommentaryManager
 import com.r2vstudios.trump.ui.sound.SoundEffectsManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +72,7 @@ class AppContainer(context: Context) {
 
     val onlineMatchRepository: OnlineMatchRepository = FirebaseOnlineMatchRepository(appContext)
     val soundEffectsManager: SoundEffectsManager = SoundEffectsManager()
+    val commentaryManager: CommentaryManager = CommentaryManager(appContext) { _isNetworkOnline.value }
     val notificationInbox: NotificationInboxStore = NotificationInboxStore.get(appContext).apply {
         seedInitialIfNeeded()
     }
@@ -303,6 +305,7 @@ class AppContainer(context: Context) {
         _appPreferences.value = preferences
         soundEffectsManager.setMuted(!preferences.soundEnabled)
         soundEffectsManager.setBackgroundMusic(preferences.backgroundMusicTrack.takeIf { preferences.musicEnabled })
+        commentaryManager.setEnabled(false) // Commentary feature kept off for now
     }
 
     fun refreshStoreCatalog(force: Boolean = false) {

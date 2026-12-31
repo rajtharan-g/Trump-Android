@@ -23,7 +23,7 @@ class TeamProgressTest {
         assertEquals(7, preview.target)
         assertEquals(14, preview.exactPoints)
         assertNull(preview.copy(partnerBid = null).exactPoints)
-        assertEquals(0, preview.copy(partnerBid = 0, selected = 0).exactPoints)
+        assertEquals(4, preview.copy(partnerBid = 0, selected = 0).exactPoints)
     }
 
     @Test fun liveScorecardCountsPendingBidsAndKeepsPairsTogether() {
@@ -45,7 +45,7 @@ class TeamProgressTest {
         assertEquals(14, card.totalBids)
         assertEquals(listOf(SeatTeam.THEIRS, SeatTeam.OURS), card.rows.map { it.team })
         assertEquals(listOf(partner, me), card.rows.last().members.map { it.id })
-        assertEquals(listOf(14, -2), card.rows.map { it.delta })
+        assertEquals(listOf(14, -1), card.rows.map { it.delta })
         assertEquals(listOf(7, 6), card.rows.map { it.won })
     }
 

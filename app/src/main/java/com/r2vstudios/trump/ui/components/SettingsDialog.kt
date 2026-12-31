@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ButtonDefaults
@@ -221,6 +222,15 @@ fun SettingsModalDialog(
                 checked = preferences.soundEnabled,
                 onCheckedChange = { checked -> onUpdatePreferences { it.copy(soundEnabled = checked) } }
             )
+            if (false) {
+                SettingToggleRow(
+                    icon = Icons.Filled.RecordVoiceOver,
+                    title = "Live Commentary",
+                    subtitle = "Voice callouts on big plays & match wins",
+                    checked = preferences.commentaryEnabled,
+                    onCheckedChange = { checked -> onUpdatePreferences { it.copy(commentaryEnabled = checked) } }
+                )
+            }
             Text(stringResource(R.string.settings_background_music), color = tc.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             val musicOptions = listOf(
                 "Off" to null,

@@ -49,6 +49,7 @@ data class AppPreferences(
     val appearanceChosenByUser: Boolean = false,
     val musicEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
+    val commentaryEnabled: Boolean = false,
     val vibrateEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val backgroundMusicTrack: BackgroundMusicTrack = BackgroundMusicTrack.PIANO_AND_BASS
@@ -342,8 +343,9 @@ class LocalStorage(context: Context) {
 
 internal fun AppPreferences.activePlayerHandle(user: UserProfile?): String =
     formatPlayerDisplayName(
-        playerHandle.takeIf { it.isNotBlank() && (playerHandleCustom || it != "Player") }
-            ?: user?.takeIf { it.isGuest }?.displayName?.takeIf { it.isNotBlank() }
+        playerHandle.takeIf { playerHandleCustom && it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
+            ?: user?.takeIf { !it.isGuest }?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
+            ?: playerHandle.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
             ?: user?.displayName?.takeIf { it.isNotBlank() && !it.equals("Player", ignoreCase = true) }
             ?: playerHandle.ifBlank { "Player" }
     )

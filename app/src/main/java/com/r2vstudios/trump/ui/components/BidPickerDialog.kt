@@ -85,6 +85,7 @@ fun BidPickerOverlay(
     existingBidsSummary: String,
     teamTableTotal: Int? = null,
     partnerBid: Int? = null,
+    forbiddenBid: Int? = null,
     secondsRemaining: Int? = null,
     suggestedBid: Int? = null,
     guidedReason: String? = null,
@@ -93,9 +94,16 @@ fun BidPickerOverlay(
 ) {
     val tc = TrumpTheme.colors
     val haptics = LocalHapticFeedback.current
-    var selectedBid by remember(maxBid, suggestedBid) {
-        mutableIntStateOf((suggestedBid ?: 2).coerceIn(0, maxBid))
+    var selectedBid by remember(maxBid, suggestedBid, forbiddenBid) {
+        val initial = (suggestedBid ?: 2).coerceIn(0, maxBid)
+        val safeInitial = if (initial == forbiddenBid) {
+            (initial + 1).takeIf { it <= maxBid } ?: (initial - 1).coerceAtLeast(0)
+        } else {
+            initial
+        }
+        mutableIntStateOf(safeInitial)
     }
+    val isForbiddenSelected = forbiddenBid != null && selectedBid == forbiddenBid
 
     val riskAssessment = remember(selectedBid, suggestedBid, tc) {
         suggestedBid?.let { hint ->
@@ -396,12 +404,14 @@ fun BidPickerOverlay(
                         ) {
                             Text(
                                 text = when {
+                                    isForbiddenSelected -> "Can't bid $forbiddenBid (total ≠ $maxBid)"
                                     preview == null -> stringResource(R.string.bid_picker_exact, selectedBid, exactPayout)
                                     preview.target == null -> stringResource(R.string.team_bid_pending)
                                     preview.target > maxBid -> stringResource(R.string.team_unreachable, preview.target)
                                     else -> stringResource(R.string.team_exact_preview, preview.target, preview.exactPoints ?: 0)
                                 },
                                 color = when {
+                                    isForbiddenSelected -> tc.danger
                                     preview == null -> tc.success
                                     preview.target == null -> tc.textPrimary
                                     preview.target > maxBid -> tc.danger
@@ -412,7 +422,13 @@ fun BidPickerOverlay(
                                 maxLines = 1
                             )
                             Text(
-                                text = if (preview != null) stringResource(R.string.team_miss_rule) else missRuleText,
+                                text = if (isForbiddenSelected) {
+                                    "Last bidder cannot make total $maxBid"
+                                } else if (preview != null) {
+                                    stringResource(R.string.team_miss_rule)
+                                } else {
+                                    missRuleText
+                                },
                                 color = tc.textSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -423,8 +439,9 @@ fun BidPickerOverlay(
                     }
 
                     TactileGameButton(
-                        text = stringResource(R.string.bid_picker_confirm_bid, selectedBid),
+                        text = if (isForbiddenSelected) "Blocked" else stringResource(R.string.bid_picker_confirm_bid, selectedBid),
                         tone = TactileButtonTone.PRIMARY,
+                        enabled = !isForbiddenSelected,
                         height = 48.dp,
                         onClick = { onBidSelected(selectedBid) },
                         modifier = Modifier.weight(1f)

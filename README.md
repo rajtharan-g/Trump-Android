@@ -1,20 +1,29 @@
 # Trump — Native Kotlin Android Card Game
 
-A 52-card trick-prediction Android game built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Firebase**.
+Trump is a four-player trick-prediction game built with Kotlin, Jetpack Compose (Material 3), and Firebase. Choose a 3- or 5-round match. Each round deals 13 cards per player from a standard 52-card deck.
 
-## Game Rules Implemented
-- **Deck:** Standard 52-card deck, no jokers (`A > K > Q > J > 10 > 9 > 8 > 7 > 6 > 5 > 4 > 3 > 2`).
-- **Seats & Match Length:** 4 players, 13 cards dealt per round, configurable **3 or 5 rounds** per match.
-- **Starting Player & Bidding:** Round 1 starts with the **Ace of Spades (`♠A`)** holder and rotates clockwise each round. Players call one-by-one (with a **15-second timer** that auto-selects the AI prediction if time runs out), and earlier calls remain visible around the table.
-- **Spades (`♠`) Trump Suit:** Players must follow the led suit if they hold any card in it; if void, they may play any card. **Spades (`♠`)** is always the Trump suit (beats all other suits). Highest Spade (if played) or highest card of the led suit wins the round and leads next.
-- **Scoring:**
-  - **Bid ≥ 1:** Exact match = `+2 × Bid`; Miss = `-1 × |Bid - Won|` (1× missed variation).
-  - **Bid 0:** Exact `0` = `+2 points`; Miss = `-2 × tricks won` (`2×` missed variation).
+## Play modes
 
-## Features
-- **Online Quick Match (Firebase Realtime Database):** Automatically joins open public tables with other online players (10-second matchmaking window, or start immediately), filling any unfilled seats with online bots.
-- **Play with Friends (Private Rooms):** Create a 6-character room code or join by code, toggle Ready, and fill open seats with bots.
-- **Accounts, Stats & Leaderboard:** Google Sign-In, Email/Password, and Anonymous Guest auth via Firebase Auth, plus Cloud Firestore global leaderboard rankings (with local stats & match history fallback).
+- **Play with bots** supports Individual and 2v2 Team play. Individual matches offer Easy, Medium, and Hard. Team and online matches use Hard bots. Guided practice is Individual.
+- **Quick Match** pairs players by mode and round count. The table starts when full or fills empty seats with bots after a randomized wait (8–12 seconds by default). A lone host can start sooner when the presence check finds no other online players. Public teams are assigned automatically.
+- **Play with Friends** uses a six-character room code or invite link. Players mark themselves ready. The host selects Individual or Team, can choose a human partner in Team mode, and starts the match with bots in empty seats.
+
+## Rules and scoring
+
+The ace of spades holder bids first in round one. The starting seat rotates clockwise each round. Each player bids 0–13 tricks. The last bidder cannot make the table total exactly 13. A standard bid has a 15-second timer and defaults to an AI prediction on timeout. Guided practice has no bid timer.
+
+The round starter leads the first trick. Follow the led suit if possible. Otherwise, play any card. Spades always trump other suits. The highest spade wins, or the highest card of the led suit if nobody plays a spade. Aces rank highest and twos lowest. The trick winner leads next.
+
+In Individual mode, each player scores their own bid and tricks. In Team mode, opposite seats combine their bids and tricks. Both partners receive the same score change. For example, bids of 3 and 2 give the team a target of 5. Winning 5 tricks earns each partner 10 points. Equal team scores at the end of a match give both teams a draw.
+
+| Bid or combined team target | Exact result | Miss |
+| --- | --- | --- |
+| Positive | +2 × target | −1 per trick above or below target |
+| Zero | +2 Individual or +4 Team | −2 per trick won |
+
+## Accounts and settings
+
+Firebase Auth supports anonymous guests, Google, and Play Games sign-in. The app keeps local stats and match history and syncs linked accounts. Settings include optional spoken commentary using Android text-to-speech, off by default.
 
 ## Android environments
 
@@ -23,28 +32,52 @@ A 52-card trick-prediction Android game built with **Kotlin**, **Jetpack Compose
 | Dev | `devDebug` | `com.r2vstudios.trump.dev` | `app/src/dev/google-services.json` |
 | Production | `prodDebug`, `prodRelease` | `com.r2vstudios.trump` | `app/src/prod/google-services.json` |
 
-In Android Studio, select `devDebug` in **Build Variants** to run Trump Dev on an API 28+ device or emulator. To build an APK, run `./gradlew :app:assembleDevDebug`. For Google Play, run `./gradlew :app:bundleProdRelease` with the release upload key configured. The legacy `app/google-services.json` location is also accepted for production.
+Install Android SDK 36 and use a Gradle JDK compatible with the project (JDK 17 or 21). Kotlin and Java target JVM 17. Use the included Gradle wrapper.
+
+In Android Studio, select `devDebug` in **Build Variants** to run Trump Dev on an API 28+ device or emulator. The legacy `app/google-services.json` location is also accepted for production. Gradle rejects a Dev config pointing to the production project and requires `trump-576bd` for production.
+
+### Local checks
+
+Run these commands from the repository root after adding the Dev Firebase config.
+
+```sh
+./gradlew :app:testDevDebugUnitTest :app:assembleDevDebug
+```
+
+The APK is at `app/build/outputs/apk/dev/debug/app-dev-debug.apk`. For matchmaking rules, run the following offline checks with Python 3 and Node.js.
+
+```sh
+./firebase-rules dev preview
+node scripts/test-queue-rules.cjs
+```
+
+The preview checks the JSON and generated queue policy. The Node script exercises queue permissions locally.
+
+For Google Play, configure release signing using [the keystore template](keystore.properties.template) or the `TRUMP_KEYSTORE_*` and `TRUMP_KEY_*` environment variables in [the app build](app/build.gradle.kts). Update [version.properties](version.properties) and run `./gradlew :app:bundleProdRelease`. See the [launch checklist](docs/PLAY_STORE_LAUNCH.md).
 
 ### Setting up Dev Firebase
 
+The Firebase CLI defaults to production. Pass `--project <dev-project-id>` explicitly for Dev commands. The `firebase-rules` helper targets `trump-dev` for `dev` and `trump-576bd` for `prod`.
+
+
 1. Create a separate project in the [Firebase Console](https://console.firebase.google.com/) and register `com.r2vstudios.trump.dev`.
-2. Enable Anonymous, Email/Password, and Google sign-in, create Realtime Database and Cloud Firestore, and add the SHA-1 of the key that signs Dev. If the local `trump-dev-debug.jks` is present at the repo root, `devDebug` uses its `trumpdevdebug` entry. Run `keytool -list -v -keystore trump-dev-debug.jks -alias trumpdevdebug` to see its fingerprints. Otherwise, `devDebug` uses the standard Android debug key. Download the config after setting these up so it includes the OAuth client and `firebase_url`. Save it to `app/src/dev/google-services.json`.
-3. From the repository root, deploy rules and indexes with `firebase deploy --only database,firestore --project <dev-project-id>`. Seed the dev Firestore `storeItems` collection using [the catalog schema](docs/store-catalog.md).
-4. The app uses `https://<dev-project-id>.web.app/join` for Dev invites. Deploy Hosting explicitly to the Dev project. Serve a Digital Asset Links entry at `/.well-known/assetlinks.json` for `com.r2vstudios.trump.dev` and the SHA-256 certificate fingerprint of the distributed APK so Android can verify the links. Play Games sign-in remains production-only until a Dev Play Games configuration is available.
+2. Enable Anonymous and Google sign-in, create Realtime Database and Cloud Firestore, and add the SHA-1 of the key that signs Dev. If the local `trump-dev-debug.jks` is present at the repo root, `devDebug` uses its `trumpdevdebug` entry. Run `keytool -list -v -keystore trump-dev-debug.jks -alias trumpdevdebug` to see its fingerprints. Otherwise, `devDebug` uses the standard Android debug key. Download the config after setting these up so it includes the OAuth client and `firebase_url`. Save it to `app/src/dev/google-services.json`.
+3. From the repository root, deploy rules and indexes with `firebase deploy --only database,firestore --project <dev-project-id>`. Seed the Dev Firestore [store](docs/store-catalog.md), [badge](docs/badge-catalog.md), and [avatar](docs/avatar-catalog.md) catalogs.
+4. The app uses `https://<dev-project-id>.web.app/join` for Dev invites. Deploy Hosting explicitly to the Dev project. Serve a Digital Asset Links entry at `/.well-known/assetlinks.json` for `com.r2vstudios.trump.dev` and the SHA-256 certificate fingerprint of the distributed APK so Android can verify the links. The shared manifest uses the Play Games project ID from the main resources. Set `play_games_sign_in_enabled` to `false` in Dev Remote Config if Dev lacks a linked Play Games configuration.
 
 ### Firebase data layout
-- Realtime Database stores room metadata and player seats as fields under `rooms/{roomCode}`, and match state as fields under `rooms/{roomCode}/game`. Quick Match writes both the legacy `openRoomCode_3` / `openRoomCode_5` pointers and the newer timestamped open-room entries.
+- Realtime Database stores room metadata and player seats as fields under `rooms/{roomCode}`, and match state as fields under `rooms/{roomCode}/game`. Quick Match uses four queues under `rooms/_matchmaking`. Each has a timestamped `openRooms_<key>` index and an `openRoomCode_<key>` pointer. Keys are `3`, `5`, `TEAM_3`, and `TEAM_5`.
 - Firestore stores profile data under `users/{uid}/profile/main`, notification tokens under `users/{uid}/devices/{token}`, versioned private progression under `users/{uid}/progress/state`, and the latest 50 private match summaries under `users/{uid}/matchHistory/{matchId}`.
 - The Trump Store catalog lives in Firestore `storeItems/{itemId}`. The app caches only successfully fetched items; it does not ship a catalog or prices. Purchases re-read the item from the server before charging coins. Equipped card back and table theme sync through `users/{uid}/profile/main` and remain cached in device preferences.
 - Badge definitions live in Firestore `badges/{badgeId}`; see [the badge catalog schema](docs/badge-catalog.md). Player unlock times remain in `users/{uid}/progress/state`.
 - `leaderboard/{uid}` is a small queryable projection containing only fields needed to rank and display players.
-- The pre-launch wire format and cross-version compatibility/migration policy are documented in [docs/firebase-schema-migrations.md](docs/firebase-schema-migrations.md).
+- The wire format and cross-version compatibility/migration policy are documented in [docs/firebase-schema-migrations.md](docs/firebase-schema-migrations.md).
 
 ### Leaderboard query and scaling
 - The remote leaderboard orders by `totalPoints` descending and reads up to the Remote Config query limit (default 100, maximum 200). The screen paginates those downloaded entries locally, so rankings cover only that result set. Offline fallback uses saved Firestore rankings. Bot benchmarks and unsynced local player scores are excluded from global rankings.
 - Firestore automatically maintains the descending single-field index used by this query. `firestore.indexes.json` stays empty until a real compound query is added; avoid creating unused indexes.
 - Analytics records query latency, result count, cache source, and whether the configured query limit was reached. If that limit becomes common, move the screen to cursor-based Firestore pagination. Add composite indexes only for the specific equality filters and sort fields used by those paged queries.
-- Remote Config controls the history display limit (10–50, default 50), leaderboard query limit (20–200, default 100), leaderboard cache duration (15–600 seconds, default 60), and Quick Match wait range (default 1.2–3 seconds). It also controls background reminders (enabled by default), unfinished-match delay (1–48 hours, default 6), streak delay (1–72 hours, default 22), reminder cooldown (12–168 hours, default 48), and the first-round spotlight (enabled by default). Local defaults apply before a fetch or when offline. Cloud match-history retention remains fixed at 50.
+- Remote Config controls the history display limit (10–50, default 50), leaderboard query limit (20–200, default 100), leaderboard cache duration (15–600 seconds, default 60), and Quick Match wait range (default 8–12 seconds). It also controls background reminders (enabled by default), unfinished-match delay (1–48 hours, default 6), streak delay (1–72 hours, default 22), reminder cooldown (12–168 hours, default 48), and the first-round spotlight (enabled by default). Local defaults apply before a fetch or when offline. Cloud match-history retention remains fixed at 50.
 - Set the Remote Config booleans `google_sign_in_enabled` and `play_games_sign_in_enabled` to control which providers appear for sign-in and linking. Both default to `true`. The app applies changes after a successful config fetch and activation. Connected methods remain visible in Account, and account deletion can still reauthenticate with a connected method.
 
 ## App localization
@@ -55,4 +88,4 @@ Use `stringResource` in Compose and `Context.getString` elsewhere. Keep format a
 
 ## Google Play Store & Play Games Notes
 - Add both your **upload key SHA-1** and **Play App Signing SHA-1** (found in Google Play Console → *App integrity → Play App Signing*) to Firebase **Project settings → Your apps**.
-- If you later want Google Play Games Services profiles/achievements, link your Play Console Play Games project's Web Client ID under **Firebase Authentication → Play Games** once your Play Console listing is created.
+- For Play Games sign-in, link the Play Games project’s web client ID under **Firebase Authentication → Play Games** and verify the Android game services project ID in [strings.xml](app/src/main/res/values/strings.xml).

@@ -65,10 +65,18 @@ object GoogleSignInHelper {
 
         val firstError = signInResult.exceptionOrNull()
         if (firstError is GetCredentialCancellationException) {
-            return Result.failure(IllegalStateException("Google sign-in cancelled."))
+            val detail = firstError.errorMessage?.toString().orEmpty()
+            val isExplicitUserDismiss = detail.isBlank() ||
+                detail.contains("activity is cancelled by the user", ignoreCase = true) ||
+                detail.contains("user canceled", ignoreCase = true) ||
+                detail.contains("user cancelled", ignoreCase = true)
+            if (isExplicitUserDismiss) {
+                return Result.failure(IllegalStateException("Google sign-in cancelled."))
+            }
+            // Otherwise (e.g. Play Services blocked/sheet failed to launch), try GetGoogleIdOption fallback.
         }
 
-        // Fallback to GetGoogleIdOption if GetSignInWithGoogleOption is unavailable on older Play Services
+        // Fallback to GetGoogleIdOption if GetSignInWithGoogleOption is unavailable or failed to launch
         return runCatching {
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
@@ -85,7 +93,19 @@ object GoogleSignInHelper {
             GoogleIdTokenCredential.createFrom(response.credential.data).toSignInResult()
         }.recoverCatching { err ->
             val message = when (err) {
-                is GetCredentialCancellationException -> "Google sign-in cancelled."
+                is GetCredentialCancellationException -> {
+                    val detail = err.errorMessage?.toString()?.trim().orEmpty()
+                    if (detail.contains("blocked", ignoreCase = true)) {
+                        "Google Sign-In is temporarily blocked by Play Services after repeated cancels. Wait a moment or clear Google Play Services cache and try again."
+                    } else if (detail.isNotBlank() &&
+                        !detail.contains("activity is cancelled by the user", ignoreCase = true) &&
+                        !detail.contains("user cancel", ignoreCase = true)
+                    ) {
+                        "Google sign-in failed: $detail"
+                    } else {
+                        "Google sign-in cancelled."
+                    }
+                }
                 is NoCredentialException -> "No Google account available or app SHA-1 is not registered in Firebase Console. Sign into a Google account on your emulator/phone, add your debug SHA-1 in Firebase, and re-download google-services.json."
                 is GetCredentialException -> "Google sign-in failed (${err.type}): ${err.errorMessage ?: err.message ?: "check debug SHA-1 in Firebase Console"}."
                 else -> err.message ?: "Google sign-in failed."

@@ -88,6 +88,7 @@ class GameViewModel(
     val nextRoundCountdownSeconds: Int get() = NEXT_ROUND_COUNTDOWN_SECONDS
 
     private var isSoloPausedInBackground = false
+    private var pendingOnlineMoveKey: String? = null
     @Volatile
     private var isAppInForeground = true
 
@@ -500,26 +501,43 @@ class GameViewModel(
 
     fun submitBid(bid: Int, isAutoBotTurn: Boolean = false) {
         val state = _matchState.value ?: return
+        if (state.phase != GamePhase.BIDDING) return
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         val activePlayerId = state.activePlayerId
-        if (!isAutoBotTurn) {
-            GameplayFunnelAnalytics.log(localStorage.appContext, "bid_submitted", state, bid)
-        }
-        bidTimerJob?.cancel()
-        _bidSecondsRemaining.value = null
 
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             val roomCode = state.config.onlineRoomCode ?: return
             val myUid = _localOnlinePlayerId.value ?: return
             if (activePlayerId != myUid) return
-            if (!isAutoBotTurn) soundEffects.playBidTap()
+            val turnKey = state.onlineTurnKey()
+            if (pendingOnlineMoveKey == turnKey) return
+            pendingOnlineMoveKey = turnKey
+            if (!isAutoBotTurn) {
+                GameplayFunnelAnalytics.log(localStorage.appContext, "bid_submitted", state, bid)
+                soundEffects.playBidTap()
+            }
+            bidTimerJob?.cancel()
+            _bidSecondsRemaining.value = null
             viewModelScope.launch {
-                onlineMatchRepository.submitOnlineBid(roomCode, myUid, bid, isAutoBotTurn)
-                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
+                try {
+                    onlineMatchRepository.submitOnlineBid(roomCode, myUid, bid, isAutoBotTurn)
+                        .onFailure {
+                            if (!it.isStaleTurnRace()) {
+                                _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it)
+                            }
+                        }
+                } finally {
+                    if (pendingOnlineMoveKey == turnKey) pendingOnlineMoveKey = null
+                }
             }
         } else {
             val activePlayer = state.playerById(activePlayerId) ?: return
             if (!activePlayer.isLocalHuman) return
+            if (!isAutoBotTurn) {
+                GameplayFunnelAnalytics.log(localStorage.appContext, "bid_submitted", state, bid)
+            }
+            bidTimerJob?.cancel()
+            _bidSecondsRemaining.value = null
             soundEffects.playBidTap()
             val updated = RuleEngine.submitBid(state, activePlayerId, bid)
             emitSoundForTransition(state, updated)
@@ -530,27 +548,50 @@ class GameViewModel(
 
     fun playCard(card: Card, isAutoBotTurn: Boolean = false) {
         val state = _matchState.value ?: return
+        if (state.phase != GamePhase.PLAYING) return
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER && !isNetworkOnline.value) return
         val activePlayerId = state.activePlayerId
-        playTimerJob?.cancel()
-        _playSecondsRemaining.value = null
 
         if (state.config.mode == GameMode.ONLINE_MULTIPLAYER) {
             val roomCode = state.config.onlineRoomCode ?: return
             val myUid = _localOnlinePlayerId.value ?: return
             if (activePlayerId != myUid) return
+            val turnKey = state.onlineTurnKey()
+            if (pendingOnlineMoveKey == turnKey) return
+            pendingOnlineMoveKey = turnKey
+            playTimerJob?.cancel()
+            _playSecondsRemaining.value = null
             viewModelScope.launch {
-                onlineMatchRepository.playOnlineCard(roomCode, myUid, card, isAutoBotTurn)
-                    .onFailure { _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it) }
+                try {
+                    onlineMatchRepository.playOnlineCard(roomCode, myUid, card, isAutoBotTurn)
+                        .onFailure {
+                            if (!it.isStaleTurnRace()) {
+                                _errorBanner.value = AppErrorHandler.message(localStorage.appContext, "online_move", it)
+                            }
+                        }
+                } finally {
+                    if (pendingOnlineMoveKey == turnKey) pendingOnlineMoveKey = null
+                }
             }
         } else {
             val activePlayer = state.playerById(activePlayerId) ?: return
             if (!activePlayer.isLocalHuman) return
+            playTimerJob?.cancel()
+            _playSecondsRemaining.value = null
             val updated = RuleEngine.playCard(state, activePlayerId, card)
             emitSoundForTransition(state, updated)
             publishSoloState(updated)
             scheduleSoloAutomationAndTimers(updated)
         }
+    }
+
+    private fun MatchState.onlineTurnKey(): String =
+        "$matchId:$currentRound:$trickNumber:${currentTrick.size}:$activePlayerId:$phase"
+
+    private fun Throwable.isStaleTurnRace(): Boolean {
+        if (this !is IllegalArgumentException) return false
+        val msg = message.orEmpty()
+        return msg.startsWith("Not currently in ") || msg.contains("'s turn to ")
     }
 
     fun revealPassDeviceHand() {

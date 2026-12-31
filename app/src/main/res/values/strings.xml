@@ -492,7 +492,7 @@
     <string name="team_bid_pending">Partner yet to bid</string>
     <string name="team_unreachable">Team %1$d · Too high</string>
     <string name="team_exact_preview">Exact %1$d · +%2$d pts</string>
-    <string name="team_miss_rule">−2 pts per trick off</string>
+    <string name="team_miss_rule">−1 pt per trick off</string>
     <string name="team_over">%1$d over</string>
     <string name="team_exact">On target</string>
     <string name="team_needed">%1$d to go</string>

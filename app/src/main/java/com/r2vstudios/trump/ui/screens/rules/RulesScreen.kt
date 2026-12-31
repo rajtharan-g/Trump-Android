@@ -326,8 +326,8 @@ fun RulesScreen(
                 )
                 ScoreFormulaTile(
                     title = "Team Scoring",
-                    formula = "+2× Hit / −2× Miss",
-                    example = "Hit 5 = +10 · Off 1 = −2",
+                    formula = "+2× Hit / −1× Miss",
+                    example = "Hit 5 = +10 · Off 1 = −1",
                     accent = tc.success,
                     modifier = Modifier.weight(1f)
                 )

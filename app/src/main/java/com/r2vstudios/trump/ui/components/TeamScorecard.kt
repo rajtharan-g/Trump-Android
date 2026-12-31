@@ -7,16 +7,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,9 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -118,135 +109,43 @@ internal fun TeamScorecard(
             val displayOurTotal = ourCountAnim.value.roundToInt()
             val displayTheirTotal = theirCountAnim.value.roundToInt()
             val displayDiff = displayOurTotal - displayTheirTotal
-            val diffBadge = when {
-                displayDiff > 0 -> "▲ +$displayDiff"
-                displayDiff < 0 -> "▼ −${-displayDiff}"
-                else -> "= 0"
-            }
-            val ourMag = ourTotal.coerceAtLeast(0)
-            val theirMag = theirTotal.coerceAtLeast(0)
-            val magSum = ourMag + theirMag
-            val targetRatio = if (magSum == 0) 0.5f else (ourMag.toFloat() / magSum).coerceIn(0.12f, 0.88f)
-            val barTarget = remember(ourTotal, theirTotal) { Animatable(0.5f) }
-            val pillScale = remember(scoreDiff) { Animatable(0.80f) }
-            LaunchedEffect(ourTotal, theirTotal) {
-                barTarget.animateTo(targetRatio, tween(650, easing = FastOutSlowInEasing))
-            }
+            val pillScale = remember(scoreDiff) { Animatable(0.86f) }
             LaunchedEffect(scoreDiff) {
                 pillScale.animateTo(
                     1f,
                     spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
                 )
             }
-            val animatedRatio by animateFloatAsState(
-                targetValue = barTarget.value,
-                animationSpec = tween(220),
-                label = "tugBarRatio"
-            )
+            val leadTitle = when {
+                displayDiff > 0 -> "▲  You’re ahead by $displayDiff point${if (displayDiff == 1) "" else "s"}!"
+                displayDiff < 0 -> "▼  You’re ${-displayDiff} point${if (displayDiff == -1) "" else "s"} behind"
+                else -> "◆  All tied up at $displayOurTotal"
+            }
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = tc.elevatedSurface,
-                border = BorderStroke(1.dp, diffColor.copy(alpha = 0.45f)),
+                color = diffColor.copy(alpha = 0.13f),
+                border = BorderStroke(1.dp, diffColor.copy(alpha = 0.48f)),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = pillScale.value
+                        scaleY = pillScale.value
+                    }
                     .clip(RoundedCornerShape(12.dp))
                     .goldShimmerSweep(enabled = scoreDiff > 0)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Shield,
-                                contentDescription = stringResource(R.string.score_your_team),
-                                tint = Color(0xFF5FAEF5),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "$displayOurTotal",
-                                color = tc.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Black,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = diffColor.copy(alpha = 0.16f),
-                            border = BorderStroke(0.8.dp, diffColor.copy(alpha = 0.55f)),
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = pillScale.value
-                                scaleY = pillScale.value
-                            }
-                        ) {
-                            Text(
-                                text = diffBadge,
-                                color = diffColor,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Black,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "$displayTheirTotal",
-                                color = tc.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Black,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.Groups,
-                                contentDescription = stringResource(R.string.score_opponents),
-                                tint = Color(0xFFE07A94),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    ) {
-                        val gap = 2.dp.toPx()
-                        val leftW = (size.width * animatedRatio - gap / 2f).coerceAtLeast(4.dp.toPx())
-                        val rightX = leftW + gap
-                        val rightW = (size.width - rightX).coerceAtLeast(4.dp.toPx())
-                        val r = CornerRadius(size.height / 2f, size.height / 2f)
-                        drawRoundRect(
-                            color = Color(0xFF5FAEF5),
-                            topLeft = Offset.Zero,
-                            size = Size(leftW, size.height),
-                            cornerRadius = r
-                        )
-                        drawRoundRect(
-                            color = Color(0xFFE07A94),
-                            topLeft = Offset(rightX, 0f),
-                            size = Size(rightW, size.height),
-                            cornerRadius = r
-                        )
-                        drawRoundRect(
-                            color = Color.White.copy(alpha = 0.25f),
-                            topLeft = Offset.Zero,
-                            size = Size(size.width, size.height * 0.35f),
-                            cornerRadius = r
-                        )
-                    }
-                }
+                Text(
+                    text = leadTitle,
+                    color = diffColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.3.sp,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
         }
         if (showRoundBidsHeader) {
@@ -316,12 +215,6 @@ internal fun TeamScorecard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = if (team == SeatTeam.OURS) Icons.Filled.Shield else Icons.Filled.Groups,
-                            contentDescription = null,
-                            tint = if (isWinner) tc.brightGold else team.progress,
-                            modifier = Modifier.size(14.dp)
-                        )
                         Text(
                             stringResource(label),
                             color = if (isWinner) tc.brightGold else team.progress,
@@ -376,15 +269,8 @@ internal fun TeamScorecard(
                             ) {
                                 if (player.isBot) {
                                     BotBadgeIcon(badgeSize = 13.dp)
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Filled.Person,
-                                        contentDescription = null,
-                                        tint = team.progress,
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                    Spacer(Modifier.width(4.dp))
                                 }
-                                Spacer(Modifier.width(4.dp))
                                 Text(
                                     player.name.removeSuffix(" (Bot)"),
                                     color = CardIvory.copy(alpha = 0.92f),

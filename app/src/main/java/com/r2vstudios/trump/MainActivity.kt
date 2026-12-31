@@ -75,12 +75,16 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         NotificationHelper.isAppInForeground = true
         super.onStart()
-        (application as TrumpApplication).container.soundEffectsManager.setAppForeground(true)
+        val container = (application as TrumpApplication).container
+        container.soundEffectsManager.setAppForeground(true)
+        container.commentaryManager.setAppForeground(true)
     }
 
     override fun onStop() {
         NotificationHelper.isAppInForeground = false
-        (application as TrumpApplication).container.soundEffectsManager.setAppForeground(false)
+        val container = (application as TrumpApplication).container
+        container.soundEffectsManager.setAppForeground(false)
+        container.commentaryManager.setAppForeground(false)
         super.onStop()
     }
 
