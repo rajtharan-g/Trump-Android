@@ -1,5 +1,8 @@
 package com.r2vstudios.trump.ui.components
 
+import com.r2vstudios.trump.ui.theme.rememberReducedMotionEnabled
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.LocalContentColor
@@ -46,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,7 +85,6 @@ import com.r2vstudios.trump.ui.theme.BrassGold
 import com.r2vstudios.trump.ui.theme.BrassGoldBright
 import com.r2vstudios.trump.ui.theme.BronzeInlay
 import com.r2vstudios.trump.ui.theme.CreamElevated
-import com.r2vstudios.trump.ui.theme.DangerCoral
 import com.r2vstudios.trump.ui.theme.EspressoBtnBottom
 import com.r2vstudios.trump.ui.theme.EspressoBtnText
 import com.r2vstudios.trump.ui.theme.EspressoBtnTop
@@ -99,7 +100,6 @@ import com.r2vstudios.trump.ui.theme.TrumpUiFontFamily
 import com.r2vstudios.trump.ui.theme.trumpShadow
 import kotlin.math.sin
 import kotlin.random.Random
-import kotlinx.coroutines.delay
 
 /**
  * Custom-drawn royal Spade Shield emblem used across launch, loading, and auth screens.
@@ -564,7 +564,8 @@ private data class ConfettiPiece(
  * Result-tier celebration / mood Canvas animation for Match Complete:
  * - WINNER (#1): dense multi-tone royal gold & crimson confetti shower
  * - TOP_HALF (#2): gentle champagne/silver diamond sparkles
- * - LOWER_HALF (#3-#4): slow subtle muted streaks (restrained defeat ambiance)
+ * - LOWER_HALF (#3-#4): a few faint specks of warm dust
+ * It fades out after a few seconds and stays off when the phone has animations turned off.
  */
 @Composable
 fun MatchResultAnimationOverlay(
@@ -605,14 +606,14 @@ fun MatchResultAnimationOverlay(
                 }
             }
             MatchResultTier.LOWER_HALF -> {
-                val palette = listOf(Color(0xFF7D8590), DangerCoral, Color(0xFF6B5D52))
-                List(18) {
+                val palette = listOf(BrassGold, Color(0xFFE8D9B5))
+                List(14) {
                     ConfettiPiece(
                         xFraction = rng.nextFloat(),
                         startYOffset = rng.nextFloat() * 0.9f,
-                        speed = 0.22f + rng.nextFloat() * 0.16f,
-                        wobbleFreq = 0.35f,
-                        sizeDp = 12f + rng.nextFloat() * 8f,
+                        speed = 0.05f + rng.nextFloat() * 0.05f,
+                        wobbleFreq = 0.5f,
+                        sizeDp = 3f + rng.nextFloat() * 3f,
                         color = palette[it % palette.size],
                         initialAngle = 0f,
                         isDiamond = false
@@ -622,16 +623,22 @@ fun MatchResultAnimationOverlay(
         }
     }
 
-    var tick by remember { mutableLongStateOf(0L) }
+    if (rememberReducedMotionEnabled()) return
+    val durationSeconds = if (tier == MatchResultTier.WINNER) 3f else 5f
+    var seconds by remember(tier) { mutableFloatStateOf(0f) }
     LaunchedEffect(tier) {
-        while (true) {
-            delay(16L)
-            tick += 16L
+        val start = withFrameNanos { it }
+        while (seconds < durationSeconds) {
+            seconds = (withFrameNanos { it } - start) / 1_000_000_000f
         }
     }
+    if (seconds >= durationSeconds) return
 
-    val seconds = tick / 1000f
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = minOf(seconds / 0.2f, (durationSeconds - seconds) / 0.6f).coerceIn(0f, 1f) }
+    ) {
         val w = size.width
         val h = size.height
         pieces.forEach { p ->
@@ -666,15 +673,11 @@ fun MatchResultAnimationOverlay(
                         )
                     }
                 }
-                MatchResultTier.LOWER_HALF -> {
-                    val streakWidth = 2.dp.toPx()
-                    drawRoundRect(
-                        color = p.color.copy(alpha = 0.38f),
-                        topLeft = Offset(x - streakWidth / 2f, y - pxSize / 2f),
-                        size = Size(streakWidth, pxSize),
-                        cornerRadius = CornerRadius(streakWidth / 2f, streakWidth / 2f)
-                    )
-                }
+                MatchResultTier.LOWER_HALF -> drawCircle(
+                    color = p.color.copy(alpha = 0.32f),
+                    radius = pxSize / 2f,
+                    center = Offset(x, y)
+                )
             }
         }
     }

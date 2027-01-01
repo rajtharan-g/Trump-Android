@@ -1,5 +1,7 @@
 package com.r2vstudios.trump.ui.screens.lobby
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.PaddingValues
 import com.r2vstudios.trump.domain.model.QuickMode
@@ -971,6 +973,17 @@ private fun TableLobbySeatNode(
         ),
         label = "seatHourglassFlip_$seatIndex"
     )
+    // Pop the seat when someone sits down while the lobby is open.
+    val seatPop = remember { Animatable(1f) }
+    var seatedPlayer by remember { mutableStateOf(seat?.playerId) }
+    LaunchedEffect(seat?.playerId) {
+        val joined = seat != null && seat.playerId != seatedPlayer
+        seatedPlayer = seat?.playerId
+        if (joined) {
+            seatPop.snapTo(0.4f)
+            seatPop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 380f))
+        }
+    }
 
     Column(
         modifier = modifier,
@@ -978,7 +991,13 @@ private fun TableLobbySeatNode(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (seat != null) {
-            Box(contentAlignment = Alignment.BottomEnd) {
+            Box(
+                contentAlignment = Alignment.BottomEnd,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = seatPop.value
+                    scaleY = seatPop.value
+                }
+            ) {
                 Surface(
                     shape = CircleShape,
                     color = if (seat.isHost || seat.isBot) EspressoBtnTop else tc.elevatedSurface,

@@ -1,5 +1,13 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
@@ -102,6 +110,8 @@ fun PlayerSeatBadge(
     showOnlineStatus: Boolean = false,
     team: SeatTeam? = null,
     compactTeamStat: String? = null,
+    /** Glow briefly when a won trick brings this player exactly to their bid. */
+    celebrateExactBid: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val tc = TrumpTheme.colors
@@ -154,6 +164,22 @@ fun PlayerSeatBadge(
             turnScale.animateTo(1.06f, tween(160))
             turnScale.animateTo(1f, tween(240))
         }
+    }
+    val wonPop = remember { Animatable(1f) }
+    val exactGlow = remember { Animatable(1f) }
+    var countedTricks by remember { mutableIntStateOf(tricksWon) }
+    LaunchedEffect(tricksWon) {
+        val wonOne = tricksWon > countedTricks
+        countedTricks = tricksWon
+        if (!wonOne) return@LaunchedEffect
+        if (celebrateExactBid && tricksWon == bid) {
+            launch {
+                exactGlow.snapTo(0f)
+                exactGlow.animateTo(1f, tween(900, easing = LinearOutSlowInEasing))
+            }
+        }
+        wonPop.animateTo(1.4f, tween(120))
+        wonPop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
     }
     val pipeTrackColor = if (tc.isDark) {
         Color.White.copy(alpha = 0.14f)
@@ -406,6 +432,10 @@ fun PlayerSeatBadge(
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 lineHeight = 14.sp,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = wonPop.value
+                                    scaleY = wonPop.value
+                                },
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                             HorizontalDivider(
@@ -430,6 +460,22 @@ fun PlayerSeatBadge(
                         }
                     }
                 }
+            }
+        }
+
+        if (exactGlow.value < 1f) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val fade = 1f - exactGlow.value
+                val spread = 12.dp.toPx() * exactGlow.value
+                val corner = CornerRadius(14.dp.toPx() + spread)
+                drawRoundRect(tc.brightGold.copy(alpha = 0.30f * fade), cornerRadius = CornerRadius(14.dp.toPx()))
+                drawRoundRect(
+                    color = tc.brightGold.copy(alpha = fade),
+                    topLeft = Offset(-spread, -spread),
+                    size = Size(size.width + spread * 2, size.height + spread * 2),
+                    cornerRadius = corner,
+                    style = Stroke(width = 4.dp.toPx())
+                )
             }
         }
 

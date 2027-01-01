@@ -1,11 +1,20 @@
 package com.r2vstudios.trump.ui.screens.home
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material3.Badge
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.r2vstudios.trump.domain.model.GameMode
 import com.r2vstudios.trump.domain.model.TrickSchoolLesson
@@ -57,7 +66,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -183,7 +191,6 @@ fun HomeScreen(
     gamesPlayed: Int = 0,
     playerStats: PlayerStats? = null,
     coinBalance: Int = playerStats?.coins ?: 0,
-    displayedCoinBalance: Int = coinBalance,
     dailyQuestState: DailyQuestLoadState = DailyQuestLoadState.Loading,
     onlinePlayersCount: Int = 0,
     isNetworkOnline: Boolean = true,
@@ -226,8 +233,18 @@ fun HomeScreen(
             todayEpochDay = LocalDate.now().toEpochDay()
         }
     }
-    var lastCoinBalance by remember { mutableIntStateOf(coinBalance) }
-    var hasInitialCoinBalance by remember { mutableStateOf(playerStats != null) }
+    // Saved, so coins won in a match can fly in when the player comes back Home.
+    var lastCoinBalance by rememberSaveable { mutableIntStateOf(coinBalance) }
+    var hasInitialCoinBalance by rememberSaveable { mutableStateOf(playerStats != null) }
+    var coinOwner by rememberSaveable { mutableStateOf(userProfile?.uid) }
+    var homeOrigin by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var coinPillCenter by remember { mutableStateOf<Offset?>(null) }
+    val coinFlight = remember { Animatable(1f) }
+    val shownCoinBalance by animateIntAsState(
+        targetValue = if (playerStats != null && hasInitialCoinBalance && coinOwner == userProfile?.uid) lastCoinBalance else coinBalance,
+        animationSpec = tween(600),
+        label = "homeCoinBalance"
+    )
     var coinRewardPulse by remember { mutableIntStateOf(0) }
     var coinBalanceChanged by remember { mutableStateOf(false) }
     val coinIconScale = remember { Animatable(1f) }
@@ -238,14 +255,22 @@ fun HomeScreen(
         label = "homeCoinBorder"
     )
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(coinBalance, playerStats != null) {
+    LaunchedEffect(coinBalance, playerStats != null, userProfile?.uid) {
         if (playerStats == null) return@LaunchedEffect
-        if (!hasInitialCoinBalance) {
+        // Another account's balance is not a reward.
+        if (!hasInitialCoinBalance || coinOwner != userProfile?.uid) {
+            coinOwner = userProfile?.uid
             lastCoinBalance = coinBalance
             hasInitialCoinBalance = true
             return@LaunchedEffect
         }
         val earned = coinBalance - lastCoinBalance
+        if (earned > 0) {
+            coinFlight.snapTo(0f)
+            delay(320)
+            launch { coinFlight.animateTo(1f, tween(900, easing = LinearEasing)) }
+            delay(560)
+        }
         lastCoinBalance = coinBalance
         if (earned != 0) {
             coinBalanceChanged = true
@@ -409,7 +434,8 @@ fun HomeScreen(
         val headerLevelXp = headerXp % XpCalculator.XP_PER_LEVEL
         val headerLevelProgress = (animatedXp % XpCalculator.XP_PER_LEVEL) / XpCalculator.XP_PER_LEVEL
         val completedLessonCount = playerStats?.completedLessons.orEmpty().size.coerceAtMost(4)
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { homeOrigin = it }) {
+        CoinFlight(coinFlight, target = coinPillCenter, modifier = Modifier.matchParentSize().zIndex(1f))
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -438,229 +464,36 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            // Header actions keep account and preferences one tap away without a drawer.
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f, fill = false)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onOpenFullProfile
-                        )
-                        .padding(end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.size(46.dp)) {
-                        Surface(
-                            shape = CircleShape,
-                            color = tc.softGoldTint,
-                            border = BorderStroke(2.dp, Color(0xFFD4AF37)),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            UserAvatarContent(
-                                photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
-                                fallbackText = preferences.avatarIcon,
-                                fallbackColor = tc.textPrimary,
-                                fallbackFontSize = 20.sp
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 3.dp, y = 3.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFFFFE47A), Color(0xFFE6AC27))
-                                    )
-                                )
-                                .border(1.dp, Color(0xFFFFF8DF), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${headerXp / XpCalculator.XP_PER_LEVEL + 1}",
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                                style = TextStyle(
-                                    lineHeight = 13.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = Color(0xFF2B1B08),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Black,
-                                maxLines = 1
-                            )
-                        }
+            HomePlayerCard(
+                name = preferences.activePlayerHandle(userProfile),
+                photoUrl = if (preferences.useCustomAvatar) null else userProfile?.photoUrl,
+                avatarIcon = preferences.avatarIcon,
+                level = headerXp / XpCalculator.XP_PER_LEVEL + 1,
+                levelXp = headerLevelXp,
+                levelProgress = headerLevelProgress,
+                coins = shownCoinBalance,
+                coinBorder = coinPillBorder,
+                coinScale = { coinIconScale.value },
+                coinPillScale = { walletPillScale.value },
+                unreadCount = unreadNotificationsCount,
+                compact = compactLayout,
+                onCoinPlaced = { coin ->
+                    homeOrigin?.takeIf { it.isAttached }?.let {
+                        coinPillCenter = it.localPositionOf(coin, Offset(coin.size.width / 2f, coin.size.height / 2f))
                     }
-                    Column(
-                        modifier = Modifier.widthIn(max = 156.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
-                        Text(
-                            text = preferences.activePlayerHandle(userProfile),
-                            color = tc.controlText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val xpTrackColor = if (tc.isDark) Color(0xFF423217) else Color(0xFFFAF0D4)
-                        val xpBorderColor = if (tc.isDark) Color(0xFFF3BA44) else Color(0xFFC48816)
-                        val xpFillBrush = Brush.horizontalGradient(
-                            listOf(Color(0xFFE7AD26), Color(0xFFFFCE47), Color(0xFFFFE47A))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .widthIn(min = 120.dp)
-                                .width(IntrinsicSize.Max)
-                                .height(IntrinsicSize.Min)
-                                .heightIn(min = 20.dp)
-                                .clip(CircleShape)
-                                .background(xpTrackColor)
-                                .border(1.dp, xpBorderColor, CircleShape)
-                        ) {
-                            if (headerLevelProgress > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(headerLevelProgress.coerceIn(0f, 1f))
-                                        .clip(CircleShape)
-                                        .background(xpFillBrush)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .background(Color.White.copy(alpha = 0.42f))
-                                    )
-                                }
-                            }
-                            val onDarkTrack = tc.isDark && headerLevelProgress < 0.45f
-                            Row(
-                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "✦",
-                                    color = if (onDarkTrack) Color(0xFFFFDF7A) else Color(0xFF6B480A),
-                                    fontSize = 12.sp,
-                                    style = TextStyle(
-                                        lineHeight = 15.sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    )
-                                )
-                                Text(
-                                    text = stringResource(R.string.edit_player_profile_xp, headerLevelXp, XpCalculator.XP_PER_LEVEL),
-                                    color = if (onDarkTrack) Color(0xFFFFF6DC) else Color(0xFF2B1B08),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    style = TextStyle(
-                                        lineHeight = 15.sp,
-                                        fontFeatureSettings = "tnum",
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    )
-                                )
-                            }
-                        }
+                },
+                onOpenProfile = onOpenFullProfile,
+                onOpenCoins = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    drawerScope.launch {
+                        walletPillScale.animateTo(0.95f, tween(durationMillis = 70))
+                        walletPillScale.animateTo(1f, tween(durationMillis = 100))
+                        onOpenClubStore()
                     }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = walletPillScale.value
-                                scaleY = walletPillScale.value
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    drawerScope.launch {
-                                        walletPillScale.animateTo(0.95f, tween(durationMillis = 70))
-                                        walletPillScale.animateTo(1f, tween(durationMillis = 100))
-                                        onOpenClubStore()
-                                    }
-                                }
-                            )
-                            .heightIn(min = 48.dp)
-                            .padding(start = 10.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (tc.isDark) tc.elevatedSurface else Color(0xFFEAE0CA),
-                            border = BorderStroke(1.dp, coinPillBorder),
-                            modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 28.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 34.dp, end = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = displayedCoinBalance.toString(),
-                                    color = tc.controlText,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFFD4AF37),
-                                    modifier = Modifier.size(20.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Add,
-                                            contentDescription = stringResource(R.string.home_open_coin_store),
-                                            tint = Color(0xFF231709),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        GoldCoinBadge(
-                            size = 34.dp,
-                            modifier = Modifier.align(Alignment.CenterStart).offset(x = (-5).dp).scale(coinIconScale.value)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.minimumInteractiveComponentSize().size(40.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button
-                            ) { showSettingsDialog = true }
-                            .clip(CircleShape)
-                            .background(tc.ivoryControl)
-                            .border(1.5.dp, Color(0xFFD4AF37), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = stringResource(R.string.settings_settings),
-                            tint = tc.navigationIcon,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
+                },
+                onOpenInbox = onOpenNotifications,
+                onOpenSettings = { showSettingsDialog = true }
+            )
 
             // Center Showcase: Vertically centered hero matching Splash polish
             Box(
@@ -830,13 +663,6 @@ fun HomeScreen(
                             vibrateEnabled = preferences.vibrateEnabled
                         )
                     }
-                    HomeLinkBar(
-                        icon = Icons.Filled.Storefront,
-                        title = stringResource(R.string.trump_club_store_trump_club_store),
-                        detail = stringResource(R.string.home_store_detail),
-                        action = stringResource(R.string.home_store_open),
-                        onClick = onOpenClubStore
-                    )
                     if (showLessonsBar) {
                         HomeLinkBar(
                             icon = Icons.AutoMirrored.Filled.MenuBook,
@@ -2385,5 +2211,232 @@ private fun HomeResumeMatchCard(
                 }
             }
         }
+    }
+}
+
+/** Coins that rise from the middle of the screen into the balance at the top. */
+@Composable
+private fun CoinFlight(progress: Animatable<Float, AnimationVector1D>, target: Offset?, modifier: Modifier = Modifier) {
+    if (target == null) return
+    Canvas(modifier) {
+        val time = progress.value
+        if (time >= 1f) return@Canvas
+        val start = Offset(size.width / 2f, size.height * 0.62f)
+        val radius = 9.dp.toPx()
+        repeat(6) { index ->
+            // Each coin leaves a little after the one before it.
+            val own = ((time - index * 0.07f) / 0.65f).coerceIn(0f, 1f)
+            if (own <= 0f || own >= 1f) return@repeat
+            val eased = FastOutSlowInEasing.transform(own)
+            val spread = (index - 2.5f) * 22.dp.toPx() * sin(own * PI.toFloat())
+            val center = Offset(
+                start.x + (target.x - start.x) * eased + spread,
+                start.y + (target.y - start.y) * eased
+            )
+            val coinRadius = radius * (1f - 0.25f * eased)
+            val fade = (own * 6f).coerceAtMost(1f)
+            drawCircle(Color(0xFFB8860B).copy(alpha = fade), coinRadius, center)
+            drawCircle(Color(0xFFFFD45C).copy(alpha = fade), coinRadius * 0.78f, center)
+        }
+    }
+}
+
+/** One card for the player: who they are and how far along, with Inbox and Settings beside it and coins below. */
+@Composable
+private fun HomePlayerCard(
+    name: String,
+    photoUrl: String?,
+    avatarIcon: String,
+    level: Int,
+    levelXp: Int,
+    levelProgress: Float,
+    coins: Int,
+    coinBorder: Color,
+    coinScale: () -> Float,
+    coinPillScale: () -> Float,
+    unreadCount: Int,
+    compact: Boolean,
+    onCoinPlaced: (LayoutCoordinates) -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenCoins: () -> Unit,
+    onOpenInbox: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    val unread = if (unreadCount > 0) pluralStringResource(R.plurals.notifications_unread_items, unreadCount, unreadCount) else null
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = tc.surface.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, tc.goldAccent.copy(alpha = 0.52f)),
+        shadowElevation = if (tc.isDark) 0.dp else 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = if (compact) 6.dp else 9.dp, bottom = if (compact) 4.dp else 7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = onOpenProfile)
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = tc.softGoldTint,
+                        border = BorderStroke(2.dp, Color(0xFFD4AF37)),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        UserAvatarContent(
+                            photoUrl = photoUrl,
+                            fallbackText = avatarIcon,
+                            fallbackColor = tc.textPrimary,
+                            fallbackFontSize = 20.sp
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = name,
+                            color = tc.controlText,
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.home_level, level),
+                            color = tc.antiqueGoldLabel,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                HomeCardAction(
+                    icon = Icons.Filled.Notifications,
+                    label = stringResource(R.string.home_inbox),
+                    state = unread,
+                    badgeCount = unreadCount,
+                    onClick = onOpenInbox
+                )
+                HomeCardAction(
+                    icon = Icons.Filled.Settings,
+                    label = stringResource(R.string.settings_settings),
+                    onClick = onOpenSettings
+                )
+            }
+            Row(
+                modifier = Modifier.padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    Modifier.weight(1f).height(9.dp)
+                        .clip(CircleShape)
+                        .background(if (tc.isDark) Color(0xFF423217) else Color(0xFFEFE2C0))
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .fillMaxWidth(levelProgress.coerceIn(0f, 1f))
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(Color(0xFFD99A18), Color(0xFFFFCE47))))
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.edit_player_profile_xp, levelXp, XpCalculator.XP_PER_LEVEL),
+                    color = tc.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = coinPillScale()
+                            scaleY = coinPillScale()
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onOpenCoins
+                        )
+                        .heightIn(min = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (tc.isDark) tc.elevatedSurface else Color(0xFFF3E8CF),
+                        border = BorderStroke(1.dp, coinBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 4.dp, end = 7.dp, top = 3.dp, bottom = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GoldCoinBadge(
+                                size = 26.dp,
+                                modifier = Modifier.onGloballyPositioned(onCoinPlaced).graphicsLayer {
+                                    scaleX = coinScale()
+                                    scaleY = coinScale()
+                                }
+                            )
+                            Text(
+                                text = coins.toString(),
+                                color = tc.controlText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = TextStyle(fontFeatureSettings = "tnum")
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.home_open_coin_store),
+                                tint = Color(0xFF231709),
+                                modifier = Modifier.size(18.dp).background(Color(0xFFD4AF37), CircleShape).padding(2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCardAction(
+    icon: ImageVector,
+    label: String,
+    state: String? = null,
+    badgeCount: Int = 0,
+    onClick: () -> Unit
+) {
+    val tc = TrumpTheme.colors
+    // The badge sits outside the round touch area, so the clip can't cut it.
+    Box(modifier = Modifier.size(48.dp)) {
+        Box(
+            modifier = Modifier.matchParentSize()
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics {
+                    contentDescription = label
+                    if (state != null) stateDescription = state
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.size(38.dp).background(tc.ivoryControl, CircleShape).border(1.dp, tc.border, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tc.navigationIcon, modifier = Modifier.size(20.dp))
+            }
+        }
+        if (badgeCount > 0) Badge(
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp).border(1.5.dp, Color.White, CircleShape).clearAndSetSemantics {},
+            containerColor = Color(0xFFC83D34),
+            contentColor = Color.White
+        ) { Text(if (badgeCount > 99) "99+" else badgeCount.toString(), fontWeight = FontWeight.Bold) }
     }
 }

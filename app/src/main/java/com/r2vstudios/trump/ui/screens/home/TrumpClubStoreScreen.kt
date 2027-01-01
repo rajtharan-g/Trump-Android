@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -142,7 +141,7 @@ fun TrumpClubStoreScreen(
     dailyQuestState: DailyQuestLoadState,
     onRefreshCatalog: () -> Unit,
     onEquip: (CoinShopItem) -> Unit,
-    onDismiss: () -> Unit,
+    onOpenPlay: () -> Unit,
     onOpenProgress: () -> Unit,
     onOpenLearn: () -> Unit,
     onPurchase: suspend (CoinShopItem) -> Boolean
@@ -177,12 +176,9 @@ fun TrumpClubStoreScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 18.dp, top = 4.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Espresso)
-            }
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.trump_club_store_trump_club_store), color = tc.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 0.45.sp)
                 Text(stringResource(R.string.trump_club_store_your_coins_your_style), color = tc.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -208,7 +204,6 @@ fun TrumpClubStoreScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                 .verticalScroll(catalogScroll)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -251,7 +246,7 @@ fun TrumpClubStoreScreen(
                 onToggle = { showEarnInfo = !showEarnInfo },
                 onOpenProgress = onOpenProgress,
                 onOpenLearn = onOpenLearn,
-                onOpenPlay = onDismiss
+                onOpenPlay = onOpenPlay
             )
             val tiles: List<CoinShopItem?> = if (tab != StoreTab.AVATARS && items.isNotEmpty()) {
                 items + listOf(null)

@@ -1,5 +1,10 @@
 package com.r2vstudios.trump.ui.screens.game
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.wrapContentHeight
 import com.r2vstudios.trump.ui.theme.EspressoPrimary
 import com.r2vstudios.trump.ui.theme.CardIvory
@@ -13,10 +18,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -29,7 +32,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -340,7 +342,20 @@ fun GameTableScreen(
     val tableTheme = TableThemeOption.fromKey(preferences.tableTheme)
     val shortTable = LocalConfiguration.current.screenHeightDp < 690
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val motion = remember { TableMotion() }
+    val myTricks = currentState.tricksWon[bottomPlayer.id] ?: 0
+    var countedTricks by remember(currentState.matchId, currentState.currentRound) { mutableStateOf(myTricks) }
+    LaunchedEffect(myTricks) {
+        val wonOne = myTricks > countedTricks
+        countedTricks = myTricks
+        if (wonOne && !currentState.config.teamMode && myTricks == currentState.bids[bottomPlayer.id] &&
+            preferences.vibrateEnabled
+        ) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().then(motion.tableModifier())) {
         // Full-bleed themed Table Backdrop
         TableSurfaceBackdrop(
             tableTheme = tableTheme,
@@ -465,7 +480,8 @@ fun GameTableScreen(
                             timerTotalSeconds = activeTimerTotal,
                             animateFullCountdown = topPlayer.isBot,
                             isAway = topPlayer.id in awayPlayerIds,
-                            showOnlineStatus = isOnlineTable
+                            showOnlineStatus = isOnlineTable,
+                            modifier = motion.seatModifier(topPlayer.id)
                         )
                         EmoteBubble(
                             emote = activeEmotes[topPlayer.id],
@@ -484,6 +500,7 @@ fun GameTableScreen(
                         style = preferences.cardBackStyle,
                         emotes = activeEmotes,
                         viewerTurn = isBottomPlayersTurn,
+                        deckModifier = motion.deckModifier(),
                         seat = topSeat
                     )
                 } else {
@@ -494,10 +511,12 @@ fun GameTableScreen(
                         else -> null
                     }
                     if (myTurnLabel == null) {
-                        SharedCardStack(cardCount = cards, style = preferences.cardBackStyle)
+                        Box(motion.deckModifier()) {
+                            SharedCardStack(cardCount = cards, style = preferences.cardBackStyle)
+                        }
                     } else {
                         Row(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp).then(motion.deckModifier()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -519,6 +538,8 @@ fun GameTableScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    // Flying cards pass over the hand and the other seats.
+                    .zIndex(1f)
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -546,7 +567,8 @@ fun GameTableScreen(
                                 timerTotalSeconds = activeTimerTotal,
                                 animateFullCountdown = player.isBot,
                                 isAway = player.id in awayPlayerIds,
-                                showOnlineStatus = isOnlineTable
+                                showOnlineStatus = isOnlineTable,
+                                modifier = motion.seatModifier(player.id)
                             )
                         }
                         if (currentState.config.teamMode) {
@@ -564,19 +586,21 @@ fun GameTableScreen(
                     leftId = leftPlayer.id,
                     topId = topPlayer.id,
                     rightId = rightPlayer.id,
+                    motion = motion,
                     compact = shortTable,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).zIndex(1f)
                 )
 
                 sideSeat(rightPlayer)
             }
 
             // Tactile 0-13 Sliding Bar Bidding Overlay
+            val isBidPanelOpen = currentState.phase == GamePhase.BIDDING &&
+                isBottomPlayersTurn && bottomPlayer.id !in currentState.bids
             AnimatedVisibility(
-                visible = currentState.phase == GamePhase.BIDDING &&
-                    isBottomPlayersTurn && bottomPlayer.id !in currentState.bids,
+                visible = isBidPanelOpen,
                 enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                exit = ExitTransition.None
+                exit = fadeOut(tween(110)) + shrinkVertically(tween(210), shrinkTowards = Alignment.Bottom)
             ) {
                 val placedBidsText = currentState.players
                     .filter { currentState.bids.containsKey(it.id) }
@@ -595,17 +619,31 @@ fun GameTableScreen(
                 } else {
                     null
                 }
+                val liveBid = BidPanelContent(
+                    summary = bidsSummary,
+                    teamTotal = currentState.bids.values.sum().takeIf { currentState.config.teamMode },
+                    partnerBid = currentState.bids[topPlayer.id],
+                    forbiddenBid = RuleEngine.forbiddenBid(currentState),
+                    seconds = bidSecondsRemaining.takeUnless { isGuidedPractice },
+                    suggested = suggestedBid,
+                    guidedReason = guidedBidReason
+                )
+                // Keep showing the last values while the panel closes.
+                val lastBid = remember { arrayOf(liveBid) }
+                if (isBidPanelOpen) lastBid[0] = liveBid
+                val shown = lastBid[0]
                 Column {
                     BidPickerOverlay(
                         maxBid = currentState.cardsPerHand,
-                        existingBidsSummary = bidsSummary,
-                        teamTableTotal = currentState.bids.values.sum().takeIf { currentState.config.teamMode },
-                        partnerBid = currentState.bids[topPlayer.id],
-                        forbiddenBid = RuleEngine.forbiddenBid(currentState),
-                        secondsRemaining = bidSecondsRemaining.takeUnless { isGuidedPractice },
-                        suggestedBid = suggestedBid,
-                        guidedReason = guidedBidReason,
-                        onBidSelected = { bid ->
+                        existingBidsSummary = shown.summary,
+                        teamTableTotal = shown.teamTotal,
+                        partnerBid = shown.partnerBid,
+                        forbiddenBid = shown.forbiddenBid,
+                        secondsRemaining = shown.seconds,
+                        suggestedBid = shown.suggested,
+                        guidedReason = shown.guidedReason,
+                        onBidSelected = select@{ bid ->
+                            if (!isBidPanelOpen) return@select
                             if (preferences.vibrateEnabled) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
@@ -667,6 +705,8 @@ fun GameTableScreen(
                             timerSecondsRemaining = activeTimerRemaining,
                             timerTotalSeconds = activeTimerTotal,
                             animateFullCountdown = bottomPlayer.isBot,
+                            celebrateExactBid = !currentState.config.teamMode,
+                            modifier = motion.seatModifier(bottomPlayer.id),
                             avatarOverride = preferences.avatarIcon,
                             photoUrlOverride = if (preferences.useCustomAvatar) null else localPhotoUrl,
                             countryCodeOverride = preferences.countryCode.takeIf {
@@ -771,7 +811,9 @@ fun GameTableScreen(
                     if (trickWinnerName != null) {
                         TrickWinnerBanner(trickWinnerName)
                     }
-                    FannedPlayerHand(
+                    val dealKey = "${currentState.matchId}_${currentState.currentRound}"
+                    key(dealKey) { FannedPlayerHand(
+                        motion = motion,
                         cards = bottomHand,
                         legalPlays = legalPlays,
                         canPlayNow = canPlayNow,
@@ -783,7 +825,6 @@ fun GameTableScreen(
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                         },
-                        dealKey = "${currentState.matchId}_${currentState.currentRound}",
                         compact = shortTable,
                         onCardClick = { card ->
                             if (preferences.vibrateEnabled) {
@@ -796,7 +837,7 @@ fun GameTableScreen(
                                 liftedCard = card
                             }
                         }
-                    )
+                    ) }
                 } else {
                     Spacer(modifier = Modifier.height(100.dp))
                 }
@@ -920,18 +961,7 @@ fun GameTableScreen(
                         }
                     )
                     if (resultTier == MatchResultTier.WINNER) {
-                        var showWinnerConfetti by remember(currentState.matchId) { mutableStateOf(true) }
-                        LaunchedEffect(currentState.matchId) {
-                            delay(2400L)
-                            showWinnerConfetti = false
-                        }
-                        AnimatedVisibility(
-                            visible = showWinnerConfetti,
-                            exit = fadeOut(tween(450)),
-                            modifier = Modifier.matchParentSize()
-                        ) {
-                            MatchResultAnimationOverlay(tier = MatchResultTier.WINNER)
-                        }
+                        MatchResultAnimationOverlay(tier = MatchResultTier.WINNER)
                     }
                 }
             }
@@ -1259,67 +1289,17 @@ private fun CenterTrickArena(
     leftId: String,
     topId: String,
     rightId: String,
+    motion: TableMotion,
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val cardByPlayer = displayedTrick.associate { it.playerId to it.card }
     val winnerId = if (state.phase == GamePhase.TRICK_COMPLETE) state.lastTrickWinnerId else null
 
-    var sweepTowardWinner by remember(winnerId, displayedTrick) { mutableStateOf(false) }
-    LaunchedEffect(winnerId) {
-        if (winnerId != null) {
-            delay(750L)
-            sweepTowardWinner = true
-        } else {
-            sweepTowardWinner = false
-        }
-    }
-
-    val sweepTargetX by animateDpAsState(
-        targetValue = when {
-            !sweepTowardWinner -> 0.dp
-            winnerId == leftId -> (-80).dp
-            winnerId == rightId -> 80.dp
-            else -> 0.dp
-        },
-        animationSpec = tween(320),
-        label = "sweepX"
+    val collection = rememberTrickCollection(
+        trickKey = "${state.matchId}:${state.currentRound}:${state.trickNumber}",
+        winnerId = winnerId
     )
-    val sweepTargetY by animateDpAsState(
-        targetValue = when {
-            !sweepTowardWinner -> 0.dp
-            winnerId == topId -> (-85).dp
-            winnerId == bottomId -> 85.dp
-            else -> 0.dp
-        },
-        animationSpec = tween(320),
-        label = "sweepY"
-    )
-    val sweepAlpha by animateFloatAsState(
-        targetValue = if (sweepTowardWinner) 0f else 1f,
-        animationSpec = tween(300),
-        label = "sweepAlpha"
-    )
-
-    val trickThrowSpring = spring<androidx.compose.ui.unit.IntOffset>(
-        dampingRatio = 0.68f,
-        stiffness = Spring.StiffnessMediumLow
-    )
-    val reducedMotion = com.r2vstudios.trump.ui.theme.rememberReducedMotionEnabled()
-    val idlePulse = if (reducedMotion) {
-        1f
-    } else {
-        val idleTransition = rememberInfiniteTransition(label = "centerArenaPulse")
-        idleTransition.animateFloat(
-            initialValue = 0.97f,
-            targetValue = 1.03f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1400, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "idleScale"
-        ).value
-    }
 
     val arenaCardW = if (compact) 42.dp else 50.dp
     val arenaCardH = if (compact) 62.dp else 74.dp
@@ -1329,109 +1309,32 @@ private fun CenterTrickArena(
     Box(
         modifier = modifier
             .heightIn(min = if (compact) 150.dp else 178.dp, max = if (compact) 178.dp else 215.dp)
-            .graphicsLayer {
-                translationX = sweepTargetX.toPx()
-                translationY = sweepTargetY.toPx()
-                alpha = sweepAlpha
-            }
             .padding(if (compact) 3.dp else 6.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-        ) {
-        AnimatedVisibility(
-            visible = cardByPlayer[topId] != null,
-            enter = slideInVertically(
-                initialOffsetY = { (-it * 2.2f).toInt() },
-                animationSpec = trickThrowSpring
-            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.Center).offset(y = -verticalCardOffset)
-        ) {
-            cardByPlayer[topId]?.let { card ->
-                PlayingCardView(
-                    card = card,
-                    width = arenaCardW,
-                    height = arenaCardH,
-                    showCourtCardMedallion = false,
-                    announce = true,
-                    cornerRadius = 8.dp,
-                    isWinnerGlow = winnerId == topId,
-                    modifier = Modifier.graphicsLayer { rotationZ = -3f }
-                )
-            }
+        val card: @Composable BoxScope.(String, DpOffset, Float) -> Unit = { playerId, slot, rotation ->
+            ArenaCard(
+                card = cardByPlayer[playerId],
+                playerId = playerId,
+                fromHand = playerId == bottomId,
+                slot = slot,
+                rotation = rotation,
+                width = arenaCardW,
+                height = arenaCardH,
+                winnerId = winnerId,
+                motion = motion,
+                collection = collection
+            )
         }
+        card(topId, DpOffset(0.dp, -verticalCardOffset), -3f)
+        card(leftId, DpOffset(-horizontalCardOffset, 0.dp), -4.5f)
+        card(rightId, DpOffset(horizontalCardOffset, 0.dp), 4.5f)
+        card(bottomId, DpOffset(0.dp, verticalCardOffset), 2.5f)
 
-        AnimatedVisibility(
-            visible = cardByPlayer[leftId] != null,
-            enter = slideInHorizontally(
-                initialOffsetX = { (-it * 2.4f).toInt() },
-                animationSpec = trickThrowSpring
-            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.Center).offset(x = -horizontalCardOffset)
-        ) {
-            cardByPlayer[leftId]?.let { card ->
-                PlayingCardView(
-                    card = card,
-                    width = arenaCardW,
-                    height = arenaCardH,
-                    showCourtCardMedallion = false,
-                    announce = true,
-                    cornerRadius = 8.dp,
-                    isWinnerGlow = winnerId == leftId,
-                    modifier = Modifier.graphicsLayer { rotationZ = -4.5f }
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = cardByPlayer[rightId] != null,
-            enter = slideInHorizontally(
-                initialOffsetX = { (it * 2.4f).toInt() },
-                animationSpec = trickThrowSpring
-            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.Center).offset(x = horizontalCardOffset)
-        ) {
-            cardByPlayer[rightId]?.let { card ->
-                PlayingCardView(
-                    card = card,
-                    width = arenaCardW,
-                    height = arenaCardH,
-                    showCourtCardMedallion = false,
-                    announce = true,
-                    cornerRadius = 8.dp,
-                    isWinnerGlow = winnerId == rightId,
-                    modifier = Modifier.graphicsLayer { rotationZ = 4.5f }
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = cardByPlayer[bottomId] != null,
-            enter = slideInVertically(
-                initialOffsetY = { (it * 2.2f).toInt() },
-                animationSpec = trickThrowSpring
-            ) + scaleIn(initialScale = 0.72f, animationSpec = tween(240)) + fadeIn(tween(150)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.Center).offset(y = verticalCardOffset)
-        ) {
-            cardByPlayer[bottomId]?.let { card ->
-                PlayingCardView(
-                    card = card,
-                    width = arenaCardW,
-                    height = arenaCardH,
-                    showCourtCardMedallion = false,
-                    announce = true,
-                    cornerRadius = 8.dp,
-                    isWinnerGlow = winnerId == bottomId,
-                    modifier = Modifier.graphicsLayer { rotationZ = 2.5f }
-                )
-            }
-        }
-        }
+        RoundStartNote(
+            roundKey = "${state.matchId}_${state.currentRound}",
+            isRoundStart = state.phase == GamePhase.BIDDING && state.bids.isEmpty(),
+            text = stringResource(R.string.game_table_round_of, state.currentRound, state.totalRounds)
+        )
 
         if (displayedTrick.isEmpty() && state.phase == GamePhase.PLAYING) {
             val tc = TrumpTheme.colors
@@ -1439,13 +1342,26 @@ private fun CenterTrickArena(
             val starterName = state.playerById(state.activePlayerId)?.name
                 ?.let(::displayNameWithoutBotMarker)
                 .orEmpty()
+            val idlePulse = rememberInfiniteTransition(label = "centerArenaPulse").animateFloat(
+                initialValue = 0.97f,
+                targetValue = 1.03f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1400, easing = EaseInOutSine),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "idleScale"
+            )
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = tc.surface.copy(alpha = 0.88f),
                 border = BorderStroke(1.dp, tc.border.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .scale(idlePulse)
+                    .graphicsLayer {
+                        // The loop settles at its end value when the phone has animations off.
+                        scaleX = idlePulse.value
+                        scaleY = idlePulse.value
+                    }
             ) {
                 Text(
                     text = if (isMyLead) stringResource(R.string.game_table_your_lead)
@@ -1460,6 +1376,16 @@ private fun CenterTrickArena(
         }
     }
 }
+
+private data class BidPanelContent(
+    val summary: String,
+    val teamTotal: Int?,
+    val partnerBid: Int?,
+    val forbiddenBid: Int?,
+    val seconds: Int?,
+    val suggested: Int?,
+    val guidedReason: String?
+)
 
 @Composable
 private fun YourTurnPill(label: String, modifier: Modifier = Modifier) {
@@ -1575,21 +1501,16 @@ private fun GuidedPracticeCoachPill(
 
 @Composable
 private fun FannedPlayerHand(
+    motion: TableMotion,
     cards: List<Card>,
     legalPlays: Set<Card>,
     canPlayNow: Boolean,
     liftedCard: Card?,
     onBlockedCard: () -> Unit,
-    dealKey: String,
     compact: Boolean = false,
     onCardClick: (Card) -> Unit
 ) {
     if (cards.isEmpty()) return
-
-    var dealtVisible by remember(dealKey) { mutableStateOf(false) }
-    LaunchedEffect(dealKey) {
-        dealtVisible = true
-    }
 
     val centerIndex = (cards.size - 1) / 2f
     val cardWidth = if (compact) 46.dp else 52.dp
@@ -1609,13 +1530,18 @@ private fun FannedPlayerHand(
     ) {
         cards.forEachIndexed { index, card ->
             key(card) {
-                var cardEntered by remember(dealKey, card) { mutableStateOf(false) }
-                LaunchedEffect(dealKey, dealtVisible) {
-                    if (dealtVisible && !cardEntered) {
-                        delay(index * 24L)
-                        cardEntered = true
-                    }
+                val dealt = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    delay(120L + index * 28L)
+                    dealt.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 260f))
                 }
+                var home by remember { mutableStateOf<Offset?>(null) }
+                // Slides a card to its new place when the hand is sorted or a card leaves.
+                val place = animateFloatAsState(
+                    targetValue = index.toFloat(),
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                    label = "handPlace"
+                )
 
                 val isLegal = !canPlayNow || card in legalPlays
                 val distFromCenter = index - centerIndex
@@ -1628,33 +1554,37 @@ private fun FannedPlayerHand(
                     label = "fanRotation"
                 )
                 val smoothArchY by animateFloatAsState(
-                    targetValue = if (cardEntered) targetArchY else targetArchY + 68f,
+                    targetValue = targetArchY,
                     animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
                     label = "fanArchY"
-                )
-                val cardEnterAlpha by animateFloatAsState(
-                    targetValue = if (cardEntered) 1f else 0f,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "fanAlpha"
-                )
-                val cardEnterScale by animateFloatAsState(
-                    targetValue = if (cardEntered) 1f else 0.78f,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
-                    label = "fanScale"
                 )
 
                 val shake = remember { Animatable(0f) }
                 val shakeScope = rememberCoroutineScope()
                 Box(
                     contentAlignment = Alignment.TopCenter,
-                    modifier = Modifier.graphicsLayer {
-                        translationX = shake.value.dp.toPx()
-                        rotationZ = smoothRotation
-                        translationY = smoothArchY
-                        alpha = cardEnterAlpha
-                        scaleX = cardEnterScale
-                        scaleY = cardEnterScale
-                    }
+                    modifier = Modifier
+                        .onGloballyPositioned { coordinates ->
+                            motion.centerOf(coordinates)?.let {
+                                home = it
+                                motion.placeHandCard(card, it)
+                            }
+                        }
+                        .graphicsLayer {
+                            val progress = dealt.value
+                            val rest = home
+                            val deck = motion.deck
+                            // Deal from the deck, or rise from below when it isn't on screen.
+                            val start = if (rest != null && deck != null) deck - rest else Offset(0f, 68.dp.toPx())
+                            val slide = (place.value - index) * (cardWidth + spacing).toPx()
+                            translationX = start.x * (1f - progress) + slide + shake.value.dp.toPx()
+                            translationY = start.y * (1f - progress) + smoothArchY
+                            rotationZ = smoothRotation * progress
+                            alpha = (progress * 5f).coerceIn(0f, 1f)
+                            val size = 0.5f + 0.5f * progress
+                            scaleX = size
+                            scaleY = size
+                        }
                 ) {
                     PlayingCardView(
                         card = card,

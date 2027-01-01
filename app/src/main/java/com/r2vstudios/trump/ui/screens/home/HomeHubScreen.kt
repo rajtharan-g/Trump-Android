@@ -1,8 +1,14 @@
 package com.r2vstudios.trump.ui.screens.home
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.AnimatedContent
 import com.r2vstudios.trump.domain.model.QuickMode
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateIntAsState
@@ -30,7 +36,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -91,7 +97,19 @@ private enum class HomeHubDestination {
     LEARN,
     PROGRESS,
     NOTIFICATIONS,
-    STORE
+    STORE;
+
+    /** Left to right on the bottom bar. Inbox and lessons have no tab and open on top, so they come from the right. */
+    val tabOrder: Int
+        get() = when (this) {
+            RANKS -> 0
+            FRIENDS -> 1
+            PLAY -> 2
+            PROGRESS -> 3
+            STORE -> 4
+            NOTIFICATIONS -> 5
+            LEARN -> 6
+        }
 }
 
 @Composable
@@ -184,9 +202,18 @@ fun HomeHubScreen(
     }
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Crossfade(
+            AnimatedContent(
                 targetState = destination,
-                animationSpec = tween(180),
+                transitionSpec = {
+                    val forward = targetState.tabOrder > initialState.tabOrder
+                    val direction = if (forward) SlideDirection.Start else SlideDirection.End
+                    (slideIntoContainer(direction, tween(230, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200)))
+                        .togetherWith(
+                            slideOutOfContainer(direction, tween(230, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(140))
+                        )
+                        .using(SizeTransform(clip = false))
+                },
+                modifier = Modifier.fillMaxSize(),
                 label = "homeHubDestination"
             ) { currentDestination ->
             when (currentDestination) {
@@ -196,7 +223,6 @@ fun HomeHubScreen(
                     gamesPlayed = gamesPlayed,
                     playerStats = homePlayerStats,
                     coinBalance = coinBalance,
-                    displayedCoinBalance = displayedCoinBalance,
                     dailyQuestState = dailyQuestState,
                     onlinePlayersCount = onlinePlayersCount,
                     isNetworkOnline = isNetworkOnline,
@@ -307,7 +333,6 @@ fun HomeHubScreen(
                     onOpenRewards = { showProfilePopup = true },
                     onCreateInviteRoom = { onPrivateRoom(3) },
                     onBack = { destination = HomeHubDestination.PLAY },
-                    showBackButton = false,
                     applyNavigationBarPadding = false
                 )
 
@@ -331,7 +356,7 @@ fun HomeHubScreen(
                             CoinCosmeticKind.AVATAR -> current.copy(avatarIcon = item.key, useCustomAvatar = true)
                         }
                     } },
-                    onDismiss = { destination = storeReturnDestination },
+                    onOpenPlay = { destination = HomeHubDestination.PLAY },
                     onOpenProgress = { destination = HomeHubDestination.PROGRESS },
                     onOpenLearn = openLessons,
                     onPurchase = onPurchaseCosmetic
@@ -342,35 +367,38 @@ fun HomeHubScreen(
         }
 
         val tc = TrumpTheme.colors
-        if (destination != HomeHubDestination.STORE) {
-            Column(modifier = Modifier.fillMaxWidth().background(tc.surface)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(if (tc.isDark) tc.border.copy(alpha = 0.5f) else Color(0xFFE6DEC8)))
-                NavigationBar(
-                    containerColor = tc.surface,
-                    tonalElevation = 0.dp
+        Column(modifier = Modifier.fillMaxWidth().background(tc.surface)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(if (tc.isDark) tc.border.copy(alpha = 0.5f) else Color(0xFFE6DEC8)))
+            NavigationBar(
+                containerColor = tc.surface,
+                tonalElevation = 0.dp
+            ) {
+                // Lessons and Inbox have no tab, so keep the tab they were opened from selected.
+                val selectedTab = when (destination) {
+                    HomeHubDestination.LEARN -> learnReturnDestination
+                    HomeHubDestination.NOTIFICATIONS -> HomeHubDestination.PLAY
+                    else -> destination
+                }
+                HubNavigationItem(
+                    selectedTab == HomeHubDestination.RANKS,
+                    stringResource(R.string.home_hub_ranks),
+                    Icons.Filled.EmojiEvents
+                ) { destination = HomeHubDestination.RANKS }
+                HubNavigationItem(
+                    selectedTab == HomeHubDestination.FRIENDS,
+                    stringResource(R.string.friends_title),
+                    Icons.Filled.Groups,
+                    friendUpdates
+                ) { destination = HomeHubDestination.FRIENDS }
+                HubNavigationItem(selectedTab == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
+                HubNavigationItem(selectedTab == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
+                HubNavigationItem(
+                    selectedTab == HomeHubDestination.STORE,
+                    stringResource(R.string.home_hub_store),
+                    Icons.Filled.Storefront
                 ) {
-                    // Lessons and the store have no tab, so keep the tab they were opened from selected.
-                    val selectedTab = when {
-                        destination != HomeHubDestination.LEARN -> destination
-                        learnReturnDestination == HomeHubDestination.STORE -> storeReturnDestination
-                        else -> learnReturnDestination
-                    }
-                    HubNavigationItem(
-                        selectedTab == HomeHubDestination.RANKS,
-                        stringResource(R.string.home_hub_ranks),
-                        Icons.Filled.EmojiEvents
-                    ) { destination = HomeHubDestination.RANKS }
-                    HubNavigationItem(
-                        selectedTab == HomeHubDestination.FRIENDS,
-                        stringResource(R.string.friends_title),
-                        Icons.Filled.Groups,
-                        friendUpdates
-                    ) { destination = HomeHubDestination.FRIENDS }
-                    HubNavigationItem(selectedTab == HomeHubDestination.PLAY, "Play", Icons.Filled.Home) { destination = HomeHubDestination.PLAY }
-                    HubNavigationItem(selectedTab == HomeHubDestination.PROGRESS, "Progress", Icons.Filled.BarChart) { destination = HomeHubDestination.PROGRESS }
-                    HubNavigationItem(selectedTab == HomeHubDestination.NOTIFICATIONS, "Inbox", Icons.Filled.Inbox, unreadCount) {
-                        destination = HomeHubDestination.NOTIFICATIONS
-                    }
+                    storeReturnDestination = HomeHubDestination.PLAY
+                    destination = HomeHubDestination.STORE
                 }
             }
         }

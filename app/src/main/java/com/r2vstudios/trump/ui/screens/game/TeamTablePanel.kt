@@ -69,6 +69,7 @@ internal fun TeamTablePanel(
     style: String,
     emotes: Map<String, TableEmote>,
     viewerTurn: Boolean,
+    deckModifier: Modifier = Modifier,
     seat: @Composable () -> Unit
 ) {
     val tc = TrumpTheme.colors
@@ -123,7 +124,7 @@ internal fun TeamTablePanel(
     }
 
     Row(
-        Modifier.fillMaxWidth().height(34.dp),
+        Modifier.fillMaxWidth().height(34.dp).then(deckModifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {

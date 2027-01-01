@@ -708,6 +708,8 @@
     <string name="trick_school_check_selected_card">Check selected card</string>
     <string name="trick_school_check_selected_bid">Check selected bid</string>
     <string name="trick_school_choose_a_card">Choose a card</string>
-    <string name="home_store_detail">Card decks, table felts and avatars</string>
-    <string name="home_store_open">OPEN ›</string>
+    <string name="scoreboard_exact_bid">Exact bid</string>
+    <string name="home_hub_store">Store</string>
+    <string name="home_inbox">Inbox</string>
+    <string name="home_level">Level %1$d</string>
 </resources>

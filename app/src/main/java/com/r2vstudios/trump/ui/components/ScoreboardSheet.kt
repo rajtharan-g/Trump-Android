@@ -1,5 +1,15 @@
 package com.r2vstudios.trump.ui.components
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -567,9 +577,25 @@ internal fun RoundSummaryOverlay(
                     HorizontalDivider(color = tc.border.copy(alpha = 0.35f))
 
                     val topScore = sortedResults.firstOrNull()?.totalScoreAfter
-                    sortedResults.forEachIndexed { index, row ->
+                    // Scores count up first, then the rows trade places if the order changed.
+                    val scoreCount = remember(currentRound) { Animatable(0f) }
+                    val rankMove = remember(currentRound) { Animatable(0f) }
+                    LaunchedEffect(currentRound) {
+                        delay(260L)
+                        scoreCount.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+                        rankMove.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                    }
+                    val previousOrder = remember(summary) {
+                        if (currentRound <= 1) sortedResults.map { it.playerId }
+                        else sortedResults.sortedByDescending { it.totalScoreAfter - it.roundDelta }.map { it.playerId }
+                    }
+                    val hasSettled by remember(currentRound) { derivedStateOf { rankMove.value > 0.5f } }
+                    var rowHeight by remember { mutableIntStateOf(0) }
+                    sortedResults.forEachIndexed { finalIndex, row ->
+                        val previousIndex = previousOrder.indexOf(row.playerId)
+                        val index = if (hasSettled) finalIndex else previousIndex
                         val isMe = row.playerId == localPlayerId
-                        val isLeader = row.totalScoreAfter == topScore && index == 0
+                        val isLeader = index == 0 && (!hasSettled || row.totalScoreAfter == topScore)
                         val deltaText = if (row.roundDelta >= 0) "+${row.roundDelta}" else "${row.roundDelta}"
                         val deltaColor = if (row.isExactHit) tc.success else tc.danger
                         val rankBadge = when (index) {
@@ -592,13 +618,21 @@ internal fun RoundSummaryOverlay(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .zIndex(if (previousIndex > finalIndex) 1f else 0f)
+                                .onSizeChanged { rowHeight = it.height }
+                                .graphicsLayer {
+                                    val step = rowHeight + 9.dp.toPx()
+                                    translationY = (previousIndex - finalIndex) * step * (1f - rankMove.value)
+                                }
                                 .clip(RoundedCornerShape(10.dp))
                                 .goldShimmerSweep(enabled = isMatchOver && isLeader && !draw)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = if (isLeader) 9.dp else 7.dp),
+                                    // Every row has the same height, so rows can trade places cleanly.
+                                    .heightIn(min = 38.dp)
+                                    .padding(horizontal = 6.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
@@ -653,17 +687,24 @@ internal fun RoundSummaryOverlay(
                                         modifier = Modifier.weight(0.9f)
                                     )
                                 }
+                                Row(
+                                    modifier = Modifier.weight(0.8f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+                                ) {
+                                    Text(
+                                        text = deltaText,
+                                        color = deltaColor,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    if (row.isExactHit) ExactBidStamp(currentRound, delayMillis = 320L + finalIndex * 110L)
+                                }
                                 Text(
-                                    text = deltaText,
-                                    color = deltaColor,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.weight(0.8f)
-                                )
-                                Text(
-                                    text = row.totalScoreAfter.toString(),
+                                    text = (row.totalScoreAfter - row.roundDelta + (row.roundDelta * scoreCount.value).roundToInt()).toString(),
                                     color = if (isLeader) tc.antiqueGoldLabel else tc.textPrimary,
                                     fontSize = if (isLeader) 15.sp else 14.sp,
                                     fontWeight = FontWeight.Black,
@@ -673,8 +714,11 @@ internal fun RoundSummaryOverlay(
                                 )
                             }
                         }
-                        if (index < sortedResults.lastIndex && !isLeader && !isMe) {
-                            HorizontalDivider(color = tc.border.copy(alpha = 0.16f))
+                        if (finalIndex < sortedResults.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = if (isLeader || isMe) Color.Transparent else tc.border.copy(alpha = 0.16f)
+                            )
                         }
                     }
                 }
@@ -729,6 +773,33 @@ internal fun RoundSummaryOverlay(
             }
         }
     }
+}
+
+/** A small tick that lands like a rubber stamp beside the points of an exact bid. */
+@Composable
+private fun ExactBidStamp(roundNumber: Int, delayMillis: Long) {
+    val tc = TrumpTheme.colors
+    val landed = remember(roundNumber) { Animatable(0f) }
+    LaunchedEffect(roundNumber) {
+        delay(delayMillis)
+        landed.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
+    }
+    Icon(
+        imageVector = Icons.Filled.Check,
+        contentDescription = stringResource(R.string.scoreboard_exact_bid),
+        tint = tc.success,
+        modifier = Modifier
+            .graphicsLayer {
+                val size = 2.1f - 1.1f * landed.value
+                scaleX = size
+                scaleY = size
+                rotationZ = -12f
+                alpha = (landed.value * 2f).coerceIn(0f, 1f)
+            }
+            .size(15.dp)
+            .border(1.4.dp, tc.success, CircleShape)
+            .padding(2.dp)
+    )
 }
 
 @Composable

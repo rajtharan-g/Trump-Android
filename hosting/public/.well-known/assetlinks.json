@@ -7,7 +7,9 @@
       "namespace": "android_app",
       "package_name": "com.r2vstudios.trump",
       "sha256_cert_fingerprints": [
-        "F7:D0:34:C4:3F:E7:15:F3:C5:92:85:AA:EB:05:86:DF:B7:B2:D6:C3:7E:DC:0F:50:88:44:7C:5D:4F:02:10:E9"
+        "F7:D0:34:C4:3F:E7:15:F3:C5:92:85:AA:EB:05:86:DF:B7:B2:D6:C3:7E:DC:0F:50:88:44:7C:5D:4F:02:10:E9",
+        "56:CA:F7:B4:59:5C:BA:69:65:21:E0:B2:3F:AA:A8:B9:49:24:9E:3F:7F:27:5D:32:65:67:03:39:84:1A:CB:1C",
+        "D1:84:2D:6E:25:4E:EA:35:58:BB:E7:D7:64:02:07:94:1C:A8:BE:C8:F4:26:21:90:E0:2B:44:02:9E:9D:6C:5F"
       ]
     }
   }

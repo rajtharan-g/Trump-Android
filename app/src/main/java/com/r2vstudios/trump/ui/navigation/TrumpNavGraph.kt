@@ -1,5 +1,6 @@
 package com.r2vstudios.trump.ui.navigation
 
+import androidx.compose.animation.scaleOut
 import com.r2vstudios.trump.domain.model.QuickMode
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -634,7 +635,15 @@ fun TrumpNavGraph(
                     type = NavType.BoolType
                     defaultValue = false
                 }
-            )
+            ),
+            // The lobby zooms into the table when the match starts. Other exits use the default.
+            exitTransition = {
+                if (targetState.destination.route == Routes.ONLINE_GAME) {
+                    scaleOut(targetScale = 1.12f, animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(260))
+                } else {
+                    null
+                }
+            }
         ) { backStackEntry ->
             val quick = backStackEntry.arguments?.getBoolean("quick") ?: false
             val inviteCode = backStackEntry.arguments?.getString("inviteCode").orEmpty()
